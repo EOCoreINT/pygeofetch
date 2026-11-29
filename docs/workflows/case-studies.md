@@ -65,19 +65,41 @@ slope[~valid] = np.nan                                 # NDVI per year
 
 *Source: the Obuasi trend maps and the percentages above are taken from the project's own analysis, as published in the repository README.*
 
-## Mexico City subsidence with InSAR (Iztapalapa, 2016 to 2017)
+## Portuguese Bend landslide: Sentinel-1 and NISAR (Palos Verdes, 2026)
 
-**The question.** Can a pure-Python interferometry chain recover the sign and rough size of land subsidence in a place where it is well documented? Iztapalapa, on the old lake bed of Mexico City, is one of the areas where the ground sinks fastest, and published work reports a peak near -39 cm per year from several years of Sentinel-1 data. The project tested pygeofetch on the same area with far less data: Sentinel-1 track 147, descending, from July 2016 to September 2017.
+**The question.** How fast is the Portuguese Bend landslide complex in Rancho Palos Verdes, California, moving, and which radar can follow it? The complex reactivated after the wet winters of 2022 to 2024; in May 2026 the city reported about 1.2 inches per week (roughly 1.6 m per year) for Portuguese Bend. That is beyond what a 12-day Sentinel-1 pair can show without ambiguity (about 0.42 m per year along the line of sight) but within the 12-day limit of NISAR's L-band (about 1.8 m per year), and the slide moves mostly south, which near-polar orbits see poorly. So the case needs both sensors and both passes.
 
-**What the chain did.** It searched for same-geometry scenes, screened them with a preflight gate before downloading, formed 78 interferograms, unwrapped them, and combined the reliable ones with the small-baseline method. After reliability filtering, 58 dates split into 17 connected groups, and the largest group of 10 dates gave vertical velocities between about -35.5 and -2.9 cm per year (2nd to 98th percentile).
+:::{figure} /_static/img/palos_rate_map.png
+:alt: NISAR ascending line-of-sight rate over the Portuguese Bend landslide complex, with the moving area outlined and the city's GPS points
 
-:::{figure} /_static/img/mexico_sbas_results.jpg
-:alt: SBAS results for Mexico City: velocity at reliable pixels, uncertainty, reliable-pixel mask and displacement time series
-
-<span class="gf-tag real">Real</span> SBAS output for the Mexico City run. Only the pixels in the reliable-pixel mask (bottom left, white) carry a velocity (top left). The full set of figures, from scene footprints to wrapped and unwrapped phase, is in the [worked example](../processing/sar-insar/insar-mexico-city-tutorial.md#results-of-the-reference-run).
+<span class="gf-tag real">Real</span> NISAR ascending line-of-sight rate, 16 June to 19 November 2026, relative to a stable ridge (▲). Red is motion away from the satellite. The black outline is the moving area found in the data; the dots are the city's GPS points.
 :::
 
-**What it shows, and what it does not.** The sign and rough magnitude are consistent with the published result, which is what the project set out to test. But only about 0.2 percent of pixels were usable, the network was fragile, and the result has not been validated, so it is a demonstration of the workflow and not a measurement to rely on. Compare this with Bu'ertai above: there the same chain reported that it could not recover the signal at all, and that honest failure is as useful as a success.
+**What pygeofetch did.** It found 63 NISAR GUNW products at ASF in under a second and 83 Sentinel-1 SLC products at the Copernicus Data Space in 2.4 seconds, used the 31 Sentinel-1 archives already on the drive in place, kept one track per pass and one product per date, and fetched precise orbits and the Copernicus 30 m DEM. It formed the Sentinel-1 interferograms of both passes in batches with streaming clean-up, put all four geometries (Sentinel-1 and NISAR, ascending and descending) on one map grid, and built a line-of-sight time series from NISAR's own unwrapped phase. Re-running finds every finished pair and file and forms or downloads only what is missing.
+
+**What it found.**
+
+- One moving area of **2.44 km²** between Abalone Cove and Portuguese Bend, found from the data: cells whose total displacement exceeds four times the scatter of stable ground.
+- Along NISAR's ascending line of sight (looking west), the moving area recedes at about **0.46 m per year**, its fastest 5% at about **1.08 m per year**: up to 48 cm in five months, with about 1 cm of scatter on stable ground.
+- Checked against **101 GPS points** of the City of Rancho Palos Verdes, projected into each line of sight: correlation **0.92** (ascending) and **0.79** (descending).
+
+:::{figure} /_static/img/palos_four_views.png
+:alt: One interferogram per geometry: Sentinel-1 ascending and descending, NISAR ascending and descending, with the moving area outlined
+
+<span class="gf-tag real">Real</span> One interferogram per geometry from the same weeks; one colour cycle is 2.8 cm of line-of-sight motion for Sentinel-1 and 12 cm for NISAR. Inside the outline the Sentinel-1 phase breaks up; NISAR shows a clean patch.
+:::
+
+:::{figure} /_static/img/palos_gps_scatter.png
+:alt: NISAR line-of-sight rate against GPS projected into the line of sight, for 101 points and both passes
+
+<span class="gf-tag real">Real</span> Every GPS point and both passes: the rate the GPS predicts for the radar's line of sight against the rate NISAR measured. On the dashed line they agree exactly.
+:::
+
+**What it shows, and what it does not.** The rates are line-of-sight rates relative to one stable point: they are part of the slide's motion, not its full downhill speed. Troposphere is removed only on request (from the products' own screen), tides are not, and NISAR products before 21 October 2026 are provisional. In the run shown, the GPS predictions use horizontal motion only, because the workbook's vertical movement was not read.
+
+The full chain, stage by stage with code, figures and checks, is in the [Portuguese Bend worked example](../processing/sar-insar/insar-palos-verdes-tutorial.md). The notebook, with every output, is on GitHub: [palos-verdes-landslide-cs](https://github.com/appiahkubis14/palos-verdes-landslide-cs).
+
+*Source: the counts, rates and checks above are from the project's own run; the notebook writes them to `results/case_palos_verdes_pygeofetch.json` and its reading of them to `results/case_palos_verdes_pygeofetch.md`.*
 
 ## Bu'ertai Mine, China: when conventional InSAR fails
 
@@ -91,28 +113,7 @@ slope[~valid] = np.nan                                 # NDVI per year
 <span class="gf-tag real">Real</span> Interferometric coherence between Sentinel-1 acquisitions on 2023-04-22 and 2023-06-21. Most of the scene has coherence between about 0.2 and 0.4, which is too low for a reliable phase measurement. The few brighter patches are stable surfaces such as built-up areas and bare ground.
 :::
 
-This is the value of reporting the failure instead of hiding it. pygeofetch's [optical offset tracking](../processing/sar-insar/optical-offset-tracking.md) measures displacement from pairs of optical images, where large movements remain measurable, and the [InSAR and optical fusion](../processing/multisensor.md) pipeline uses each source where it is reliable. The [Mexico City worked example](../processing/sar-insar/insar-mexico-city-tutorial.md) above shows the opposite case, a smooth subsidence bowl that InSAR handles well.
-
-## Portuguese Bend landslide: Sentinel-1 and NISAR (Palos Verdes, 2026)
-
-**The question.** Can one tool assemble a two-sensor, four-geometry radar data set over a fast landslide, from search to interferograms, and resume it without repeating work? The Portuguese Bend complex in Rancho Palos Verdes, California, reactivated after the wet winters of 2022 to 2024; in May 2026 the city reported about 1.2 inches per week (roughly 1.6 m per year) for Portuguese Bend. That is beyond what a 12-day Sentinel-1 pair can show without ambiguity (about 0.42 m per year along the line of sight) but within the 12-day limit of NISAR's L-band (about 1.8 m per year), and the slide moves mostly south, which near-polar orbits see poorly. So the case needs both sensors and both passes.
-
-**What pygeofetch did.** For 17 June to 10 November 2026 it found 57 NISAR GUNW products at ASF in 3.4 seconds and 83 Sentinel-1 SLC products at the Copernicus Data Space in 2.6 seconds. Scenes already on the drive were used in place, and per pass one track and one product per date covering the area were kept ([campaign tools](../processing/sar-insar/insar.md#campaign-tools-archives-on-a-drive-pairs-batches-and-quick-looks)). Precise orbits were found for 21 of 23 dates per pass; the two newest dates had none yet and were left out rather than processed with a weaker orbit. Same-satellite pairs were formed in batches with streaming clean-up: 34 ascending pairs over 21 dates, and the descending pairs in the same way. One NISAR file failed validation and was downloaded again. Re-running the notebook finds every finished pair and file and forms or downloads only what is missing.
-
-**The four views.** All four geometries, Sentinel-1 ascending and descending (C-band) and NISAR ascending and descending (L-band), are put on one 60 m map grid: Sentinel-1 pixels with their own range-Doppler geometry and the DEM, NISAR pixels with their UTM coordinates. The notebook shows one 12-day interferogram per geometry from the same weeks, the mean coherence, and the coherence on the slide and on stable ground pair by pair, which shows why L-band can follow the slide and C-band cannot.
-
-**The time series.** From NISAR's own unwrapped phase (part of every GUNW product), one version per pair, referenced to a stable ridge and kept within the reference's connected component, the notebook sums the longest unbroken chain of 12-day pairs into a line-of-sight time series with pygeofetch's SBAS solver. It checks that the unwrapped and wrapped layers agree, that both passes show the slide moving in the direction a slope sliding downhill must (the products do not document their sign), and how much stable ground scatters. Sentinel-1 is not used for displacement: the slide moves faster than a 12-day C-band pair can resolve.
-
-**What it shows, and what it does not.** The data assembly and the four views show where the slide is and which sensor can follow it. The rates are line-of-sight rates relative to one stable point: they are not the slide's full downhill speed, troposphere and tides are not removed, and NISAR products before 21 October 2026 are provisional.
-
-*Source: the counts above are from the project's own run; the notebook writes its counts, rates and checks to `results/case_palos_verdes_pygeofetch.json` and its reading of them to `results/case_palos_verdes_pygeofetch.md`.*
-
-% Figure to add after running the notebook (copy figures/fig_palosverdes.png to _static/img/):
-% :::{figure} /_static/img/fig_palosverdes.png
-% :alt: Four 12-day interferograms over Portuguese Bend (Sentinel-1 ascending and descending, NISAR ascending and descending) and their mean coherence
-%
-% <span class="gf-tag real">Real</span> Top: the most coherent 12-day interferogram of each geometry; one colour cycle is 2.8 cm of line-of-sight motion for Sentinel-1 and 12 cm for NISAR. Bottom: mean coherence. The sea is left blank.
-% :::
+This is the value of reporting the failure instead of hiding it. pygeofetch's [optical offset tracking](../processing/sar-insar/optical-offset-tracking.md) measures displacement from pairs of optical images, where large movements remain measurable, and the [InSAR and optical fusion](../processing/multisensor.md) pipeline uses each source where it is reliable. The [Portuguese Bend landslide](#portuguese-bend-landslide-sentinel-1-and-nisar-palos-verdes-2026) above shows a way through for fast slopes: where a 12-day C-band pair cannot keep up, NISAR's L-band can.
 
 ## Demonstration: indices and radar flood mapping on synthetic scenes
 
@@ -159,4 +160,4 @@ Mining detection from spectral change is an indicator, not evidence of activity.
 
 ## Ground deformation with InSAR
 
-**Goal.** Measure subsidence or slope movement. Follow the worked example in the [InSAR Mexico City tutorial](../processing/sar-insar/insar-mexico-city-tutorial.md), then see [InSAR](../processing/sar-insar/insar.md) for SBAS and the preflight checks. Copernicus delivers SLC as zip archives, so [streaming](../data-access/streaming.md) does not apply and you must download full products.
+**Goal.** Measure subsidence or slope movement. Follow the [Portuguese Bend worked example](../processing/sar-insar/insar-palos-verdes-tutorial.md), the full chain from search to a GPS-checked time series, then see [InSAR](../processing/sar-insar/insar.md) for SBAS and the preflight checks. Copernicus delivers SLC as zip archives, so [streaming](../data-access/streaming.md) does not apply and you must download full products.

@@ -6,11 +6,11 @@ pip install "pygeofetch[insar]"
 
 :::{tip}
 
-Looking for a complete, cell-by-cell worked example rather than
+Looking for a complete, cell-by-cell worked example on real data rather than
 an API reference? See
-[Complete Worked Example: Mexico City Subsidence](insar-mexico-city-tutorial.md) — a full search-to-
-validated-subsidence-map run, cross-referenced against a published
-result (Cigna & Tapete 2021).
+[Complete Worked Example: Portuguese Bend Landslide](insar-palos-verdes-tutorial.md) — the full chain from search to a
+GPS-validated displacement time series: Sentinel-1 and NISAR, both passes, on a landslide moving more
+than a metre a year.
 :::
 
 :::{seealso}
@@ -500,8 +500,26 @@ fill value are NaN, and `apply_ionosphere=True` subtracts the product's
 ionospheric phase screen, which the product includes but does not apply.
 Troposphere and tides are not removed. ASF can hold more than one version of the
 same pair; `latest_per_pair(files)` keeps one per pair, so no pair is counted,
-averaged or summed twice. The product specification does not state the sign of
-the phase: check it against a known motion before reading directions.
+averaged or summed twice. MintPy reads GUNW phase with positive phase = range
+increase (motion away from the satellite); check the sign against a known motion
+before reading directions all the same.
+
+The product's radar-grid metadata gives the viewing geometry and the
+troposphere at any point, interpolated from its cubes at the height you pass
+(for instance DEM heights):
+
+```python
+los = nisar.read_gunw_los(f, lon, lat, height)      # .incidence_deg, .east, .north, .up, .look_azimuth_deg
+tropo = nisar.troposphere_phase(f, lon, lat, height)  # wet + hydrostatic, radians; None if the product has none
+unw = u.unwrapped - nisar.troposphere_phase(f, u.lon, u.lat, dem_heights)
+```
+
+`los.east`, `los.north` and `los.up` are the unit vector from the ground to the
+satellite, so a motion (dE, dN, dU) in metres changes the line of sight by
+`los.east*dE + los.north*dN + los.up*dU` towards the satellite: that is how GPS
+vectors are compared with a radar. NISAR ascending looks west (`east > 0`),
+descending east. `sample_radar_grid(f, names, lon, lat, height)` reads any other
+cube of `metadata/radarGrid` the same way.
 
 A line-of-sight time series from consecutive GUNW pairs:
 

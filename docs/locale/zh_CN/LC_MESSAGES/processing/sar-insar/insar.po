@@ -21,16 +21,6 @@ msgstr ""
 msgid "InSAR Processing"
 msgstr "InSAR 处理"
 
-#: ../../home/claude/work/docs_audit/docs_out/processing/sar-insar/insar.md:9
-msgid ""
-"Looking for a complete, cell-by-cell worked example rather than an API "
-"reference? See [Complete Worked Example: Mexico City Subsidence](insar-"
-"mexico-city-tutorial.md) — a full search-to- validated-subsidence-map run, "
-"cross-referenced against a published result (Cigna & Tapete 2021)."
-msgstr ""
-"想要一个完整的、逐单元格的示例，而不是 API 参考？请参见 [完整示例：墨西哥城地面沉降](insar-mexico-city-"
-"tutorial.md)——从搜索到经过验证的沉降图的完整运行，并与已发表的结果（Cigna & Tapete 2021）进行了交叉对照。"
-
 #: ../../home/claude/work/docs_audit/docs_out/processing/sar-insar/insar.md:17
 msgid ""
 "Need to combine InSAR with optical data specifically? See [Optical Pixel "

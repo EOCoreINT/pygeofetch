@@ -6,11 +6,11 @@ pip install "pygeofetch[insar]"
 
 :::{tip}
 
-Looking for a complete, real, cell-by-cell worked example rather than
+Looking for a complete, cell-by-cell worked example on real data rather than
 an API reference? See
-[Complete Worked Example: Mexico City Subsidence](insar-mexico-city-tutorial.md) — a full search-to-
-validated-subsidence-map run, cross-referenced against a published
-result (Cigna & Tapete 2021).
+[Complete Worked Example: Portuguese Bend Landslide](sar-insar/insar-palos-verdes-tutorial.md) — the full chain from search to a
+GPS-validated displacement time series: Sentinel-1 and NISAR, both passes, on a landslide moving more
+than a metre a year.
 :::
 
 :::{seealso}

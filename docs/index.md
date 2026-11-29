@@ -170,7 +170,7 @@ processing/optical/postprocessing
 
 processing/sar-insar/sar
 processing/sar-insar/insar
-processing/sar-insar/insar-mexico-city-tutorial
+processing/sar-insar/insar-palos-verdes-tutorial
 processing/sar-insar/optical-offset-tracking
 processing/sar-insar/advanced-modules
 :::

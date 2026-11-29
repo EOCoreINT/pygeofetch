@@ -38,8 +38,8 @@ NISAR_L_BAND_CENTER_FREQUENCY_HZ = 1.257e9  # used only when a file does not sta
 
 _GRID = "science/LSAR/GUNW/grids/frequencyA"
 
-__all__ = ["GUNWName", "GUNWWrapped", "GUNWUnwrapped", "select_gunw", "latest_per_pair", "read_gunw_wrapped",
-           "read_gunw_unwrapped"]
+__all__ = ["GUNWName", "GUNWWrapped", "GUNWUnwrapped", "LineOfSight", "select_gunw", "latest_per_pair",
+           "read_gunw_wrapped", "read_gunw_unwrapped", "read_gunw_los", "sample_radar_grid", "troposphere_phase"]
 
 
 @dataclass(frozen=True)
@@ -88,7 +88,6 @@ def select_gunw(files: Sequence[PathLike], direction: str, track: Optional[int] 
     ``((track, frame), files sorted by name)``, or ``(None, [])`` if no file of that pass is present. Files whose name
     cannot be parsed are ignored.
     """
-    
     d = str(direction).upper()[:1]
     parsed = [g for g in (GUNWName.parse(f) for f in files) if g is not None and g.direction == d]
     if track is None or frame is None:
@@ -261,3 +260,94 @@ def latest_per_pair(files: Sequence[PathLike]) -> List[Path]:
         if key not in best or Path(f).name > best[key].name:
             best[key] = Path(f)
     return sorted(best.values(), key=lambda p: (GUNWName.parse(p).reference_date, p.name))
+
+
+# ---------------------------------------------------------------------------------------------------------------------
+# metadata cubes: viewing geometry and phase screens on the radar grid
+# ---------------------------------------------------------------------------------------------------------------------
+_RADAR_GRID = "science/LSAR/GUNW/metadata/radarGrid"
+TROPOSPHERE_LAYERS = ("wetTroposphericPhaseScreen", "hydrostaticTroposphericPhaseScreen")
+
+
+def sample_radar_grid(path: PathLike, names: Sequence[str], lon, lat, height) -> dict:
+    """Values of GUNW metadata cubes at points: ``{name: array}`` of the shape of ``lon``.
+
+    The cubes in ``science/LSAR/GUNW/metadata/radarGrid`` (incidence angle, line-of-sight unit vectors, phase
+    screens, ...) are given on a coarse UTM grid at several heights above the ellipsoid; they are interpolated
+    linearly in height, y and x, as MintPy's ``prep_nisar`` does. ``height`` is the terrain height of each point in
+    metres (a DEM's heights are fine: the cubes change little over the tens of metres between geoid and ellipsoid).
+    Points outside the cubes are NaN.
+
+    Raises:
+        KeyError: a name is not a dataset of the product's radar grid.
+    """
+    try:
+        import h5py
+        from pyproj import Transformer
+        from scipy.interpolate import RegularGridInterpolator
+    except ImportError as exc:
+        raise ImportError(f"{exc.name} required: pip install h5py pyproj scipy") from exc
+
+    lon, lat, height = (np.asarray(a, dtype=np.float64) for a in np.broadcast_arrays(lon, lat, height))
+    with h5py.File(path, "r") as f:
+        g = f[_RADAR_GRID]
+        missing = [n for n in names if n not in g]
+        if missing:
+            raise KeyError(f"{Path(path).name}: no {missing} in {_RADAR_GRID} (has {sorted(g.keys())})")
+        x, y, h = g["xCoordinates"][()], g["yCoordinates"][()], g["heightAboveEllipsoid"][()]
+        proj = g["projection"]
+        epsg = int(proj.attrs.get("epsg_code", proj[()]))
+        cubes = {n: g[n][()].astype(np.float64) for n in names}
+    px, py = Transformer.from_crs("EPSG:4326", f"EPSG:{epsg}", always_xy=True).transform(lon, lat)
+    axes = [np.asarray(h, float), np.asarray(y, float), np.asarray(x, float)]
+    pts = np.column_stack([height.ravel(), np.ravel(py), np.ravel(px)])
+    out = {}
+    for n, cube in cubes.items():
+        ax, vals = list(axes), cube
+        for d in range(3):
+            if ax[d][0] > ax[d][-1]:
+                ax[d] = ax[d][::-1]
+                vals = np.flip(vals, axis=d)
+        f_ = RegularGridInterpolator(tuple(ax), vals, method="linear", bounds_error=False, fill_value=np.nan)
+        out[n] = f_(pts).reshape(lon.shape)
+    return out
+
+
+@dataclass
+class LineOfSight:
+    """Viewing geometry at points: ``incidence_deg`` and the unit vector from the ground to the satellite
+    (``east``, ``north``, ``up``). A line-of-sight displacement ``d`` (positive = towards the satellite) relates to
+    ground motion (E, N, U) as ``d = east*E + north*N + up*U``."""
+
+    incidence_deg: np.ndarray
+    east: np.ndarray
+    north: np.ndarray
+    up: np.ndarray
+
+    @property
+    def look_azimuth_deg(self) -> np.ndarray:
+        """Direction from the satellite to the ground, degrees clockwise from north."""
+        return np.degrees(np.arctan2(-self.east, -self.north)) % 360.0
+
+
+def read_gunw_los(path: PathLike, lon, lat, height) -> LineOfSight:
+    """Line-of-sight geometry of a GUNW product at points, from its metadata cubes.
+
+    ``losUnitVectorX``/``losUnitVectorY`` are the east and north components of the unit vector from the target to
+    the sensor (the convention MintPy's ``prep_nisar`` documents); the up component is
+    ``sqrt(1 - east^2 - north^2)``. ``height`` as in :func:`sample_radar_grid`.
+    """
+    s = sample_radar_grid(path, ("incidenceAngle", "losUnitVectorX", "losUnitVectorY"), lon, lat, height)
+    e, n = s["losUnitVectorX"], s["losUnitVectorY"]
+    up = np.sqrt(np.clip(1.0 - e * e - n * n, 0.0, 1.0))
+    return LineOfSight(incidence_deg=s["incidenceAngle"], east=e, north=n, up=up)
+
+
+def troposphere_phase(path: PathLike, lon, lat, height) -> Optional[np.ndarray]:
+    """The product's tropospheric phase screen (wet + hydrostatic, radians) at points, or None when the product does
+    not include it. Subtract it from the unwrapped phase to correct the troposphere, as MintPy does."""
+    try:
+        s = sample_radar_grid(path, TROPOSPHERE_LAYERS, lon, lat, height)
+    except KeyError:
+        return None
+    return s[TROPOSPHERE_LAYERS[0]] + s[TROPOSPHERE_LAYERS[1]]

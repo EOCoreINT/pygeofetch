@@ -297,7 +297,7 @@ See [Campaign tools](../processing/sar-insar/insar.md#campaign-tools-archives-on
 | `safe_delete(path, allowed_roots, protected)`, `free_space_gb(path)` | `pygeofetch.insar.archive` | Delete one file only inside allowed folders; free disk space. |
 | `S1Product.parse(name)`, `relative_orbit(sat, abs_orbit)`, `manifest_relative_orbit(zip)` | `pygeofetch.insar.archive` | Sentinel-1 product names and tracks. |
 | `SLCExtractor.locate / swath_containing / covers` | `pygeofetch.insar.extraction` | Which sub-swath holds a lon/lat point. |
-| `select_gunw(files, direction)`, `read_gunw_wrapped(path, bbox)`, `read_gunw_unwrapped(path, bbox)`, `latest_per_pair(files)`, `GUNWName.parse(path)` | `pygeofetch.insar.nisar` | NISAR L2 GUNW products: wrapped (20 m) and unwrapped (80 m) phase, one version per pair. |
+| `select_gunw(files, direction)`, `read_gunw_wrapped(path, bbox)`, `read_gunw_unwrapped(path, bbox)`, `latest_per_pair(files)`, `GUNWName.parse(path)`, `read_gunw_los(path, lon, lat, height)`, `troposphere_phase(...)`, `sample_radar_grid(...)` | `pygeofetch.insar.nisar` | NISAR L2 GUNW products: wrapped (20 m) and unwrapped (80 m) phase, one version per pair; line of sight and troposphere from the radar-grid cubes. |
 | `MapGrid(bbox, spacing_m).bin(pixels, sign)`, `.bin_values(lon, lat, values)` | `pygeofetch.insar.mapgrid` | Wrapped phase and coherence of any sensor on one lon/lat grid; means of real values. |
 | `interferogram_pixels(result_or_folder, dem)`, `InterferogramResult.terrain_lonlat(dem)` | `pygeofetch.insar.mapgrid`, `pygeofetch.insar` | Terrain lon/lat of every pixel of a saved interferogram. |
 | `aliasing_limit_m_per_yr(wavelength_m, days)` | `pygeofetch.insar.mapgrid` | Fastest line-of-sight rate one pair can show. |

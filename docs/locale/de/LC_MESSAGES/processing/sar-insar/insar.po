@@ -21,19 +21,6 @@ msgstr ""
 msgid "InSAR Processing"
 msgstr "InSAR-Verarbeitung"
 
-#: ../../home/claude/work/docs_audit/docs_out/processing/sar-insar/insar.md:9
-msgid ""
-"Looking for a complete, cell-by-cell worked example rather than an API "
-"reference? See [Complete Worked Example: Mexico City Subsidence](insar-"
-"mexico-city-tutorial.md) — a full search-to- validated-subsidence-map run, "
-"cross-referenced against a published result (Cigna & Tapete 2021)."
-msgstr ""
-"Suchen Sie ein vollständiges, Zelle für Zelle nachvollziehbares "
-"Praxisbeispiel statt einer API-Referenz? Siehe [Vollständiges "
-"Praxisbeispiel: Senkung in Mexiko-Stadt](insar-mexico-city-tutorial.md) – "
-"ein kompletter Lauf von der Suche bis zur validierten Senkungskarte, "
-"abgeglichen mit einem veröffentlichten Ergebnis (Cigna & Tapete 2021)."
-
 #: ../../home/claude/work/docs_audit/docs_out/processing/sar-insar/insar.md:17
 msgid ""
 "Need to combine InSAR with optical data specifically? See [Optical Pixel "

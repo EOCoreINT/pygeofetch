@@ -30,7 +30,7 @@ pip install pygeofetch
 :::{note}
 `import pygeofetch` and the command-line interface need only the core dependencies. Optical
 validation (`validate_optical=True`) needs `shapely`, which the `geo` extra installs. Release
-2.7.3 on PyPI still needs `shapely` for `import pygeofetch` itself; with that release, run
+2.7.3.3 on PyPI still needs `shapely` for `import pygeofetch` itself; with that release, run
 `pip install shapely` or install the `geo` extra. See [Known issues](../reference/known-issues.md#undeclared-dependencies).
 :::
 
