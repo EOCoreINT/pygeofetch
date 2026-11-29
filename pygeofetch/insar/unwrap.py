@@ -883,51 +883,78 @@ NLOOKSAZ          {nlooks_int}
         return np
 
 
-def verify_snaphu_ready():
+def verify_snaphu_ready() -> bool:
+    """True when SNAPHU is available, as a ``snaphu`` executable on PATH or as the ``snaphu`` Python package.
+
+    Logs what it found (nothing is printed). It runs only when called: importing ``pygeofetch.insar`` no longer
+    checks, so the import is quiet and cannot fail on a console that cannot show the message (the check used to
+    print an emoji at import time, which raised UnicodeEncodeError on Windows consoles using cp1252).
     """
-    Proactively checks for snaphu availability to assure the user
-    that no manual installation is required.
-    """
-    # 1. Check for the standard SNAPHU binary in the system PATH
     snaphu_bin = shutil.which("snaphu")
     if snaphu_bin:
-        # Optional: Verify the binary actually executes and isn't just a broken alias
-        try:
-            subprocess.run(
-                ["snaphu"],
-                stdout=subprocess.DEVNULL,
-                stderr=subprocess.DEVNULL,
-                timeout=3,
-            )
-        except Exception:
-            pass  # Snaphu without args prints usage to stderr and exits; this is expected.
-
-        msg = f"✅ Success: snaphu binary detected at '{snaphu_bin}'. No manual installation needed."
-        print(msg)
-        logger.info(msg)
+        logger.info("snaphu executable found at %s", snaphu_bin)
         return True
-
-    # 2. Fallback: Check if it's available as a Python package/module
     if importlib.util.find_spec("snaphu") is not None:
-        msg = (
-            "✅ Success: snaphu Python module detected. No manual installation needed."
-        )
-        print(msg)
-        logger.info(msg)
+        logger.info("snaphu Python package found")
         return True
-
-    # 3. If neither is found, handle the failure gracefully
-    msg = (
-        "❌ snaphu not found in PATH or Python environment. Phase unwrapping will fail."
+    logger.warning(
+        "snaphu not found (no executable on PATH, no Python package): phase unwrapping with SNAPHU will fail. "
+        'Install it with: pip install "pygeofetch[insar-full]" or conda install -c conda-forge snaphu'
     )
-    print(msg)
-    logger.warning(msg)
     return False
 
 
-# --- Embed this early in your notebook or pipeline ---
-snaphu_is_ready = verify_snaphu_ready()
+def __getattr__(name: str):
+    # ``snaphu_is_ready`` used to be computed at import time; it is now computed on first access.
+    if name == "snaphu_is_ready":
+        return verify_snaphu_ready()
+    raise AttributeError(f"module {__name__!r} has no attribute {name!r}")
 
-if not snaphu_is_ready:
-    # Decide how to handle the missing dependency (see questions below)
-    pass
+# def verify_snaphu_ready():
+#     """
+#     Proactively checks for snaphu availability to assure the user
+#     that no manual installation is required.
+#     """
+#     # 1. Check for the standard SNAPHU binary in the system PATH
+#     snaphu_bin = shutil.which("snaphu")
+#     if snaphu_bin:
+#         # Optional: Verify the binary actually executes and isn't just a broken alias
+#         try:
+#             subprocess.run(
+#                 ["snaphu"],
+#                 stdout=subprocess.DEVNULL,
+#                 stderr=subprocess.DEVNULL,
+#                 timeout=3,
+#             )
+#         except Exception:
+#             pass  # Snaphu without args prints usage to stderr and exits; this is expected.
+
+#         msg = f"✅ Success: snaphu binary detected at '{snaphu_bin}'. No manual installation needed."
+#         print(msg)
+#         logger.info(msg)
+#         return True
+
+#     # 2. Fallback: Check if it's available as a Python package/module
+#     if importlib.util.find_spec("snaphu") is not None:
+#         msg = (
+#             "✅ Success: snaphu Python module detected. No manual installation needed."
+#         )
+#         print(msg)
+#         logger.info(msg)
+#         return True
+
+#     # 3. If neither is found, handle the failure gracefully
+#     msg = (
+#         "❌ snaphu not found in PATH or Python environment. Phase unwrapping will fail."
+#     )
+#     print(msg)
+#     logger.warning(msg)
+#     return False
+
+
+# # --- Embed this early in your notebook or pipeline ---
+# snaphu_is_ready = verify_snaphu_ready()
+
+# if not snaphu_is_ready:
+#     # Decide how to handle the missing dependency (see questions below)
+#     pass
