@@ -25,6 +25,10 @@ attached. For commit-level history use the GitHub repository.
 
 - The circuit breaker is now invoked, and provider instances persist so failure counts accumulate. See [Error handling](../reference/error-handling.md#circuit-breaker).
 - Default credential storage uses Fernet encryption instead of base64, with automatic migration. See [Security](../reference/security.md).
+- Downloaded ZIP archives with a corrupt deflate stream or a truncated member are now rejected and downloaded again; they used to be accepted on their size. See [Error handling](../reference/error-handling.md#download-resilience).
+- `InterferogramResult.load` reads `geometry.pkl` with a restricted unpickler (`trust_pickle=True` restores plain `pickle` for your own files). See [Security](../reference/security.md#data-integrity).
+- Packaging: `import pygeofetch` no longer needs `shapely` (an import meant to run only when optical validation is enabled ran at import time, so `pip install pygeofetch` 2.7.3 could not be imported); `pyproject.toml` reads the version from `pygeofetch.__version__`; the conda recipe moved from inside the package (where it was shipped in the wheel) to `recipe/recipe.yaml`, with the core dependencies of `pyproject.toml`, and CI builds and tests it on Linux, macOS and Windows. See [Installation](../getting-started/installation.md#other-install-routes).
+- Providers log the signed-in account in shortened form, and the log formatter shortens e-mail addresses. See [Security](../reference/security.md#account-names-in-logs).
 - Pipeline `process` and `export` steps, previously stubs, now run post-processing actions and transfer files to local disk, S3 or GCS with optional webhook notification. See [Pipelines](../workflows/pipelines.md).
 
 ## Processing
@@ -38,6 +42,13 @@ attached. For commit-level history use the GitHub repository.
 
 - Five standard SAR pipelines in `pygeofetch.sar.pipelines`, and a fix to `pygeofetch.sar.SARProcessor.coherence()` for complex SLC input. The same defect remains in `client.sar`; see [Known issues](../reference/known-issues.md#sar-coherence-fails-on-complex-input).
 - InSAR advanced safeguards: geometric layover and shadow masking, custom DEM alignment, and topographic-residual co-estimation in SBAS. See [InSAR](../processing/sar-insar/insar.md).
+- InSAR campaign tools (`pygeofetch.insar.archive`): inventory of Sentinel-1 archives on a drive with the track read from each archive's manifest (correct for Sentinel-1C and 1D), one archive per date, one track per pass from search results, small-baseline pair planning, download batches that say which scenes a later batch still needs, and deletion that never leaves the allowed folders or touches protected scenes. See [Campaign tools](../processing/sar-insar/insar.md#campaign-tools-archives-on-a-drive-pairs-batches-and-quick-looks).
+- NISAR L2 GUNW products (`pygeofetch.insar.nisar`): file-name parsing, selection of one track and frame per pass, and reading the wrapped interferogram, coherence and pixel coordinates over a box.
+- One map grid for interferograms from different sensors (`MapGrid`), terrain positions of every pixel of a saved interferogram (`InterferogramResult.terrain_lonlat`, `interferogram_pixels`) and the aliasing limit of a pair (`aliasing_limit_m_per_yr`).
+- ALOS-2 L-band data (`pygeofetch.insar.alos2`): ALOS-2 ScanSAR L1.1 granules from ASF's free archive, tracks (orbit modulo 207), seasonal pair planning, the ScanSAR sub-swaths that hold a box, and fetching only the files a pair needs from each granule's ZIP. pygeofetch does not form ALOS-2 interferograms; `read_geocoded_pair` (`pygeofetch.insar.geocoded`) reads pairs formed by another processor, as GeoTIFFs or in ISCE2's geocoded layout, onto the same map grid. See [L-band](../processing/sar-insar/insar.md#l-band-alos-2-scansar-data-and-pairs-from-other-processors).
+- `pygeofetch.utils.remote_zip`: single files out of a ZIP on a web server with HTTP range requests, with CRC checks, resume and safe paths; `earthdata_session()` and `AlaskaSatelliteFacilityProvider.http_session()` give a `requests` session with the stored Earthdata login.
+- `SLCExtractor.locate`, `swath_containing` and `covers`: which sub-swath of an SLC archive holds a point, from local ground control points, without extracting data.
+- Fixed: `pygeofetch.viz.insar.relative_orbit` applied the Sentinel-1B offset to Sentinel-1C and 1D names and returned a wrong track; it now returns `None` for them.
 
 **Multi-sensor**
 

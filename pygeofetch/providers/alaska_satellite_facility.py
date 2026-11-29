@@ -48,6 +48,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
+from pygeofetch.core.logging import mask_account
 from pygeofetch.models.download_task import (
     DownloadOptions,
     DownloadResult,
@@ -215,7 +216,7 @@ class AlaskaSatelliteFacilityProvider(AbstractBaseProvider):
         )
         self._session = session
         self._logger.info(
-            f"{self.DISPLAY_NAME}: authenticated as {credentials.username!r} (NASA Earthdata Login)"
+            f"{self.DISPLAY_NAME}: authenticated as {mask_account(credentials.username)!r} (NASA Earthdata Login)"
         )
         return session
 
@@ -270,6 +271,25 @@ class AlaskaSatelliteFacilityProvider(AbstractBaseProvider):
             "EARTHDATA_TOKEN, EARTHDATA_USERNAME/EARTHDATA_PASSWORD). Add one with: "
             f"pygeofetch auth add {self.PROVIDER_ID} --username USER --password PASSWORD"
         )
+
+    def http_session(self) -> Any:
+        """A ``requests`` session that downloads from ASF with the Earthdata login, as ``download()`` does.
+
+        The login is found as in ``download()`` (credential store, then ``EARTHDATA_TOKEN`` or
+        ``EARTHDATA_USERNAME``/``EARTHDATA_PASSWORD``) and is sent only to the Earthdata login host across
+        redirects, never to the storage the download is redirected to. Use it for requests pygeofetch does not
+        make itself, such as reading single files out of a granule's ZIP
+        (:func:`pygeofetch.utils.remote_zip.fetch_remote_zip_members`).
+        """
+        if self._session is None:
+            self._authenticate_from_stored_credentials()
+        session_data = self._active_session().session_data or {}
+        http = _EarthdataSession()
+        if session_data.get("auth_mode") == "bearer_token":
+            http.headers["Authorization"] = f"Bearer {session_data['token']}"
+        elif session_data.get("auth_mode") == "basic":
+            http.auth = (session_data["username"], session_data["password"])
+        return http
 
     def validate_credentials(self, credentials: Credentials) -> bool:
         has_token = bool(credentials.api_key or credentials.access_key)
@@ -411,12 +431,7 @@ class AlaskaSatelliteFacilityProvider(AbstractBaseProvider):
         destination.mkdir(parents=True, exist_ok=True)
         start = time.time()
         output_paths, total_bytes = [], 0
-        session_data = self._active_session().session_data or {}
-        http = _EarthdataSession()
-        if session_data.get("auth_mode") == "bearer_token":
-            http.headers["Authorization"] = f"Bearer {session_data['token']}"
-        elif session_data.get("auth_mode") == "basic":
-            http.auth = (session_data["username"], session_data["password"])
+        http = self.http_session()
 
         errors = []
         for key, asset in (data.data_assets or data.assets).items():
@@ -506,3 +521,12 @@ class AlaskaSatelliteFacilityProvider(AbstractBaseProvider):
                 "note": "No quota -- free NASA Earthdata Login account, no subscription."
             },
         )
+
+
+def earthdata_session() -> Any:
+    """A ``requests`` session for ASF downloads, logged in with the Earthdata login stored for pygeofetch.
+
+    Shorthand for ``AlaskaSatelliteFacilityProvider().http_session()``; raises ``AuthenticationError`` when no
+    login is found.
+    """
+    return AlaskaSatelliteFacilityProvider().http_session()

@@ -83,7 +83,9 @@ missing or corrupt file is downloaded again from the start. The Copernicus provi
 continues a partial file across retries with an HTTP `Range` request. See
 [Downloading](../data-access/download.md#resuming).
 
-**Integrity.** After each download the file is checked for truncation or corruption. With
+**Integrity.** After each download the file is checked for truncation or corruption. A ZIP
+archive is read through completely: a member that fails its CRC check, a corrupt deflate stream
+or a truncated member marks the file as corrupt, so it is downloaded again. With
 `verify_checksum=True`, the file is also compared with the checksum **the provider supplied** in
 the asset metadata (MD5 if present, otherwise SHA256). A mismatch is logged and sets
 `checksum_verified=False` on the result. It does not retry or fail the download. If the provider

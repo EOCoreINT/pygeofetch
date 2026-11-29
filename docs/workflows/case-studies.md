@@ -93,6 +93,25 @@ slope[~valid] = np.nan                                 # NDVI per year
 
 This is the value of reporting the failure instead of hiding it. pygeofetch's [optical offset tracking](../processing/sar-insar/optical-offset-tracking.md) measures displacement from pairs of optical images, where large movements remain measurable, and the [InSAR and optical fusion](../processing/multisensor.md) pipeline uses each source where it is reliable. The [Mexico City worked example](../processing/sar-insar/insar-mexico-city-tutorial.md) above shows the opposite case, a smooth subsidence bowl that InSAR handles well.
 
+## Portuguese Bend landslide: Sentinel-1 and NISAR (Palos Verdes, 2026)
+
+**The question.** Can one tool assemble a two-sensor, four-geometry radar data set over a fast landslide, from search to interferograms, and resume it without repeating work? The Portuguese Bend complex in Rancho Palos Verdes, California, reactivated after the wet winters of 2022 to 2024; in May 2026 the city reported about 1.2 inches per week (roughly 1.6 m per year) for Portuguese Bend. That is beyond what a 12-day Sentinel-1 pair can show without ambiguity (about 0.42 m per year along the line of sight) but within the 12-day limit of NISAR's L-band (about 1.8 m per year), and the slide moves mostly south, which near-polar orbits see poorly. So the case needs both sensors and both passes.
+
+**What pygeofetch did.** For 17 June to 10 November 2026 it found 57 NISAR GUNW products at ASF in 3.4 seconds and 83 Sentinel-1 SLC products at the Copernicus Data Space in 2.6 seconds. Scenes already on the drive were used in place, and per pass one track and one product per date covering the area were kept ([campaign tools](../processing/sar-insar/insar.md#campaign-tools-archives-on-a-drive-pairs-batches-and-quick-looks)). Precise orbits were found for 21 of 23 dates per pass; the two newest dates had none yet and were left out rather than processed with a weaker orbit. Same-satellite pairs were formed in batches with streaming clean-up: 34 ascending pairs over 21 dates, and the descending pairs in the same way. One NISAR file failed validation and was downloaded again. Re-running the notebook finds every finished pair and file and forms or downloads only what is missing.
+
+**The quick looks.** All four geometries, Sentinel-1 ascending and descending (C-band) and NISAR ascending and descending (L-band), are put on one 60 m map grid: Sentinel-1 pixels with their own range-Doppler geometry and the DEM, NISAR pixels with their UTM coordinates. The notebook shows the most coherent 12-day interferogram of each geometry, their mean coherence, and a table of dates, pairs, median coherence and the aliasing limit of each.
+
+**What it shows, and what it does not.** This case study is about data assembly: it shows that the two archives, both passes and both wavelengths can be brought onto one grid with one tool and that a long run can be resumed safely. The interferograms are wrapped quick looks. They are not unwrapped, and no velocities are derived from them here.
+
+*Source: the counts above are from the project's own run; the notebook writes them to `results/case_palos_verdes_pygeofetch.json`.*
+
+% Figure to add after running the notebook (copy figures/fig_palosverdes.png to _static/img/):
+% :::{figure} /_static/img/fig_palosverdes.png
+% :alt: Four 12-day interferograms over Portuguese Bend (Sentinel-1 ascending and descending, NISAR ascending and descending) and their mean coherence
+%
+% <span class="gf-tag real">Real</span> Top: the most coherent 12-day interferogram of each geometry; one colour cycle is 2.8 cm of line-of-sight motion for Sentinel-1 and 12 cm for NISAR. Bottom: mean coherence. The sea is left blank.
+% :::
+
 ## Demonstration: indices and radar flood mapping on synthetic scenes
 
 The two figures below were produced by `tools/gen_figures.py` from simulated scenes, using pygeofetch's own `client.indices` and `client.sar` code. They show what each function takes in and returns. They are not measurements of any real place.

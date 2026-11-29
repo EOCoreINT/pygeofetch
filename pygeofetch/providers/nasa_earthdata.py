@@ -15,6 +15,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from pygeofetch.core.logging import mask_account
 from pygeofetch.models.download_task import (
     DownloadOptions,
     DownloadResult,
@@ -80,7 +81,7 @@ class NASAEarthdataProvider(AbstractBaseProvider):
             )
             self._session = session
             self._logger.info(
-                f"Authenticated with NASA Earthdata as {credentials.username!r}"
+                f"Authenticated with NASA Earthdata as {mask_account(credentials.username)!r}"
             )
             return session
         except AuthenticationError:

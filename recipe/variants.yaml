@@ -1,0 +1,3 @@
+# local builds only (conda-forge provides python_min itself)
+python_min:
+  - "3.10"

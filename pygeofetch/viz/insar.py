@@ -136,12 +136,14 @@ def _scene_date(scene) -> str:
 
 
 def relative_orbit(product_name: str) -> Optional[int]:
-    """Relative orbit (track) from a Sentinel-1 product name: S1A (abs-73)%175+1, S1B (abs-27)%175+1."""
-    try:
-        absolute = int(product_name.split("_")[7])
-    except (IndexError, ValueError):
-        return None
-    return (absolute - 73) % 175 + 1 if product_name[:3] == "S1A" else (absolute - 27) % 175 + 1
+    """Relative orbit (track) from a Sentinel-1 product name: S1A (abs-73)%175+1, S1B (abs-27)%175+1.
+
+    None for Sentinel-1C/1D (their track is in the archive's manifest: ``pygeofetch.insar.archive``) and for names
+    that are not Sentinel-1 product names."""
+    from pygeofetch.insar.archive import S1Product
+
+    prod = S1Product.parse(product_name) if product_name else None
+    return prod.track if prod else None
 
 
 def _geom_rings(g) -> List[np.ndarray]:

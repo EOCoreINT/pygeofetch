@@ -1,5 +1,5 @@
 """
-PyGeoFetch CLI v2.4.0 main entry point.
+PyGeoFetch CLI main entry point.
 
 Full command reference:
   pygeofetch auth       — credential management
@@ -75,7 +75,7 @@ def cli(
 ) -> None:
     """
     \b
-    PyGeoFetch v2.4.0 — Universal Satellite Data Pipeline
+    PyGeoFetch — Universal Satellite Data Pipeline (version: pygeofetch --version)
     ===========================================================
     Unified access to 22+ satellite data providers.
 

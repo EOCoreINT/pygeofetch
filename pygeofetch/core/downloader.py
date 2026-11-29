@@ -23,6 +23,7 @@ from __future__ import annotations
 
 import hashlib
 import time
+import zlib
 from concurrent.futures import ThreadPoolExecutor, as_completed
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable, Dict, List, cast
@@ -1084,8 +1085,13 @@ class AdaptiveDownloader:
                 return True, ""
             except zipfile.BadZipFile as exc:
                 return False, f"Invalid ZIP file: {exc}"
-            except Exception:
-                # If we can't import zipfile or something weird — just trust size
+            except (zlib.error, EOFError, OSError) as exc:
+                # A corrupted deflate stream raises zlib.error inside testzip(), and a truncated member EOFError;
+                # both mean the archive is damaged. They used to fall through to "trust the size", which let
+                # corrupted archives through (SoftwareX paper, experiment E3b).
+                return False, f"ZIP is corrupt — {type(exc).__name__}: {exc}"
+            except (NotImplementedError, RuntimeError):
+                # Unsupported compression method or an encrypted member: the archive cannot be checked here.
                 return True, ""
 
         if suffix in (".gz", ".tgz") or path_str.endswith(".tar.gz"):

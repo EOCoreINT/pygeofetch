@@ -51,6 +51,13 @@ search and download code. See [Configuration](configuration.md#what-controls-beh
 - Files that fail a post-download validation (for example truncation) are retried.
 - Existing files are skipped, not overwritten, unless `overwrite=True`.
 - Archive extraction (`unzip`) rejects paths that would escape the destination directory.
+- A downloaded ZIP is rejected when any member fails its CRC check or its compressed data cannot be decompressed (a corrupt deflate stream or a truncated member), so a damaged archive is downloaded again instead of being accepted on its size.
+- Saved interferograms are read back with a restricted unpickler: `InterferogramResult.load` accepts only the classes a pygeofetch geometry is made of from `geometry.pkl`, so a tampered result folder cannot run code. `trust_pickle=True` turns this off for folders you wrote yourself.
+- `archive.safe_delete` and `process_pairs(streaming_cleanup=True)` delete only files, never directories; scenes listed in `keep_inputs` and files outside the allowed folders are never deleted.
+
+## Account names in logs
+
+Providers log which account they signed in with in shortened form (`s***@***`), never the full user name or e-mail address, and pygeofetch's log formatter shortens any e-mail address that appears in a message. Notebook output and shared log files therefore do not carry account names. `pygeofetch.core.logging.mask_account(name)` gives the same form for your own messages.
 
 ## Reporting vulnerabilities
 

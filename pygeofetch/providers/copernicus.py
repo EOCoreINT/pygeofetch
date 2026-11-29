@@ -45,7 +45,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Optional
 
-from pygeofetch.core.logging import report_download_progress
+from pygeofetch.core.logging import mask_account, report_download_progress
 from pygeofetch.models.download_task import (
     DownloadOptions,
     DownloadResult,
@@ -208,7 +208,7 @@ class CopernicusProvider(AbstractBaseProvider):
             # never logged or persisted to disk.
             self._raw_password = credentials.get_password()
             self._logger.info(
-                f"Authenticated with Copernicus Data Space as {credentials.username!r}"
+                f"Authenticated with Copernicus Data Space as {mask_account(credentials.username)!r}"
             )
             return session
 

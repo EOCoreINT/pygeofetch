@@ -26,6 +26,7 @@ from __future__ import annotations
 
 import logging
 import zipfile
+from dataclasses import dataclass
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Dict, List, Optional, Tuple, Union
 
@@ -805,6 +806,39 @@ class SLCExtractor:
         """
         return self._find_subswaths(Path(zip_path))
 
+    def locate(self, zip_path: Union[str, Path], lon: float, lat: float) -> List["SwathLocation"]:
+        """Where a lon/lat point falls in each sub-swath of an SLC .SAFE zip (configured polarisation).
+
+        Reads only the measurement TIFFs' ground control points (no pixel data). Sub-swaths whose GCPs cannot be
+        read are left out. See :func:`locate_in_swath` for the accuracy of the position.
+        """
+        zip_path = Path(zip_path)
+        out = []
+        for member in self._find_subswaths(zip_path):
+            try:
+                loc = locate_in_swath(f"/vsizip/{zip_path}/{member}", lon, lat)
+            except Exception as exc:  # unreadable member: say so, keep the others
+                logger.warning("Could not locate the point in %s: %s", member, exc)
+                continue
+            out.append(SwathLocation(swath=self._swath_label(member), member=member, **loc))
+        return out
+
+    def swath_containing(self, zip_path: Union[str, Path], lon: float, lat: float) -> Optional[str]:
+        """The sub-swath label ("IW1", "IW2", ...) that contains the point, or None if none does.
+
+        When two sub-swaths overlap at the point, the one where it lies farthest from the image's left and right
+        edges is chosen, so the area around the point is least likely to be cut by the sub-swath edge.
+        """
+        inside = [loc for loc in self.locate(zip_path, lon, lat) if loc.inside]
+        return max(inside, key=lambda loc: loc.edge_margin_px).swath if inside else None
+
+    def covers(self, zip_path: Union[str, Path], lon: float, lat: float) -> bool:
+        """True if any sub-swath of the archive contains the point (False also for unreadable archives)."""
+        try:
+            return self.swath_containing(zip_path, lon, lat) is not None
+        except Exception:
+            return False
+
     # ── internal helpers ──────────────────────────────────────────────────────
 
     def _resolve_path(
@@ -896,6 +930,57 @@ class SLCExtractor:
             if swath in lower:
                 return swath.upper()
         return "?"
+
+
+@dataclass(frozen=True)
+class SwathLocation:
+    """Position of a lon/lat point in one sub-swath image (see :meth:`SLCExtractor.locate`)."""
+
+    swath: str
+    member: str
+    row: float
+    col: float
+    shape: Tuple[int, int]
+    inside: bool
+
+    @property
+    def edge_margin_px(self) -> float:
+        """Distance in pixels from the point to the nearer of the image's left and right (range) edges."""
+        return min(self.col, self.shape[1] - 1 - self.col)
+
+
+def locate_in_swath(path: Union[str, Path], lon: float, lat: float, n_nearest: int = 12) -> Dict[str, Any]:
+    """Row and column of a lon/lat point in a GCP-referenced image (e.g. a Sentinel-1 measurement TIFF).
+
+    An affine model is fitted to the ``n_nearest`` ground control points closest to the point, so the position is
+    good to a few pixels near the point even though a single affine model does not fit a whole Sentinel-1 swath.
+    The point is ``inside`` when its row and column fall within the image. ``path`` may be a GDAL virtual path such
+    as ``/vsizip/<zip>/<member>``.
+
+    Returns:
+        ``{"row": float, "col": float, "shape": (rows, cols), "inside": bool}``
+    """
+    import numpy as np
+
+    try:
+        import rasterio
+    except ImportError:
+        raise ImportError('rasterio required: pip install "pygeofetch[geo]"')
+
+    with rasterio.open(str(path)) as src:
+        gcps, _crs = src.gcps
+        shape = (src.height, src.width)
+    if not gcps or len(gcps) < 3:
+        raise ValueError(f"{path} has fewer than 3 ground control points")
+    xy = np.array([[g.x, g.y] for g in gcps], dtype=np.float64)
+    rc = np.array([[g.row, g.col] for g in gcps], dtype=np.float64)
+    scale = np.array([np.cos(np.radians(lat)), 1.0])  # distances in roughly equal units
+    order = np.argsort(np.hypot(*((xy - [lon, lat]) * scale).T))[: max(3, n_nearest)]
+    a = np.column_stack([xy[order], np.ones(order.size)])
+    coef, *_ = np.linalg.lstsq(a, rc[order], rcond=None)
+    row, col = (np.array([lon, lat, 1.0]) @ coef).tolist()
+    return {"row": row, "col": col, "shape": shape,
+            "inside": bool(0 <= row <= shape[0] - 1 and 0 <= col <= shape[1] - 1)}
 
 
 def subset_continuous_raster(

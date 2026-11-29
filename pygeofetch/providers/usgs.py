@@ -43,7 +43,7 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Optional
 
-from pygeofetch.core.logging import report_download_progress
+from pygeofetch.core.logging import mask_account, report_download_progress
 from pygeofetch.models.download_task import (
     DownloadOptions,
     DownloadResult,
@@ -232,7 +232,7 @@ class USGSProvider(AbstractBaseProvider):
             # only — never logged or persisted to disk.
             self._raw_app_token = app_token
             self._logger.info(
-                f"Authenticated with USGS M2M API as {credentials.username!r}"
+                f"Authenticated with USGS M2M API as {mask_account(credentials.username)!r}"
             )
             return session
 

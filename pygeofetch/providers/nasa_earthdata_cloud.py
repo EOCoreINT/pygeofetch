@@ -25,6 +25,7 @@ import time
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from pygeofetch.core.logging import mask_account
 from pygeofetch.models.download_task import (
     DownloadOptions,
     DownloadResult,
@@ -174,7 +175,7 @@ class NASAEarthdataCloudProvider(AbstractBaseProvider):
         )
         self._session = session
         self._logger.info(
-            f"NASA Earthdata Cloud: authenticated as {credentials.username}"
+            f"NASA Earthdata Cloud: authenticated as {mask_account(credentials.username)!r}"
         )
         return session
 

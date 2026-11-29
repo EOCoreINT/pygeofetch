@@ -49,6 +49,7 @@ from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from typing import Any
 
+from pygeofetch.core.logging import mask_account
 from pygeofetch.models.download_task import (
     DownloadOptions,
     DownloadResult,
@@ -162,7 +163,7 @@ class IsroBhuvanProvider(AbstractBaseProvider):
         )
         self._session = session
         self._logger.info(
-            f"{self.DISPLAY_NAME}: authenticated as {credentials.username!r}"
+            f"{self.DISPLAY_NAME}: authenticated as {mask_account(credentials.username)!r}"
         )
         return session
 

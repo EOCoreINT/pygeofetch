@@ -117,6 +117,18 @@ _SENSITIVE_KEYS = frozenset(
 )
 
 
+_EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
+
+
+def mask_account(name: object) -> str:
+    """An account name shortened for log lines: its first character and ``***`` (``"s***@***"`` for an e-mail
+    address), so logs and shared notebook output say which account was used without naming it."""
+    text = "" if name is None else str(name)
+    if not text:
+        return "***"
+    return f"{text[0]}***@***" if "@" in text else f"{text[0]}***"
+
+
 def _redact(msg: str) -> str:
     for key in _SENSITIVE_KEYS:
         msg = re.sub(
@@ -124,7 +136,8 @@ def _redact(msg: str) -> str:
             r"\1***REDACTED***",
             msg,
         )
-    return msg
+    # e-mail addresses (account names) are shortened wherever they appear
+    return _EMAIL_RE.sub(lambda m: mask_account(m.group(0)), msg)
 
 
 # ── Text alignment helper (ANSI-aware) ────────────────────────────────────────

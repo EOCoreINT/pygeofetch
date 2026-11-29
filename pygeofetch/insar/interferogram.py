@@ -334,6 +334,50 @@ def _delete_input(path: str, protect: Path) -> bool:
         return False
 
 
+class _GeometryUnpickler:
+    """Reads geometry.pkl allowing only the classes a saved ``GeometryNodes`` is made of.
+
+    geometry.pkl holds a :class:`~pygeofetch.insar.radar_geometry.GeometryNodes` (numpy arrays, a ``PixelFrame`` with
+    the reference ``SLCGeometry``, datetimes and, if ``dense()`` was called before saving, cached scipy splines).
+    Anything else in the file (a class or function from any other module) stops the load with
+    ``pickle.UnpicklingError`` instead of being imported and run.
+    """
+
+    ALLOWED = {
+        "pygeofetch.insar.radar_geometry": {"GeometryNodes", "PixelFrame"},
+        "pygeofetch.insar.annotation": {"SLCGeometry", "BurstInfo", "SwathTiming"},
+        "numpy": {"ndarray", "dtype"},
+        "numpy.core.multiarray": {"_reconstruct", "scalar"},
+        "numpy._core.multiarray": {"_reconstruct", "scalar"},
+        "numpy.core.numeric": {"_frombuffer"},
+        "numpy._core.numeric": {"_frombuffer"},
+        "scipy.interpolate._fitpack2": {"RectBivariateSpline"},
+        "scipy.interpolate.fitpack2": {"RectBivariateSpline"},
+        "datetime": {"datetime", "date", "timedelta", "timezone"},
+        "collections": {"OrderedDict"},
+        "copyreg": {"_reconstructor"},
+        "builtins": {"object", "set", "frozenset", "complex", "slice", "range", "tuple", "list", "dict", "float",
+                     "int", "bool", "str", "bytes", "bytearray"},
+    }
+
+    @classmethod
+    def load(cls, fh):
+        import pickle
+
+        allowed = cls.ALLOWED
+
+        class _U(pickle.Unpickler):
+            def find_class(self, module, name):
+                ok = name in allowed.get(module, ()) or (module == "numpy.dtypes" and name.endswith("DType"))
+                if not ok:
+                    raise pickle.UnpicklingError(
+                        f"geometry.pkl refers to {module}.{name}, which a pygeofetch geometry never contains; "
+                        f"not loaded. If you wrote this file yourself, pass trust_pickle=True to InterferogramResult.load")
+                return super().find_class(module, name)
+
+        return _U(fh).load()
+
+
 @dataclass
 class InterferogramResult:
     """Result of interferogram formation for one SLC pair."""
@@ -477,10 +521,12 @@ class InterferogramResult:
             return None
 
     @classmethod
-    def load(cls, directory: Union[str, Path]) -> "InterferogramResult":
+    def load(cls, directory: Union[str, Path], trust_pickle: bool = False) -> "InterferogramResult":
         """Rebuild a result written by save(). Raises FileNotFoundError when the save is incomplete.
 
-        geometry.pkl is read with pickle: only load directories that this pipeline wrote on your own machine."""
+        geometry.pkl is a pickle. By default it is read with a restricted unpickler that accepts only the classes a
+        pygeofetch geometry is made of, so a tampered file cannot run code; ``trust_pickle=True`` reads it with plain
+        ``pickle`` (only for files you wrote yourself)."""
         import json
         import pickle
 
@@ -503,7 +549,7 @@ class InterferogramResult:
         geometry = None
         if side.get("has_geometry"):
             with open(d / "geometry.pkl", "rb") as fh:
-                geometry = pickle.load(fh)
+                geometry = pickle.load(fh) if trust_pickle else _GeometryUnpickler.load(fh)
         return cls(
             interferogram=interferogram, coherence=coherence, amplitude=amplitude,
             profile=_restore(side.get("profile") or {}),
@@ -513,6 +559,35 @@ class InterferogramResult:
             esd_azimuth_shift_px=side.get("esd_azimuth_shift_px"),
             metadata=_restore(side.get("metadata") or {}), geometry=geometry,
         )
+
+    def terrain_lonlat(self, dem: Union[str, Path]) -> "tuple":
+        """Longitude and latitude of every pixel on the terrain, each of the interferogram's shape.
+
+        Uses the pair's own range-Doppler geometry (``self.geometry``, saved when the pair was formed with orbit
+        files): the ellipsoid point of each pixel is moved to the height of ``dem`` along the radar line of constant
+        time and range with :func:`~pygeofetch.insar.topo.terrain_heights`. Pixels where the height does not
+        converge keep their ellipsoid position. For a pixel's position to agree with the topographic phase that was
+        removed, pass the DEM the pair was formed with.
+
+        Raises:
+            ValueError: the result holds no geometry.
+        """
+        import numpy as np
+
+        from pygeofetch.insar.topo import DemSampler, terrain_heights
+
+        if self.geometry is None:
+            raise ValueError("this interferogram holds no geometry (it was formed without orbit files)")
+        g = self.geometry
+        lon0, lat0 = g.dense("lon", dtype=np.float64), g.dense("lat", dtype=np.float64)
+        dlon, dlat = g.dense("dlon_dh", dtype=np.float64), g.dense("dlat_dh", dtype=np.float64)
+        sampler = DemSampler(dem)
+        try:
+            h, _converged = terrain_heights(lon0, lat0, dlon, dlat, sampler)
+        finally:
+            sampler.close()
+        h = np.where(np.isfinite(h), h, 0.0)
+        return lon0 + dlon * h, lat0 + dlat * h
 
     def show_on_map(
         self,

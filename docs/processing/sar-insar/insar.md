@@ -93,6 +93,14 @@ Passing a `DownloadResult` object (rather than a raw path) is
 preferred — `extract_pair()` reads `.output_path` directly, avoiding
 filename/subfolder mismatch bugs.
 
+To ask which sub-swath holds a point before extracting anything, use
+`SLCExtractor.swath_containing(zip, lon, lat)` (or `covers(zip, lon, lat)`,
+or `locate(zip, lon, lat)` for row and column in every sub-swath). They read only
+the measurement TIFFs' ground control points and fit them locally around the
+point. Choosing the sub-swath once, from the area's centre, and passing it to
+`extract_scene(..., preferred_swath=...)` for every date keeps a whole stack on
+one sub-swath.
+
 ## Interferogram generation
 
 `InterferogramGenerator.process_pair()` handles GDAL's `complex_int16`
@@ -101,6 +109,14 @@ dtype — the actual format Sentinel-1 SLC TIFFs use, not just
 
 Topographic phase removal is R²-gated (> 0.5) so deformation
 signal isn't mistaken for terrain phase.
+
+`InterferogramResult.save(folder)` (and `process_pairs`) writes the pair
+with a `result.json` that is written last, so its presence means the save
+finished. `InterferogramResult.load(folder)` rebuilds the result. The pair's
+range-Doppler geometry is stored in `geometry.pkl` and read back with a
+restricted unpickler that accepts only the classes a pygeofetch geometry is
+made of: a tampered file stops the load with `pickle.UnpicklingError` instead
+of running code. Pass `trust_pickle=True` only for folders you wrote yourself.
 
 ## Phase unwrapping
 
@@ -377,6 +393,210 @@ ground truth or reference data — `rmse`, `mae`, `r2` for accuracy,
 plus `coverage` and `sharpness` for calibration quality (does the
 stated confidence interval actually contain the true value the stated
 fraction of the time, and how tight is it).
+
+## Campaign tools: archives on a drive, pairs, batches and quick looks
+
+Long runs mix scenes already on a drive with scenes still to download, run
+for hours, and must be resumable without forming anything twice or deleting
+the wrong file. `pygeofetch.insar.archive`, `pygeofetch.insar.nisar` and
+`pygeofetch.insar.mapgrid` hold the bookkeeping for that. None of them
+downloads or processes data; they decide *what* to fetch, pair, keep and
+delete, and put finished interferograms from different sensors on one map.
+The [Palos Verdes case study](../../workflows/case-studies.md#portuguese-bend-landslide-sentinel-1-and-nisar-palos-verdes-2026)
+uses all of them.
+
+### Archives on a drive
+
+```python
+from pygeofetch.insar import SLCExtractor, inventory_archives, one_per_date
+
+archives = inventory_archives(["/data/s1"])          # every S1*_IW_SLC*.zip, recursively
+bad = [a for a in archives if not a.valid]           # truncated or unreadable: never used
+lon, lat = -118.36, 33.75
+ex = SLCExtractor(polarisation="VV")
+local = one_per_date(archives, track=71, covers=lambda p: ex.covers(p, lon, lat))
+local["2026-06-17"].path, local["2026-06-17"].satellite
+```
+
+Each `LocalArchive` carries the parsed product name (`S1Product`), the size,
+whether the zip directory can be read, and the **track read from the
+archive's own `manifest.safe`**. The track cannot be computed from the
+absolute orbit for Sentinel-1C and 1D, so the manifest is the reliable
+source; `relative_orbit(satellite, absolute_orbit)` returns `None` for them.
+When a date has two archives (consecutive slices), `one_per_date` keeps the
+one that covers the point.
+
+### One track from search results
+
+```python
+from pygeofetch.insar import select_track
+from pygeofetch.insar.archive import track_date_counts
+
+track_date_counts(items)                         # {("ASCENDING", 71): 21, ("DESCENDING", 166): 23, ...}
+sel = select_track(items, "ASCENDING", aoi_bbox) # track with most dates; per date the best-covering product
+sel.track, sel.dates, sel.low_coverage           # dates covering < 99 % of the area are left out and listed
+```
+
+### Pairs and batches with streaming clean-up
+
+```python
+from pygeofetch.insar import plan_pairs, plan_batches
+
+pairs = plan_pairs(dates, satellite_by_date, mode="same_satellite", n_same=2)   # or "neighbours", "both"
+for batch in plan_batches(pairs, dates_per_batch=6):
+    # fetch the scenes of batch.dates that are not on disk, then
+    records = gen.process_pairs(specs_for(batch.pairs), out_dir, resume=True, streaming_cleanup=True,
+                                keep_inputs=protected | scenes_of(batch.needed_later), **common)
+```
+
+`"same_satellite"` pairs each date with its next dates of the same satellite,
+which avoids the burst-timing offsets of mixed-satellite pairs. A batch holds
+every pair whose later date falls in its window; `needed_later` lists the
+dates a later batch still uses, which is exactly what `process_pairs` must be
+told to keep. Archives on the drive belong in `keep_inputs` always.
+`archive.safe_delete(path, allowed_roots, protected)` deletes one file only
+inside the given folders and never a protected one (links are resolved, and
+directories are never removed); `archive.free_space_gb(path)` checks space
+before a batch is downloaded.
+
+To reuse pairs that are already saved, compare
+`InterferogramResult.saved_fingerprint(folder)` with
+`gen.pair_fingerprint(...)` for the same arguments, leaving out the input file
+paths (streaming clean-up deletes those inputs).
+
+### NISAR GUNW products
+
+```python
+from pygeofetch.insar import read_gunw_wrapped, select_gunw
+from pygeofetch.insar.nisar import GUNWName
+
+key, files = select_gunw(paths, "A")          # ascending (track, frame) with most products
+w = read_gunw_wrapped(files[0], bbox)         # w.phase, w.coherence, w.lon, w.lat, w.wavelength_m
+GUNWName.parse(files[0]).days                 # 12 for consecutive acquisitions
+```
+
+GUNW products are geocoded nearest-time interferograms made by the NISAR
+project and distributed by ASF (a NASA Earthdata account is needed). Find
+them with the `alaska_satellite_facility` provider:
+
+```python
+from pygeofetch.models.search_query import SearchQuery
+
+items = client.search(SearchQuery(bbox=aoi, start_date="2026-06-17", end_date="2026-11-10",
+    provider_filters={"alaska_satellite_facility": {"api_params": {
+        "dataset": "NISAR", "processingLevel": "GUNW", "productionConfiguration": "PR"}}}),
+    providers=["alaska_satellite_facility"])
+```
+
+`read_gunw_wrapped` reads only the rows and columns over the box, from
+`science/LSAR/GUNW/grids/frequencyA/wrappedInterferogram/<pol>`, and takes
+the wavelength from the file's `centerFrequency`. It needs `h5py` and
+`pyproj`. NISAR is left-looking, Sentinel-1 right-looking.
+
+### One map grid for every sensor
+
+```python
+from pygeofetch.insar import MapGrid, interferogram_pixels, aliasing_limit_m_per_yr
+
+grid = MapGrid(bbox, spacing_m=60)
+s1 = grid.bin(interferogram_pixels("ifg/2026-06-17_2026-06-29", "dem.tif"), sign=-1)
+l = grid.bin(read_gunw_wrapped(gunw_file, bbox), sign=-1)
+plt.imshow(s1["phase"], extent=grid.extent, cmap="hsv", vmin=-np.pi, vmax=np.pi)
+aliasing_limit_m_per_yr(0.05546576, 12)       # 0.42 m/yr for a 12-day Sentinel-1 pair
+```
+
+`interferogram_pixels` (or `InterferogramResult.terrain_lonlat(dem)`) gives
+every pixel of a saved pygeofetch interferogram its position on the terrain:
+the pair's own range-Doppler geometry, moved to the DEM height along the
+line of constant time and range. The pair must have been formed with orbit
+files, which store the geometry. `MapGrid.bin` averages any pixels with
+`phase`, `coherence`, `lon` and `lat` onto the grid: per cell the angle of the
+mean unit phasor (wrapped phase), its length (`phase_coherence`, 1 when all
+pixels in the cell agree), the mean coherence and the pixel count. pygeofetch
+forms reference × conj(secondary), so positive phase is motion away from the
+satellite; `sign=-1` shows motion towards it as positive.
+
+`aliasing_limit_m_per_yr` is the fastest line-of-sight rate a single pair can
+show without ambiguity, a quarter wavelength per pair: 0.42 m/yr for a 12-day
+Sentinel-1 pair and about 1.8 m/yr for a 12-day NISAR L-band pair. Motion
+faster than that wraps more than half a cycle between neighbouring pixels.
+
+## L-band: ALOS-2 ScanSAR data, and pairs from other processors
+
+ASF distributes JAXA's ALOS-2 PALSAR-2 ScanSAR Level 1.1 archive free of
+charge (CMR collection `ALOS2_L1_PSR2`, coverage still growing). L-band keeps
+coherence over vegetation and resolves faster motion than C-band: one pair
+shows at most a quarter wavelength (6 cm) of line-of-sight motion between
+neighbouring pixels, 1.6 m/yr for a 14-day pair. pygeofetch plans ALOS-2 pairs
+and fetches only the files they need. It does **not** form ALOS-2
+interferograms: that takes a ScanSAR processor such as ISCE2's `alos2App`, run
+separately. The finished pairs are then read back with
+`read_geocoded_pair` and compared with Sentinel-1 and NISAR on one map grid.
+
+### Search and plan
+
+```python
+from pygeofetch.insar import alos2
+from pygeofetch.models.search_query import SearchQuery
+
+items = client.search(SearchQuery(bbox=aoi, start_date="2014-08-01", end_date="2025-05-27",
+                                  collections=[alos2.ALOS2_COLLECTION], max_results=2000),
+                      providers=["nasa_earthdata"])                 # searching needs no login
+granules = alos2.granules_from_items(items)                          # orbit, frame, mode, pass, date from the name
+alos2.track_summary(granules, months=(6, 10))                        # dates per track and frame, snow-free first
+plan = alos2.plan_track_pairs(granules, direction="DESCENDING", months=(6, 10), n_next=2, max_days=60)
+plan.pairs = alos2.keep_shortest_per_year(plan.pairs, {"default": 1, 2023: 3})
+swaths = alos2.scansar_swaths_for_box(plan.granules.values(), bbox)  # e.g. [3] of F1 (near) to F5 (far)
+```
+
+ALOS-2 repeats its orbit every 14 days (207 orbits), so granules with the same
+orbit number modulo 207 and the same frame form one track. `plan_track_pairs`
+takes the track with the most dates in `months` unless one is given, pairs each
+date with its next `n_next` dates in the same season (no pair across a winter),
+and drops pairs longer than `max_days`. A ScanSAR frame is about 350 km wide in
+five sub-swaths; `scansar_swaths_for_box` estimates from the frame footprints
+which of them hold the box (sub-swaths are not equally wide: if the processor
+finds no overlap, add the neighbour).
+
+### Fetch only the files a pair needs
+
+```python
+for d in plan.dates:
+    alos2.fetch_granule_files(plan.granules[d], f"scenes/{d}/granules", polarisations=("HH",), swaths=swaths)
+```
+
+`fetch_granule_files` reads the granule's ZIP at ASF with HTTP range requests
+and copies out only the volume, leader and trailer files and the image files of
+the chosen polarisation and sub-swaths: about 8 GB of a 60 GB granule for one
+sub-swath. It uses the Earthdata login stored for pygeofetch
+(`pygeofetch.providers.alaska_satellite_facility.earthdata_session()`), sent
+only to the Earthdata login host, never to the storage ASF redirects to. Files
+are written as `.part` and renamed when complete, their CRC is checked, and a
+re-run skips finished files. The same mechanism works for any ZIP on a server
+that answers range requests: `pygeofetch.utils.remote_zip.list_remote_zip` and
+`fetch_remote_zip_members`.
+
+### Read pairs formed by another processor
+
+```python
+from pygeofetch.insar import MapGrid, read_geocoded_pair
+
+pair = read_geocoded_pair(f"ifg/LD/{d1}_{d2}", bbox, wavelength_m=alos2.ALOS2_WAVELENGTH_M)
+pair.unwrapped, pair.phase, pair.coherence, pair.lon, pair.lat, pair.los_enu, pair.wavelength_m, pair.looks
+MapGrid(bbox, spacing_m=60).bin(pair, sign=-1)
+```
+
+`read_geocoded_pair` reads one geocoded interferogram from a folder named
+`<date1>_<date2>`: GeoTIFFs `phase.tif` (radians), `coherence.tif` and
+`los.tif` (band 1 incidence, band 2 azimuth of the ground-to-satellite vector
+from north, anticlockwise), or ISCE2's geocoded layout (`insar/filt_*.unw.geo`,
+`*cor*.geo`, `insar/*.los.geo`). It only reads; nothing is run. ISCE2 writes
+several `*cor*` files, one of them estimated from the filtered phase and near 1
+everywhere, so the first file and band whose values look like coherence (5th to
+95th percentile within 0 to 1, median below 0.97) is used and named in
+`coherence_source`; when none does, the read fails unless
+`coherence_fallback` gives a constant. The wavelength comes from ISCE2's track
+metadata, else from `wavelength_m`.
 
 ## InSARProject — search to interferogram in a handful of calls
 

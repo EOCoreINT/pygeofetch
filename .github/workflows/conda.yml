@@ -1,0 +1,39 @@
+# Builds and tests the conda package from this repository on every push and pull request (recipe/recipe.yaml).
+# The tests check that pygeofetch imports and its CLI runs with only the core dependencies, that `pip check` passes,
+# that __version__ matches the package metadata, and that the InSAR modules import with conda-forge's geospatial
+# packages. The built .conda files are kept as workflow artifacts.
+name: conda package
+
+on:
+  push:
+    branches: [main]
+    tags: ["v*"]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: conda build and test (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, macos-latest, windows-latest]
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Read the package version from pygeofetch/__init__.py
+        shell: bash
+        run: |
+          v=$(python -c 'import re; print(re.search(r"__version__ = \"(.+?)\"", open("pygeofetch/__init__.py").read())[1])')
+          echo "PGF_VERSION=$v" >> "$GITHUB_ENV"
+          echo "building pygeofetch $v"
+
+      - uses: prefix-dev/rattler-build-action@v0.2.39
+        with:
+          recipe-path: recipe/recipe.yaml
+          build-args: -m recipe/variants.yaml -c conda-forge
+          artifact-name: pygeofetch-conda-${{ matrix.os }}

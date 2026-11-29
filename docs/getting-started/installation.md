@@ -28,11 +28,10 @@ pip install pygeofetch
 ```
 
 :::{note}
-The command-line interface imports `rich`, and optical validation imports `shapely`. Neither is
-declared in the `pyproject.toml` core dependencies (the conda recipe in `meta.yaml` does list
-`rich`, so a conda install is unaffected). If `pygeofetch --help` fails with
-`ModuleNotFoundError: No module named 'rich'`, or an import of `shapely` fails, run
-`pip install rich shapely`, or use the `geo` extra, which includes `shapely`. See [Known issues](../reference/known-issues.md#undeclared-dependencies).
+`import pygeofetch` and the command-line interface need only the core dependencies. Optical
+validation (`validate_optical=True`) needs `shapely`, which the `geo` extra installs. Release
+2.7.3 on PyPI still needs `shapely` for `import pygeofetch` itself; with that release, run
+`pip install shapely` or install the `geo` extra. See [Known issues](../reference/known-issues.md#undeclared-dependencies).
 :::
 
 ## Optional extras
@@ -77,14 +76,24 @@ pip install "pygeofetch[full]"
 
 ## Other install routes
 
-**conda.** The repository ships a conda recipe (`meta.yaml`) for the core package. Install
-geospatial libraries such as `rasterio` and `gdal` from `conda-forge` before the extras: they
-are much easier to obtain as binaries there than to build with pip.
+**conda.** The repository holds a conda recipe (`recipe/recipe.yaml`) that CI builds and tests on
+Linux, macOS and Windows for every change. pygeofetch is not yet on conda-forge; until it is, install
+the geospatial libraries from `conda-forge`, where they come as ready binaries, and pygeofetch with pip:
 
 ```bash
-conda create -n pygeofetch -c conda-forge python=3.12 rasterio geopandas
+conda create -n pygeofetch -c conda-forge python=3.12 rasterio geopandas shapely pyproj scipy xarray h5py
 conda activate pygeofetch
-pip install "pygeofetch[processor,insar]"
+pip install pygeofetch
+```
+
+The conda packages above stand in for the `geo` and `insar` extras. Add `snaphu` from conda-forge for
+phase unwrapping (`insar-full`). To build the conda package yourself, use
+[rattler-build](https://rattler-build.prefix.dev/) in a clone of the repository:
+
+```bash
+export PGF_VERSION=$(python -c 'import re; print(re.search(r"__version__ = \"(.+?)\"", open("pygeofetch/__init__.py").read())[1])')
+rattler-build build -r recipe/ -m recipe/variants.yaml -c conda-forge
+conda install -c ./output -c conda-forge pygeofetch
 ```
 
 **Docker.** See [Docker](../reference/docker.md).

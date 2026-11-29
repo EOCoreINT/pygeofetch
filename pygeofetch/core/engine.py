@@ -246,11 +246,6 @@ class PyGeoFetch:
             )
         return results
 
-    from pygeofetch.validation.optical_validator import (
-        OpticalPreflightValidator,
-        OpticalValidationConfig,
-    )
-
     def _get_optical_validator(self) -> "OpticalPreflightValidator":
         """Lazily build (and cache) the OpticalPreflightValidator.
         Imported here, not at module level, so pygeofetch's core

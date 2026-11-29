@@ -12,7 +12,7 @@ one is fixed, remove it here and note it in the [changelog](../project/changelog
 | Search | [`--on-provider-failure`](#on-provider-failure-has-no-effect) | `abort` and `retry` do nothing |
 | Download | [`extract_archives` and archives](#archives-are-not-extracted-by-extract-archives) | Option has no effect |
 | Download | [Checksum verification](#checksum-verification-is-advisory) | Mismatch is logged, not retried |
-| Install | [Undeclared dependencies](#undeclared-dependencies) | `pygeofetch --help` can fail on a clean install |
+| Install | [Undeclared dependencies](#undeclared-dependencies) | `import pygeofetch` fails after `pip install pygeofetch` 2.7.3 (needs shapely) |
 | Providers | [Registered but unusable](#registered-but-unusable-providers) | Two providers cannot return data |
 | CLI | [`monitor` is not registered](#monitor-command-group-is-not-registered) | `pygeofetch monitor` does not exist |
 
@@ -92,11 +92,12 @@ Check `result.checksum_verified` and the logs yourself if integrity matters.
 
 ## Undeclared dependencies
 
-The command-line interface imports `rich`, and optical validation imports `shapely`. In `pyproject.toml`, neither is a core dependency (`shapely` is
-only in the `geo` and `insar` extras; the conda recipe does list `rich`). On a clean install, `pygeofetch --help` can fail with
-`ModuleNotFoundError: No module named 'rich'`.
+In release 2.7.3 on PyPI, `import pygeofetch` fails with `ModuleNotFoundError: No module named 'shapely'`
+after a plain `pip install pygeofetch`: an import meant to load optical validation only when it is
+enabled ran when the package was imported, and `shapely` is only in the `geo` and `insar` extras.
+This is fixed in the source; optical validation (`validate_optical=True`) still needs `shapely`.
 
-**Workaround.** `pip install rich shapely`, or install the `geo` extra for `shapely`.
+**Workaround for 2.7.3.** `pip install shapely`, or install the `geo` extra.
 
 ## Registered but unusable providers
 
@@ -128,8 +129,7 @@ command".
 
 **Packaging and code**
 
-- `pygeofetch/multisensor/_init.py` is a stale copy of `__init__.py` left beside it. It is unused and can be deleted.
-- Version strings disagree: `pygeofetch.__version__` and the conda recipe say `2.7.2.0.4`, `pyproject.toml` says `2.7.2.0`, and the package docstring and CLI banner refer to `v2.4.0`. The documentation and conda metadata also point to different documentation URLs (GitHub Pages versus Read the Docs).
+- Release 2.7.3 on PyPI reports `pygeofetch.__version__` as `2.7.3.4`, and its CLI banner says `v2.4.0`. In the source, `pyproject.toml` now reads the version from `pygeofetch.__version__`, the banner no longer names a version (`pygeofetch --version` prints it), and the conda build checks that the two agree.
 - `Affine * tuple` arithmetic (deprecated in the `affine` library) remains in `insar/flatearth.py`, `insar/coregister.py`, `insar/extraction.py` and `processing/classification.py`. The multi-sensor modules no longer use it.
 - Two overlapping streaming implementations exist: `pygeofetch.stac_compute` (single-URL windowed reads and Sentinel-1 burst reads) and `pygeofetch.streaming` (scene-level). See [Streaming](../data-access/streaming.md#other-streaming-tools).
 - Importing `pygeofetch.insar` prints a "snaphu not found" message when `snaphu` is not installed, even if you do not unwrap.

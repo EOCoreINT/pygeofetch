@@ -282,3 +282,31 @@ pf = PyGeoFetch(
 results = pf.search(query)          # already filtered
 downloads = pf.download(results, "./data")  # validated again as a final gate if you pass validate_optical=True here too
 ```
+
+## InSAR campaign tools quick reference
+
+See [Campaign tools](../processing/sar-insar/insar.md#campaign-tools-archives-on-a-drive-pairs-batches-and-quick-looks) for the full guide.
+
+| Name | Module | What it does |
+|---|---|---|
+| `inventory_archives(roots)` | `pygeofetch.insar.archive` | Every Sentinel-1 archive under the folders, as `LocalArchive` (product, track from the manifest, size, `valid`). |
+| `one_per_date(archives, track, covers=None)` | `pygeofetch.insar.archive` | One valid archive per date of a track. |
+| `select_track(items, direction, bbox, track=None)` | `pygeofetch.insar.archive` | One track of one pass from search results, best-covering product per date (`TrackSelection`). |
+| `plan_pairs(dates, satellite_by_date, mode, n_same, n_any, max_days)` | `pygeofetch.insar.archive` | Small-baseline pairs: `"same_satellite"`, `"neighbours"` or `"both"`. |
+| `plan_batches(pairs, dates_per_batch)` | `pygeofetch.insar.archive` | `PairBatch` list with `pairs`, `dates` and `needed_later`. |
+| `safe_delete(path, allowed_roots, protected)`, `free_space_gb(path)` | `pygeofetch.insar.archive` | Delete one file only inside allowed folders; free disk space. |
+| `S1Product.parse(name)`, `relative_orbit(sat, abs_orbit)`, `manifest_relative_orbit(zip)` | `pygeofetch.insar.archive` | Sentinel-1 product names and tracks. |
+| `SLCExtractor.locate / swath_containing / covers` | `pygeofetch.insar.extraction` | Which sub-swath holds a lon/lat point. |
+| `select_gunw(files, direction)`, `read_gunw_wrapped(path, bbox)`, `GUNWName.parse(path)` | `pygeofetch.insar.nisar` | NISAR L2 GUNW products. |
+| `MapGrid(bbox, spacing_m).bin(pixels, sign)` | `pygeofetch.insar.mapgrid` | Wrapped phase and coherence of any sensor on one lon/lat grid. |
+| `interferogram_pixels(result_or_folder, dem)`, `InterferogramResult.terrain_lonlat(dem)` | `pygeofetch.insar.mapgrid`, `pygeofetch.insar` | Terrain lon/lat of every pixel of a saved interferogram. |
+| `aliasing_limit_m_per_yr(wavelength_m, days)` | `pygeofetch.insar.mapgrid` | Fastest line-of-sight rate one pair can show. |
+
+| `alos2.granules_from_items(items)`, `track_summary`, `plan_track_pairs`, `keep_shortest_per_year` | `pygeofetch.insar.alos2` | ALOS-2 L1.1 granules, tracks and seasonal pairs. |
+| `alos2.scansar_swaths_for_box(granules, bbox)`, `fetch_granule_files(granule, dest, polarisations, swaths)` | `pygeofetch.insar.alos2` | ScanSAR sub-swaths holding the box; only the files a pair needs, from the ZIP at ASF. |
+| `read_geocoded_pair(folder, bbox)` | `pygeofetch.insar.geocoded` | A geocoded interferogram formed by another processor (GeoTIFFs or ISCE2's layout), for `MapGrid`. |
+| `list_remote_zip(url, session)`, `fetch_remote_zip_members(url, dest, select, session)` | `pygeofetch.utils.remote_zip` | Single files out of a ZIP on a server, with HTTP range requests. |
+| `earthdata_session()`, `AlaskaSatelliteFacilityProvider().http_session()` | `pygeofetch.providers.alaska_satellite_facility` | A `requests` session with the stored Earthdata login, for ASF downloads. |
+
+All of these are also importable from `pygeofetch.insar` (the `alos2`, `archive` and `nisar` modules as
+`pygeofetch.insar.<module>`), except `remote_zip` and `earthdata_session`.
