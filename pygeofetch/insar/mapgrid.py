@@ -138,6 +138,28 @@ class MapGrid:
             "n": n.reshape(shape),
         }
 
+    def bin_values(self, lon, lat, values):
+        """Mean of real values (e.g. unwrapped phase, displacement, heights) per cell, and pixels per cell.
+
+        Use :meth:`bin` for wrapped phase (averaging wrapped values directly is wrong at the +-pi jump). Non-finite
+        values are ignored; cells without values are NaN. Returns ``(mean, n)``, each of shape ``(ny, nx)``.
+        """
+        return _bin_values_impl(self, lon, lat, values)
+
+
+def _bin_values_impl(grid: "MapGrid", lon, lat, values):
+    lon, lat, values = (np.asarray(a, dtype=np.float64).ravel() for a in (lon, lat, values))
+    ok = np.isfinite(lon) & np.isfinite(lat) & np.isfinite(values)
+    row, col = grid.index(lon[ok], lat[ok])
+    inside = (row >= 0) & (row < grid.ny) & (col >= 0) & (col < grid.nx)
+    flat = (row * grid.nx + col)[inside]
+    size = grid.nx * grid.ny
+    n = np.bincount(flat, minlength=size).astype(np.float64)
+    s = np.bincount(flat, weights=values[ok][inside], minlength=size)
+    with np.errstate(invalid="ignore", divide="ignore"):
+        mean = np.where(n > 0, s / n, np.nan)
+    return mean.reshape(grid.shape), n.reshape(grid.shape)
+
 
 def interferogram_pixels(result: Any, dem: PathLike, trust_pickle: bool = False) -> Dict[str, Any]:
     """Wrapped phase, coherence and terrain lon/lat of every pixel of a pygeofetch interferogram.

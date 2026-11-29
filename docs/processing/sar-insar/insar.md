@@ -493,6 +493,39 @@ items = client.search(SearchQuery(bbox=aoi, start_date="2026-06-17", end_date="2
 the wavelength from the file's `centerFrequency`. It needs `h5py` and
 `pyproj`. NISAR is left-looking, Sentinel-1 right-looking.
 
+Every GUNW product also holds the phase **unwrapped by the NISAR processor**
+(80 m, with connected components). `read_gunw_unwrapped(path, bbox)` reads it
+with its coherence and components; pixels of component 0 (not assigned) or the
+fill value are NaN, and `apply_ionosphere=True` subtracts the product's
+ionospheric phase screen, which the product includes but does not apply.
+Troposphere and tides are not removed. ASF can hold more than one version of the
+same pair; `latest_per_pair(files)` keeps one per pair, so no pair is counted,
+averaged or summed twice. The product specification does not state the sign of
+the phase: check it against a known motion before reading directions.
+
+A line-of-sight time series from consecutive GUNW pairs:
+
+```python
+from pygeofetch.insar import nisar
+from pygeofetch.insar.timeseries import InterferogramPair, SBASTimeSeries
+
+grid = MapGrid(bbox, spacing_m=80)
+pairs = []
+for f in nisar.latest_per_pair(files):
+    u = nisar.read_gunw_unwrapped(f, bbox)
+    phase, _ = grid.bin_values(u.lon, u.lat, u.unwrapped - np.nanmedian(u.unwrapped[in_reference_area(u)]))
+    coh, _ = grid.bin_values(u.lon, u.lat, u.coherence)
+    meta = nisar.GUNWName.parse(f)
+    pairs.append(InterferogramPair(meta.reference_date, meta.secondary_date, sign * phase, coh, 0.0))
+ts = SBASTimeSeries(wavelength_m=u.wavelength_m).invert(pairs, correct_unwrap=False, correct_dem=False,
+                                                         reference_pixel=(row, col))
+```
+
+The pairs must form an unbroken chain (each starts where the last ended), and
+phase can be compared only within one connected component: keep the pixels of
+the reference's component. The [Palos Verdes case study](../../workflows/case-studies.md#portuguese-bend-landslide-sentinel-1-and-nisar-palos-verdes-2026)
+does this with checks of sign, unwrapping and noise.
+
 ### One map grid for every sensor
 
 ```python
@@ -512,7 +545,10 @@ line of constant time and range. The pair must have been formed with orbit
 files, which store the geometry. `MapGrid.bin` averages any pixels with
 `phase`, `coherence`, `lon` and `lat` onto the grid: per cell the angle of the
 mean unit phasor (wrapped phase), its length (`phase_coherence`, 1 when all
-pixels in the cell agree), the mean coherence and the pixel count. pygeofetch
+pixels in the cell agree), the mean coherence and the pixel count. For real values
+(unwrapped phase, displacement, heights) use `MapGrid.bin_values(lon, lat,
+values)`, which returns the mean per cell and the pixel count: averaging wrapped
+phase that way would be wrong at the jump between -π and π. pygeofetch
 forms reference × conj(secondary), so positive phase is motion away from the
 satellite; `sign=-1` shows motion towards it as positive.
 

@@ -38,7 +38,8 @@ NISAR_L_BAND_CENTER_FREQUENCY_HZ = 1.257e9  # used only when a file does not sta
 
 _GRID = "science/LSAR/GUNW/grids/frequencyA"
 
-__all__ = ["GUNWName", "GUNWWrapped", "select_gunw", "read_gunw_wrapped"]
+__all__ = ["GUNWName", "GUNWWrapped", "GUNWUnwrapped", "select_gunw", "latest_per_pair", "read_gunw_wrapped",
+           "read_gunw_unwrapped"]
 
 
 @dataclass(frozen=True)
@@ -117,16 +118,18 @@ class GUNWWrapped:
     y: np.ndarray
 
 
-def read_gunw_wrapped(path: PathLike, bbox: Sequence[float], polarisation: Optional[str] = None,
-                      margin_m: float = 0.0) -> GUNWWrapped:
-    """Read the wrapped interferogram and its coherence over ``bbox`` (min_lon, min_lat, max_lon, max_lat).
+def _find(group, pol: str, name: str):
+    """A dataset of ``group/<pol>/name`` or ``group/name`` (product versions differ in where coordinates live)."""
+    if pol in group and name in group[pol]:
+        return group[pol][name]
+    if name in group:
+        return group[name]
+    raise KeyError(f"{group.name}: no {name!r} in the group or in {pol!r}")
 
-    Reads ``science/LSAR/GUNW/grids/frequencyA/wrappedInterferogram/<pol>``; ``polarisation`` None takes the first
-    one present (e.g. ``HH``). Only the rows and columns covering the box (plus ``margin_m``) are read.
 
-    Raises:
-        ValueError: the product does not cover the box, or the polarisation is not in the product.
-    """
+def _read_layers(path: PathLike, layer: str, names: Sequence[str], bbox: Sequence[float],
+                 polarisation: Optional[str], margin_m: float):
+    """Read ``names`` of ``frequencyA/<layer>/<pol>`` over the box; returns (arrays, lon, lat, x, y, pol, epsg, λ)."""
     try:
         import h5py
         from pyproj import Transformer
@@ -135,13 +138,15 @@ def read_gunw_wrapped(path: PathLike, bbox: Sequence[float], polarisation: Optio
 
     with h5py.File(path, "r") as f:
         g = f[_GRID]
-        w = g["wrappedInterferogram"]
+        if layer not in g:
+            raise ValueError(f"{Path(path).name}: no {layer!r} layer in the product")
+        w = g[layer]
         pols = [k for k in w.keys() if len(k) == 2 and k.isalpha()]
         pol = polarisation.upper() if polarisation else (pols[0] if pols else None)
         if pol not in pols:
             raise ValueError(f"{Path(path).name}: polarisation {polarisation!r} not in the product (has {pols})")
-        x, y = w["xCoordinates"][()], w["yCoordinates"][()]
-        proj = w["projection"]
+        x, y = _find(w, pol, "xCoordinates")[()], _find(w, pol, "yCoordinates")[()]
+        proj = _find(w, pol, "projection")
         epsg = int(proj.attrs.get("epsg_code", proj[()]))
         to_utm = Transformer.from_crs("EPSG:4326", f"EPSG:{epsg}", always_xy=True)
         xs, ys = to_utm.transform([bbox[0], bbox[2], bbox[0], bbox[2]], [bbox[1], bbox[1], bbox[3], bbox[3]])
@@ -150,14 +155,108 @@ def read_gunw_wrapped(path: PathLike, bbox: Sequence[float], polarisation: Optio
         if ci.size == 0 or ri.size == 0:
             raise ValueError(f"{Path(path).name} does not cover the box {tuple(bbox)}")
         rs, cs = slice(int(ri.min()), int(ri.max()) + 1), slice(int(ci.min()), int(ci.max()) + 1)
-        ifg = w[pol]["wrappedInterferogram"][rs, cs]
-        coh = w[pol]["coherenceMagnitude"][rs, cs]
+        arrays = {n: (w[pol][n][rs, cs] if n in w[pol] else None) for n in names}
         freq = float(g["centerFrequency"][()]) if "centerFrequency" in g else NISAR_L_BAND_CENTER_FREQUENCY_HZ
     xx, yy = np.meshgrid(x[cs], y[rs])
     lon, lat = Transformer.from_crs(f"EPSG:{epsg}", "EPSG:4326", always_xy=True).transform(xx, yy)
+    return arrays, np.asarray(lon), np.asarray(lat), x[cs], y[rs], pol, epsg, C_LIGHT_M_S / freq
+
+
+def read_gunw_wrapped(path: PathLike, bbox: Sequence[float], polarisation: Optional[str] = None,
+                      margin_m: float = 0.0) -> GUNWWrapped:
+    """Read the wrapped interferogram and its coherence over ``bbox`` (min_lon, min_lat, max_lon, max_lat).
+
+    Reads ``science/LSAR/GUNW/grids/frequencyA/wrappedInterferogram/<pol>`` (20 m); ``polarisation`` None takes
+    the first one present (e.g. ``HH``). Only the rows and columns covering the box (plus ``margin_m``) are read.
+
+    Raises:
+        ValueError: the product does not cover the box, or the polarisation is not in the product.
+    """
+    a, lon, lat, x, y, pol, epsg, lam = _read_layers(path, "wrappedInterferogram",
+                                                     ("wrappedInterferogram", "coherenceMagnitude"), bbox,
+                                                     polarisation, margin_m)
+    ifg = a["wrappedInterferogram"]
     phase = np.angle(ifg).astype(np.float64)
     phase[~np.isfinite(ifg) | (np.abs(ifg) == 0)] = np.nan
-    coherence = coh.astype(np.float64)
+    coherence = a["coherenceMagnitude"].astype(np.float64)
     coherence[~np.isfinite(phase)] = np.nan
-    return GUNWWrapped(phase=phase, coherence=coherence, lon=np.asarray(lon), lat=np.asarray(lat),
-                       wavelength_m=C_LIGHT_M_S / freq, polarisation=pol, epsg=epsg, x=x[cs], y=y[rs])
+    return GUNWWrapped(phase=phase, coherence=coherence, lon=lon, lat=lat, wavelength_m=lam, polarisation=pol,
+                       epsg=epsg, x=x, y=y)
+
+
+@dataclass
+class GUNWUnwrapped:
+    """Unwrapped interferogram of a GUNW product over a lon/lat box (see :func:`read_gunw_unwrapped`).
+
+    ``unwrapped`` phase (radians, NaN where invalid), ``coherence``, ``components`` (the unwrapper's connected
+    components: phase can be compared only within one component), ``ionosphere`` (the product's ionospheric phase
+    screen, radians, or None), and ``lon``/``lat`` of every pixel centre. ``phase`` is the same phase wrapped to
+    (-pi, pi], for :meth:`~pygeofetch.insar.mapgrid.MapGrid.bin`. All in the product's own phase convention.
+    """
+
+    unwrapped: np.ndarray
+    coherence: np.ndarray
+    components: np.ndarray
+    ionosphere: Optional[np.ndarray]
+    lon: np.ndarray
+    lat: np.ndarray
+    wavelength_m: float
+    polarisation: str
+    epsg: int
+    x: np.ndarray
+    y: np.ndarray
+
+    @property
+    def phase(self) -> np.ndarray:
+        return np.angle(np.exp(1j * self.unwrapped))
+
+
+def read_gunw_unwrapped(path: PathLike, bbox: Sequence[float], polarisation: Optional[str] = None,
+                        margin_m: float = 0.0, apply_ionosphere: bool = False) -> GUNWUnwrapped:
+    """Read the unwrapped phase, coherence and connected components of a GUNW product over ``bbox``.
+
+    Reads ``science/LSAR/GUNW/grids/frequencyA/unwrappedInterferogram/<pol>`` (80 m): ``unwrappedPhase``,
+    ``coherenceMagnitude``, ``connectedComponents`` and, when present, ``ionospherePhaseScreen``. The phase was
+    unwrapped by the NISAR processor; pygeofetch only reads it. Pixels whose connected component is 0 (not assigned)
+    or the fill value 255, or whose phase is not finite, are set to NaN. The ionospheric screen is included in the
+    product but not applied to it; ``apply_ionosphere=True`` subtracts it. Troposphere and tides are not removed.
+
+    Raises:
+        ValueError: the product has no unwrapped layer, does not cover the box, or lacks the polarisation.
+    """
+    a, lon, lat, x, y, pol, epsg, lam = _read_layers(
+        path, "unwrappedInterferogram",
+        ("unwrappedPhase", "coherenceMagnitude", "connectedComponents", "ionospherePhaseScreen"),
+        bbox, polarisation, margin_m)
+    unw = a["unwrappedPhase"].astype(np.float64)
+    cc = a["connectedComponents"]
+    cc = np.zeros(unw.shape, np.int64) + 1 if cc is None else cc.astype(np.int64)
+    iono = None if a["ionospherePhaseScreen"] is None else a["ionospherePhaseScreen"].astype(np.float64)
+    bad = ~np.isfinite(unw) | (cc == 0) | (cc == 255)
+    if apply_ionosphere:
+        if iono is None:
+            raise ValueError(f"{Path(path).name}: no ionospherePhaseScreen to apply")
+        unw = unw - iono
+        bad |= ~np.isfinite(iono)
+    unw[bad] = np.nan
+    coherence = a["coherenceMagnitude"].astype(np.float64)
+    coherence[bad] = np.nan
+    return GUNWUnwrapped(unwrapped=unw, coherence=coherence, components=np.where(bad, 0, cc), ionosphere=iono,
+                         lon=lon, lat=lat, wavelength_m=lam, polarisation=pol, epsg=epsg, x=x, y=y)
+
+
+def latest_per_pair(files: Sequence[PathLike]) -> List[Path]:
+    """One file per (track, pass, frame, reference date, secondary date): the last by file name.
+
+    ASF can hold more than one version of the same GUNW pair (reprocessed products); they share track, frame and
+    dates and differ later in the name. Without this, a pair is counted, averaged and summed twice.
+    """
+    best: dict = {}
+    for f in files:
+        g = GUNWName.parse(f)
+        if g is None:
+            continue
+        key = (g.track, g.direction, g.frame, g.reference_date, g.secondary_date)
+        if key not in best or Path(f).name > best[key].name:
+            best[key] = Path(f)
+    return sorted(best.values(), key=lambda p: (GUNWName.parse(p).reference_date, p.name))
