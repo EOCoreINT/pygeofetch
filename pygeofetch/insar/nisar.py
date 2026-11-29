@@ -88,6 +88,7 @@ def select_gunw(files: Sequence[PathLike], direction: str, track: Optional[int] 
     ``((track, frame), files sorted by name)``, or ``(None, [])`` if no file of that pass is present. Files whose name
     cannot be parsed are ignored.
     """
+    
     d = str(direction).upper()[:1]
     parsed = [g for g in (GUNWName.parse(f) for f in files) if g is not None and g.direction == d]
     if track is None or frame is None:

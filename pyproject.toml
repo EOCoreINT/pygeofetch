@@ -13,6 +13,7 @@ authors = [
     { name = "Samuel Appiah Kubi", email = "appiahkubis14@gmail.com" },
 ]
 keywords = ["satellite", "remote-sensing", "GIS", "earth-observation", "geospatial", "SAR", "Sentinel", "Landsat"]
+
 classifiers = [
     "Development Status :: 5 - Production/Stable",
     "Intended Audience :: Science/Research",
@@ -24,6 +25,8 @@ classifiers = [
     "Programming Language :: Python :: 3.12",
     "Topic :: Scientific/Engineering :: GIS",
 ]
+
+
 requires-python = ">=3.9"
 dependencies = [
     # Tier 1: Core (always installed)

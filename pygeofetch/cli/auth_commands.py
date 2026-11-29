@@ -26,11 +26,9 @@ from rich.table import Table
 
 console = Console()
 
-
 @click.group()
 def auth() -> None:
     """Manage provider authentication credentials."""
-
 
 @auth.command(name="add")
 @click.argument("provider")
@@ -49,6 +47,7 @@ def auth() -> None:
     show_default=True,
     help="Credential storage backend.",
 )
+
 def auth_add(
     provider: str,
     username: str | None,
@@ -146,6 +145,7 @@ def auth_login(provider: str) -> None:
             )
         except Exception as exc:
             console.print(f"[red]Authentication failed: {exc}[/]")
+
 
 
 @auth.command(name="list")
