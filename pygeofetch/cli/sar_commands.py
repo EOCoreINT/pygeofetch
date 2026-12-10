@@ -189,3 +189,41 @@ def orbit_cmd(product, kind, cache_dir):
     click.echo(f"{orbit.kind}: {orbit.path}")
     click.echo(f"valid {orbit.validity_start.isoformat()} .. "
                f"{orbit.validity_stop.isoformat()}")
+
+
+@sar.command("terrain-correct")
+@click.argument("product")
+@click.option("--output", "-o", default=None)
+@click.option("--polarisation", "-p", default="VV", show_default=True)
+@click.option("--output-type", type=click.Choice(["sigma0", "beta0", "gamma0"]),
+              default="sigma0", show_default=True)
+@click.option("--db/--linear", "in_db", default=True, show_default=True)
+@click.option("--dem", default=None,
+              help="DEM file. Default: Copernicus GLO-30 over the scene (ellipsoidal).")
+@click.option("--dem-height", type=click.Choice(["auto", "ellipsoid", "orthometric"]),
+              default="auto", show_default=True,
+              help="Heights of --dem; auto reads its HEIGHT tag.")
+@click.option("--orbit", default="auto", show_default=True,
+              help="auto, precise, restituted, annotation, or an .EOF file.")
+@click.option("--resolution", default=10.0, show_default=True, type=float,
+              help="Output pixel size in metres.")
+@click.option("--crs", default=None, help="Output CRS. Default: UTM zone of the scene.")
+@click.option("--bbox", default=None, help="west,south,east,north: process only this AOI.")
+@click.option("--no-noise-removal", is_flag=True, help="Keep thermal noise.")
+def terrain_correct_cmd(product, output, polarisation, output_type, in_db, dem, dem_height,
+                        orbit, resolution, crs, bbox, no_noise_removal):
+    """Calibrate and terrain-correct a Sentinel-1 GRD .SAFE.zip (range-Doppler)."""
+    aoi = None
+    if bbox:
+        try:
+            aoi = tuple(float(v) for v in bbox.split(","))
+        except ValueError as exc:
+            raise click.BadParameter("expected west,south,east,north") from exc
+        if len(aoi) != 4:
+            raise click.BadParameter("expected west,south,east,north")
+    e = _engine()
+    r = e.sar.terrain_correct(product, output, polarisation=polarisation,
+                              output_type=output_type, in_db=in_db, dem=dem,
+                              dem_height=dem_height, orbit=orbit, resolution=resolution,
+                              crs=crs, aoi_bbox=aoi, remove_noise=not no_noise_removal)
+    _pr(r, "terrain-correct")

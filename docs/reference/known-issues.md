@@ -22,11 +22,12 @@ one is fixed, remove it here and note it in the [changelog](../project/changelog
 
 **Cause.** `SARProcessor` (`pygeofetch.processing.sar`, re-exported by `pygeofetch.sar`) has no `__init__`. The modules `_native.py`,
 `_sarxarray.py` and `_ost.py` exist in `pygeofetch/sar/` but nothing imports them, so the
-`sarxarray` and `ost` backends, and `terrain_correct()`, are unreachable. The `pygeofetch[sar]`
-and `pygeofetch[ost]` extras install packages that are not currently used.
+`sarxarray` and `ost` backends are unreachable. The `pygeofetch[sar]` and `pygeofetch[ost]`
+extras install packages that are not currently used.
 
-**Workaround.** Use `SARProcessor()` with no arguments for despeckle, calibrate, flood mapping
-and coherence.
+**Workaround.** Use `SARProcessor()` with no arguments for despeckle, calibrate, flood mapping,
+coherence and range-Doppler terrain correction (`terrain_correct()`, which needs no backend or
+SNAP).
 
 ## Settings layer is not applied at runtime
 

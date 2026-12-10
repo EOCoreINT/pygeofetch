@@ -776,6 +776,9 @@ class GRDExtractor:
             "NONPOSITIVE_AFTER_NOISE_FRACTION": f"{neg_frac:.6f}",
             "NONPOSITIVE_POLICY": "NaN" if floor_db is None else f"floor {floor_db} dB",
             "TERRAIN_CORRECTED": "no (ellipsoid, GRD ground range)",
+            # full-scene line/sample of the raster's first row/column (AOI crops)
+            "RADAR_ROW_OFFSET": str(r_lo),
+            "RADAR_COL_OFFSET": str(c_lo),
         }
         if aoi_bbox is not None:
             tags["AOI_BBOX_LONLAT"] = ",".join(f"{v:.5f}" for v in aoi_bbox)

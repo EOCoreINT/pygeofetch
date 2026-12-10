@@ -619,6 +619,162 @@ class SARProcessor:
             ancillary={"calibration_lut": lut, "noise_removed": tags.get("NOISE_REMOVED"), "source_product": inp.name, "terrain_corrected": tags.get("TERRAIN_CORRECTED")},
         )
 
+    # ── Terrain correction ───────────────────────────────────────────────
+
+    @_timed
+    def terrain_correct(
+        self,
+        input: str | Path,
+        output: str | Path | None = None,
+        *,
+        polarisation: str = "VV",
+        output_type: str = "sigma0",
+        in_db: bool = True,
+        dem: str | Path | None = None,
+        dem_height: str = "auto",
+        orbit: str | Path = "auto",
+        orbit_dir: str | Path | None = None,
+        resolution: float = 10.0,
+        crs: str | None = None,
+        aoi_bbox: tuple | None = None,
+        remove_noise: bool = True,
+        geoid_path: str | Path | None = None,
+    ) -> ProcessingResult:
+        """
+        Calibrate and terrain-correct a Sentinel-1 GRD product (range-Doppler).
+
+        Calibration uses the product's LUTs (and thermal noise), in radar
+        geometry; then every output map pixel is located in the radar image
+        from the orbit, the DEM height and the annotation's timing and range
+        polynomials (see :mod:`pygeofetch.sar.geocoding`).
+
+        Args:
+            input:        GRD ``.SAFE.zip``.
+            output:       Output GeoTIFF (default next to the input).
+            polarisation: ``"VV"``, ``"VH"``, ``"HH"`` or ``"HV"``.
+            output_type:  ``"sigma0"``, ``"beta0"`` or ``"gamma0"`` (the
+                          annotation's ellipsoid gamma0, not terrain-flattened).
+            in_db:        Write dB (default) or linear power.
+            dem:          DEM path; default the Copernicus DEM over the scene
+                          from ``client.dem.get`` (written next to the output
+                          as ``<output>_dem.tif``).
+            dem_height:   ``"auto"`` (the DEM's HEIGHT tag), ``"ellipsoid"`` or
+                          ``"orthometric"`` (EGM2008; converted).
+            orbit:        ``"auto"`` (precise if published, else restituted),
+                          ``"precise"``, ``"restituted"``, ``"annotation"``
+                          (the product's own state vectors, no download, less
+                          accurate) or the path of an ``.EOF`` file.
+            orbit_dir:    Orbit cache (default ``~/.pygeofetch/orbits``).
+            resolution:   Output pixel size in metres (default 10).
+            crs:          Output CRS (default the UTM zone of the scene centre).
+            aoi_bbox:     (west, south, east, north): process only this area.
+            remove_noise: Subtract thermal noise before calibrating.
+            geoid_path:   EGM2008 grid; see :mod:`pygeofetch.processing.geoid`.
+
+        ``metadata["geolocation_grid_check"]`` gives the residuals (pixels)
+        between this mapping and the annotation's geolocation grid.
+        """
+        import shutil
+        import tempfile
+        import zipfile
+
+        import rasterio
+
+        from pygeofetch.sar import geocoding as geo
+        from pygeofetch.sar.extraction import GRDExtractor
+
+        if output_type not in ("sigma0", "beta0", "gamma0"):
+            raise ValueError(
+                f"output_type must be 'sigma0', 'beta0' or 'gamma0', got {output_type!r}")
+        inp = Path(input)
+        if not (inp.is_file() and zipfile.is_zipfile(inp)):
+            raise ValueError(f"{inp} is not a Sentinel-1 GRD .SAFE.zip")
+        lut = {"sigma0": "sigmaNought", "beta0": "betaNought", "gamma0": "gamma"}[output_type]
+        pol = polarisation.upper()
+        geometry = geo.parse_grd_geometry(inp, pol)
+
+        orbit_file = None
+        if str(orbit) == "annotation":
+            orb = geo.Orbit.from_geometry(geometry)
+            orbit_info = {"orbit_kind": "annotation"}
+        elif str(orbit) in ("auto", "precise", "restituted"):
+            from pygeofetch.core.orbits import get_orbit
+
+            found = get_orbit(inp.name, kind=str(orbit), cache_dir=orbit_dir)
+            orbit_file = found.path
+            orb = geo.Orbit.from_eof(orbit_file, geometry.first_line_time)
+            orbit_info = found.as_provenance()
+        else:
+            orbit_file = Path(orbit)
+            orb = geo.Orbit.from_eof(orbit_file, geometry.first_line_time)
+            orbit_info = {"orbit_id": orbit_file.stem}
+
+        stem = inp.name.replace(".zip", "").replace(".SAFE", "")
+        out_path = Path(output) if output else inp.parent / (
+            f"{stem}_{pol.lower()}_{output_type}_tc{'_db' if in_db else ''}.tif")
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        work = Path(tempfile.mkdtemp(prefix=f".{out_path.stem}_", dir=out_path.parent))
+        try:
+            radar, raw = work / "radar.tif", work / "raw.tif"
+            with zipfile.ZipFile(inp) as zf:
+                tags, _ = GRDExtractor(polarisation=pol)._calibrate_to_radar_tif(
+                    zf, raw, radar, lut, output_type, remove_noise, False, None, 512,
+                    aoi_bbox)
+            if tags is None:
+                raise RuntimeError(f"Calibration of {inp.name} failed (see the log)")
+            import warnings as _w
+
+            with _w.catch_warnings():
+                _w.simplefilter("ignore", rasterio.errors.NotGeoreferencedWarning)
+                with rasterio.open(radar, "r+") as ds:
+                    ds.update_tags(**tags)
+                nrows, ncols = ds.height, ds.width
+            r_off, c_off = int(tags["RADAR_ROW_OFFSET"]), int(tags["RADAR_COL_OFFSET"])
+            bounds = tuple(aoi_bbox) if aoi_bbox is not None else geo.footprint_lonlat(
+                geometry, r_off, c_off, nrows, ncols)
+
+            if dem is None:
+                from pygeofetch.processing.dem import DEMService
+
+                dem_path = out_path.with_name(out_path.stem + "_dem.tif")
+                got = DEMService().get(bounds, dem_path, buffer_deg=0.05,
+                                       geoid_path=geoid_path)
+                if not got.success:
+                    raise RuntimeError(f"DEM: {got.error}")
+            else:
+                dem_path = Path(dem)
+
+            meta = geo.geocode_grd(
+                radar, geometry, orb, dem_path, out_path,
+                row_offset=r_off, col_offset=c_off, resolution=resolution, crs=crs,
+                bounds=bounds, dem_height=dem_height, input_scale="linear",
+                out_scale="db" if in_db else "linear", geoid_path=geoid_path,
+                extra_tags={"SOURCE_PRODUCT": inp.name, "POLARISATION": pol},
+            )
+        finally:
+            shutil.rmtree(work, ignore_errors=True)
+
+        meta.update(orbit_info)
+        meta.update({"dem": str(dem_path), "calibration_lut": lut,
+                     "output_type": output_type, "in_db": in_db,
+                     "noise_removed": tags.get("NOISE_REMOVED")})
+        inputs = [("product", inp), ("dem", dem_path)]
+        if orbit_file is not None:
+            inputs.append(("orbit", orbit_file))
+        return _provenance.record(
+            ProcessingResult(success=True, operation="terrain_correct",
+                             input_path=inp, output_path=out_path, metadata=meta),
+            "sar.terrain_correct",
+            parameters={"polarisation": pol, "output_type": output_type, "in_db": in_db,
+                        "resolution": resolution, "crs": meta["crs"],
+                        "aoi_bbox": aoi_bbox, "remove_noise": remove_noise,
+                        "orbit": str(orbit), "dem_height": meta["dem_height"]},
+            inputs=inputs,
+            ancillary={**orbit_info, "calibration_lut": lut,
+                       "geolocation_grid_check": meta["geolocation_grid_check"],
+                       "conversion_check_m": meta["conversion_check_m"]},
+        )
+
     # ── Flood Map ────────────────────────────────────────────────────────
 
     @_timed
