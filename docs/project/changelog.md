@@ -41,7 +41,7 @@ attached. For commit-level history use the GitHub repository.
 
 **SAR and InSAR**
 
-- Five standard SAR pipelines in `pygeofetch.sar.pipelines`, and a fix to `pygeofetch.sar.SARProcessor.coherence()` for complex SLC input. The same defect remains in `client.sar`; see [Known issues](../reference/known-issues.md#sar-coherence-fails-on-complex-input).
+- Five standard SAR pipelines in `pygeofetch.sar.pipelines`, and a fix to `pygeofetch.sar.SARProcessor.coherence()` for complex SLC input. `client.sar` used a second copy of the class that still had the defect; the copies are now one class and both are fixed.
 - InSAR advanced safeguards: geometric layover and shadow masking, custom DEM alignment, and topographic-residual co-estimation in SBAS. See [InSAR](../processing/sar-insar/insar.md).
 - InSAR campaign tools (`pygeofetch.insar.archive`): inventory of Sentinel-1 archives on a drive with the track read from each archive's manifest (correct for Sentinel-1C and 1D), one archive per date, one track per pass from search results, small-baseline pair planning, download batches that say which scenes a later batch still needs, and deletion that never leaves the allowed folders or touches protected scenes. See [Campaign tools](../processing/sar-insar/insar.md#campaign-tools-archives-on-a-drive-pairs-batches-and-quick-looks).
 - NISAR L2 GUNW products (`pygeofetch.insar.nisar`): file-name parsing, selection of one track and frame per pass, one version per pair (`latest_per_pair`), and reading the wrapped interferogram (`read_gunw_wrapped`) and the unwrapped phase with its connected components and ionospheric screen (`read_gunw_unwrapped`) over a box.

@@ -145,7 +145,7 @@ pygeofetch sar coherence slc_20260601.tif slc_20260613.tif --window 7
 ```
 
 `sar calibrate` writes decibels by default; pass `--linear` for linear power.
-`sar coherence` currently fails on complex SLC input (see [Known issues](known-issues.md#sar-coherence-fails-on-complex-input)).
+`sar coherence` accepts complex (`complex64`) SLC pairs on the same grid.
 `sar flood-map` uses a fixed backscatter threshold (`--threshold`, dB) on its own, and change
 detection against the pre-event image when `--reference` is given. In change mode, set the
 minimum change with `--change-threshold-db`; without it the deprecated rule `abs(threshold * 0.5)`

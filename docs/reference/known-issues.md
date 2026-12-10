@@ -6,7 +6,6 @@ one is fixed, remove it here and note it in the [changelog](../project/changelog
 
 | Area | Issue | Impact |
 |---|---|---|
-| SAR | [Coherence fails on complex input](#sar-coherence-fails-on-complex-input) | `client.sar.coherence()` and `pygeofetch sar coherence` do not work |
 | SAR | [Backends are not wired in](#sar-backends-are-not-wired-in) | `SARProcessor(backend=...)` raises `TypeError` |
 | Configuration | [Settings layer is not applied](#settings-layer-is-not-applied-at-runtime) | Config files and `PYGEOFETCH_*` variables do not change behaviour |
 | Search | [`--on-provider-failure`](#on-provider-failure-has-no-effect) | `abort` and `retry` do nothing |
@@ -16,32 +15,12 @@ one is fixed, remove it here and note it in the [changelog](../project/changelog
 | Providers | [Registered but unusable](#registered-but-unusable-providers) | Two providers cannot return data |
 | CLI | [`monitor` is not registered](#monitor-command-group-is-not-registered) | `pygeofetch monitor` does not exist |
 
-## SAR coherence fails on complex input
-
-**Symptom.** `client.sar.coherence(a, b)` and `pygeofetch sar coherence a.tif b.tif` raise
-`ValueError: cannot reshape array of size 2048 into shape (64,64)` for `complex64` SLC rasters.
-
-**Cause.** `pygeofetch.processing.sar.SARProcessor.coherence` reads complex bands through
-`_safe_read_band`, which casts to real `float32`, and then reinterprets that memory as complex.
-The standalone `pygeofetch.sar.SARProcessor` reads complex bands directly with `rasterio` and
-does not have this problem.
-
-**Workaround.**
-
-```python
-from pygeofetch.sar import SARProcessor
-SARProcessor().coherence("slc_a.tif", "slc_b.tif", window=7, output="coherence.tif")
-```
-
-Reproduced with a 64 x 64 `complex64` pair: the `client.sar` call fails and the standalone call
-returns a mean coherence of 1.0 for two identical-up-to-phase images.
-
 ## SAR backends are not wired in
 
 **Symptom.** `SARProcessor(backend="sarxarray")` raises
 `TypeError: SARProcessor() takes no arguments`.
 
-**Cause.** `pygeofetch.sar.processor.SARProcessor` has no `__init__`. The modules `_native.py`,
+**Cause.** `SARProcessor` (`pygeofetch.processing.sar`, re-exported by `pygeofetch.sar`) has no `__init__`. The modules `_native.py`,
 `_sarxarray.py` and `_ost.py` exist in `pygeofetch/sar/` but nothing imports them, so the
 `sarxarray` and `ost` backends, and `terrain_correct()`, are unreachable. The `pygeofetch[sar]`
 and `pygeofetch[ost]` extras install packages that are not currently used.
