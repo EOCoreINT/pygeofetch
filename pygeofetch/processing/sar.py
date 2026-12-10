@@ -810,6 +810,67 @@ class SARProcessor:
                        "conversion_check_m": meta["conversion_check_m"]},
         )
 
+    # ── Threshold ────────────────────────────────────────────────────────
+
+    @_timed
+    def threshold(
+        self,
+        input: str | Path,
+        method: str = "split",
+        *,
+        input_scale: str | None = None,
+        band: int = 1,
+        tile: int = 100,
+        prior: str = "scene",
+        bins: int = 256,
+    ) -> ProcessingResult:
+        """
+        Automatic water/land (or change) threshold of a backscatter raster.
+
+        The threshold is found on dB values; linear power and amplitude
+        inputs are converted (scale from ``input_scale`` or the UNITS tag).
+        Nodata and NaN are ignored.
+
+        Args:
+            method: ``"split"`` (default: only the clearly bimodal tiles,
+                    see :func:`pygeofetch.processing.thresholds.split_based`),
+                    ``"ki"`` (Kittler-Illingworth minimum error, whole image)
+                    or ``"otsu"``.
+            tile, prior: For ``"split"``: tile size in pixels; ``"scene"``
+                    (default) or ``"balanced"`` class proportions.
+
+        Returns a result without an output file: ``metadata["threshold_db"]``
+        and the method's diagnostics. If the image holds no two separable
+        classes the result fails (``success=False``) rather than falling back
+        to a fixed value.
+        """
+        from pygeofetch.processing import thresholds as _thr
+
+        np = _require_numpy()
+        rasterio = _require_rasterio()
+        if method not in _thr.METHODS:
+            raise ValueError(f"method must be one of {_thr.METHODS}, got {method!r}")
+        inp = Path(input)
+        scale, scale_source, _ = _resolve_input_scale(inp, input_scale, "threshold")
+        with rasterio.open(inp) as src:
+            data = src.read(band).astype(np.float64)
+            nodata = src.nodata
+        valid = np.isfinite(data)
+        if nodata is not None and not np.isnan(nodata):
+            valid &= data != nodata
+        db = data if scale == "db" else _from_power(_to_power(data, scale, valid, np), "db", np)
+        db = np.where(valid, db, np.nan)
+        if method == "split":
+            res = _thr.split_based(db, tile=tile, prior=prior, bins=bins)
+        else:
+            res = _thr.threshold(db, method, bins=bins)
+        meta = {"threshold_db": res.threshold, "method": method,
+                "input_scale": scale, "input_scale_source": scale_source,
+                "n_samples": res.n_samples, **res.diagnostics}
+        logger.info("Threshold (%s) of %s: %.2f dB", method, inp.name, res.threshold)
+        return ProcessingResult(success=True, operation="threshold", input_path=inp,
+                                metadata=meta)
+
     # ── Flood Map ────────────────────────────────────────────────────────
 
     @_timed

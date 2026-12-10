@@ -235,3 +235,26 @@ def terrain_correct_cmd(product, output, polarisation, output_type, in_db, dem, 
                               crs=crs, aoi_bbox=aoi, remove_noise=not no_noise_removal,
                               mask=mask, incidence_angle=lia, oversample=oversample)
     _pr(r, "terrain-correct")
+
+
+@sar.command("threshold")
+@click.argument("input")
+@click.option("--method", type=click.Choice(["split", "ki", "otsu"]), default="split",
+              show_default=True)
+@click.option("--scale", "input_scale", type=click.Choice(["db", "linear", "amplitude"]),
+              default=None, help="Input scale; default the UNITS tag.")
+@click.option("--tile", default=100, show_default=True, type=int,
+              help="split: tile size in pixels.")
+@click.option("--prior", type=click.Choice(["scene", "balanced"]), default="scene",
+              show_default=True, help="split: class proportions of the threshold.")
+def threshold_cmd(input, method, input_scale, tile, prior):
+    """Automatic water/land threshold (dB) of a backscatter raster."""
+    r = _engine().sar.threshold(input, method, input_scale=input_scale, tile=tile, prior=prior)
+    if not r.success:
+        console.print(f"[red]✗[/] threshold: {r.error}")
+        raise SystemExit(1)
+    m = r.metadata
+    console.print(f"[green]✓[/] {m['threshold_db']:.2f} dB ({method}, {m['n_samples']} pixels)")
+    if method == "split":
+        console.print(f"  tiles bimodal/used/total: {m['tiles_bimodal']}/{m['tiles_used']}"
+                      f"/{m['tiles_total']}")
