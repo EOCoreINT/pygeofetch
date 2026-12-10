@@ -296,6 +296,73 @@ The same from the command line: `pygeofetch sar orbit <PRODUCT> [--kind auto] [-
 The older `fetch_orbit_file(product_name, output_dir, orbit_type)` still returns a path or
 `None` and now also accepts `orbit_type="auto"`.
 
+## Terrain correction (range-Doppler)
+
+`client.sar.terrain_correct(product)` calibrates a Sentinel-1 GRD `.SAFE.zip` and geocodes it onto
+a map grid with the DEM and the orbit, without SNAP:
+
+```python
+r = client.sar.terrain_correct(
+    "S1A_IW_GRDH_1SDV_20250721T004837_20250721T004904_060175_077A35_EF47.SAFE.zip",
+    "sigma0_vv_tc.tif",
+    aoi_bbox=(19.8, 49.8, 20.2, 50.2),   # optional: only this area
+)
+r.metadata["geolocation_grid_check"]    # residuals against the annotation, in pixels
+r.metadata["orbit_kind"], r.metadata["dem"]
+```
+
+How it works (backward geocoding, as SNAP's Range-Doppler Terrain Correction and ISCE's
+geo2rdr):
+
+1. Calibration with the product's LUTs (and thermal noise), in radar geometry.
+2. For every output pixel: its longitude/latitude and the DEM's ellipsoidal height give a position
+   P; the zero-Doppler time t, where the satellite velocity is perpendicular to the line of sight
+   `V(t) · (P − S(t)) = 0`, is found by Newton iteration; the slant range is `|P − S(t)|`.
+3. GRD line = (t − first line time) / line interval; ground range from the annotation's
+   slant-to-ground-range polynomial (interpolated in azimuth time); GRD sample = ground range /
+   pixel spacing.
+4. Bilinear sampling of the radar image there, in linear power. An output pixel is nodata unless
+   all four radar pixels around it are valid.
+
+| Argument | Default | |
+|---|---|---|
+| `polarisation` | `"VV"` | |
+| `output_type` | `"sigma0"` | `"beta0"`, `"gamma0"` (the annotation's ellipsoid gamma0, not terrain-flattened) |
+| `in_db` | `True` | dB or linear power |
+| `dem` | Copernicus GLO-30 over the scene, ellipsoidal (`client.dem.get`), kept as `<output>_dem.tif` | any DEM file |
+| `dem_height` | `"auto"`: the DEM's `HEIGHT` tag; an untagged DEM is refused | `"ellipsoid"`, `"orthometric"` (EGM2008, converted) |
+| `orbit` | `"auto"`: precise if published, else restituted (`get_orbit`) | `"precise"`, `"restituted"`, `"annotation"` (the product's own state vectors: no download, less accurate), or an `.EOF` path |
+| `resolution` | 10 m | output pixel size |
+| `crs` | UTM zone of the scene centre | |
+| `aoi_bbox` | whole scene | (west, south, east, north) |
+
+The output grid is snapped to multiples of `resolution`, so outputs of the same area and CRS line
+up. Without `aoi_bbox` it covers the scene's footprint widened by 0.02°, because terrain above the
+annotation's reference height appears farther out in ground range (about 1.7 km per 1000 m at 30°
+incidence). The tags carry `TERRAIN_CORRECTED=range-Doppler (pygeofetch)`, the orbit, the DEM and
+the calibration; the provenance sidecar lists the product, the DEM and the orbit file with
+checksums.
+
+**Accuracy.** On a synthetic acquisition with an exactly known orbit and DEM (Sentinel-1 orbit
+parameters, ellipsoid ground range), every output pixel maps back to its radar position within
+2·10⁻⁵ pixels, and agrees with the independent scalar solver of `pygeofetch.insar.geolocation`.
+Raising the terrain by 1000 m moves pixels towards the sensor by `h / tan(incidence)`, as it
+should. On a real product, accuracy is bounded by the orbit (precise orbits: a few centimetres),
+the DEM, and the annotation's timing. Each run reports `geolocation_grid_check`: our mapping of the
+annotation's own geolocation-grid points against the line and pixel ESA's processor gave them.
+Values well below a pixel mean the geometry is read correctly; a warning is logged above
+2 pixels.
+
+**Not included yet.** Radiometric terrain flattening (gamma0 per Small 2011) and layover/shadow
+masks come next; until then, values in layover and shadow areas are those of the radar pixel the
+geometry points to.
+
+Command line:
+
+```bash
+pygeofetch sar terrain-correct S1A_IW_GRDH_...zip -o sigma0_vv_tc.tif --bbox 19.8,49.8,20.2,50.2
+```
+
 ## DEMs and the geoid
 
 Terrain correction needs heights above the WGS84 ellipsoid. The Copernicus DEM, like most DEMs,
@@ -507,16 +574,15 @@ result = proc.despeckle("s1_vv.tif", filter="lee")
 proc = SARProcessor(backend="sarxarray")
 result = proc.calibrate("s1_dn.tif", output_type="sigma0")
 
-# OST/SNAP backend -- production-grade Range-Doppler terrain correction, requires SNAP
-proc = SARProcessor(backend="ost")
-result = proc.terrain_correct("s1_cal.tif", dem="srtm")
+# Range-Doppler terrain correction needs no backend (no SNAP):
+result = SARProcessor().terrain_correct("S1A_IW_GRDH_...SAFE.zip")
 ```
 
 | Backend | Requires | Best for |
 |---|---|---|
 | `"native"` (default) | Nothing extra | Despeckle, calibrate, flood map, coherence -- delegates directly to `client.sar`'s own real implementation |
 | `"sarxarray"` | `pygeofetch[sar]` | xarray/Dask-native large-scale processing |
-| `"ost"` | `pygeofetch[ost]` + a working SNAP install | Production Range-Doppler terrain correction -- the only place `terrain_correct()` is available |
+| `"ost"` | `pygeofetch[ost]` + a working SNAP install | SNAP workflows (not wired in; `terrain_correct()` is native, see [Terrain correction](#terrain-correction-range-doppler)) |
 
 Constructing with an unrecognised `backend` raises `ValueError`
 immediately, not a delayed failure on first use.

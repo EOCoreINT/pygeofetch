@@ -235,6 +235,10 @@ Downloads a Sentinel-1 precise/restituted orbit file, extracts the `.EOF` automa
 `OrbitFile` (path, kind, id, validity) that raises instead of returning `None`, use
 `client.sar.get_orbit()` — see [SAR processing](../processing/sar-insar/sar.md#orbit-files).
 
+**`sar.terrain_correct(product, output=None, polarisation="VV", output_type="sigma0", dem=None, orbit="auto", resolution=10.0, aoi_bbox=None, ...)`**
+Calibrates and terrain-corrects a Sentinel-1 GRD `.SAFE.zip` (range-Doppler, no SNAP); see
+[SAR processing](../processing/sar-insar/sar.md#terrain-correction-range-doppler).
+
 **`dem` → `DEMService`**
 `client.dem.get(bbox, output=None, height="ellipsoid", ...)` gives the Copernicus DEM GLO-30
 over an AOI, on WGS84 ellipsoidal heights for terrain correction; `to_ellipsoidal(dem)` converts

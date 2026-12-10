@@ -1598,6 +1598,7 @@ SAR despeckling, calibration, flood mapping and coherence.
 | [`sar flood-map`](#sar-flood-map) | Flood mapping from SAR backscatter (simple threshold or change-based). |
 | [`sar coherence`](#sar-coherence) | Interferometric coherence between two co-registered SAR images. |
 | [`sar orbit`](#sar-orbit) | Download (or reuse) the orbit file for a Sentinel-1 product name. |
+| [`sar terrain-correct`](#sar-terrain-correct) | Calibrate and terrain-correct a Sentinel-1 GRD .SAFE.zip (range-Doppler). |
 
 ### `sar despeckle`
 
@@ -1695,6 +1696,32 @@ pygeofetch sar orbit [OPTIONS] PRODUCT
 |---|---|---|---|
 | `--kind` | one of: auto, precise, restituted | `auto` | auto: precise (POEORB) if published, else restituted (RESORB). |
 | `--cache-dir` | text |  | Orbit cache. Default: $PYGEOFETCH_ORBIT_DIR or ~/.pygeofetch/orbits. |
+
+### `sar terrain-correct`
+
+Calibrate and terrain-correct a Sentinel-1 GRD .SAFE.zip (range-Doppler).
+
+```text
+pygeofetch sar terrain-correct [OPTIONS] PRODUCT
+```
+
+| Argument | |
+|---|---|
+| `PRODUCT` | required |
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| `--output`, `-o` | text |  |  |
+| `--polarisation`, `-p` | text | `VV` |  |
+| `--output-type` | one of: sigma0, beta0, gamma0 | `sigma0` |  |
+| `--db`, `--linear` | flag | `True` |  |
+| `--dem` | text |  | DEM file. Default: Copernicus GLO-30 over the scene (ellipsoidal). |
+| `--dem-height` | one of: auto, ellipsoid, orthometric | `auto` | Heights of --dem; auto reads its HEIGHT tag. |
+| `--orbit` | text | `auto` | auto, precise, restituted, annotation, or an .EOF file. |
+| `--resolution` | float | `10.0` | Output pixel size in metres. |
+| `--crs` | text |  | Output CRS. Default: UTM zone of the scene. |
+| `--bbox` | text |  | west,south,east,north: process only this AOI. |
+| `--no-noise-removal` | flag |  | Keep thermal noise. |
 
 ## `dem`
 
