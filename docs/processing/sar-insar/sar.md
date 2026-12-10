@@ -244,6 +244,42 @@ unreliable results — its dB-scale threshold assumes calibrated
 input. See [`flood_mapping_pipeline`](#flood_mapping_pipeline)
 below, which handles the prerequisite chain for you.
 :::
+### Time series: composites, Quegan–Yu, flood extent over time
+
+```python
+dates = ["s1_0601_db.tif", "s1_0613_db.tif", "s1_0625_db.tif"]
+
+client.sar.temporal_composite(dates, "mean_db.tif", "mean")      # also median, min, max, std
+client.sar.quegan_yu(dates, "filtered/", window=7)                # one filtered image per date
+client.sar.max_extent(["flood_0613.tif", "flood_0625.tif"], "max_extent.tif")
+client.sar.persistence(["flood_0613.tif", "flood_0625.tif"], "persistence.tif")
+```
+
+All four put the inputs on the first input's grid. Inputs on another grid are reprojected
+(backscatter bilinear in linear power, masks nearest), or refused with `align="strict"`.
+
+**Composites are computed in linear power**, whatever the scale of the inputs, and written in the
+first input's scale (`out_scale=` to change it). A mean of dB values is the dB of a geometric
+mean: two dates at −10 and −20 dB average to −12.6 dB, not −15. `min_observations=` turns pixels
+seen on too few dates into no data. `client.preprocess.composite` now does the same for inputs
+tagged dB or amplitude (`legacy=True` restores dB averaging, with a deprecation warning); untagged
+inputs such as optical bands are composited as before.
+
+**Quegan–Yu** (Quegan & Yu 2001) filters speckle across dates rather than across pixels:
+`J_k = E[I_k] / N · Σ I_i / E[I_i]`, with `E[·]` the local mean over `window × window` pixels.
+Each date keeps its own local level; edges that are present on every date stay sharp. With
+1-look test stacks, the equivalent number of looks became 3.7, 7.2 and 13.3 for 4, 8 and 16
+dates, and each date's level stayed within 2%.
+
+**Flood masks over time** (1 water, 0 dry, 255 no data):
+
+- `max_extent`: water on any date, dry where every observing date was dry, 255 where no date
+  observed.
+- `persistence`: band 1 is the fraction of observing dates that saw water (1 = permanent over the
+  period); band 2 is the number of observing dates, which tells how much to trust band 1.
+
+Command line: `pygeofetch sar composite`, `sar quegan-yu`, `sar max-extent`, `sar persistence`.
+
 ### Interferometric coherence
 
 ```python

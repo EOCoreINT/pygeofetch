@@ -258,3 +258,48 @@ def threshold_cmd(input, method, input_scale, tile, prior):
     if method == "split":
         console.print(f"  tiles bimodal/used/total: {m['tiles_bimodal']}/{m['tiles_used']}"
                       f"/{m['tiles_total']}")
+
+
+@sar.command("composite")
+@click.argument("inputs", nargs=-1, required=True)
+@click.option("--output", "-o", required=True)
+@click.option("--method", type=click.Choice(["mean", "median", "min", "max", "std"]),
+              default="mean", show_default=True)
+@click.option("--scale", "input_scale", type=click.Choice(["db", "linear", "amplitude"]),
+              default=None, help="Input scale; default each input's UNITS tag.")
+@click.option("--min-observations", default=1, show_default=True, type=int)
+def composite_cmd(inputs, output, method, input_scale, min_observations):
+    """Per-pixel composite over time of backscatter rasters (in linear power)."""
+    r = _engine().sar.temporal_composite(list(inputs), output, method,
+                                         input_scale=input_scale,
+                                         min_observations=min_observations)
+    _pr(r, "composite")
+
+
+@sar.command("quegan-yu")
+@click.argument("inputs", nargs=-1, required=True)
+@click.option("--output-dir", "-o", required=True)
+@click.option("--window", default=7, show_default=True, type=int)
+@click.option("--scale", "input_scale", type=click.Choice(["db", "linear", "amplitude"]),
+              default=None, help="Input scale; default each input's UNITS tag.")
+def quegan_yu_cmd(inputs, output_dir, window, input_scale):
+    """Quegan-Yu multitemporal speckle filter (one output per date)."""
+    r = _engine().sar.quegan_yu(list(inputs), output_dir, window=window,
+                                input_scale=input_scale)
+    _pr(r, "quegan-yu")
+
+
+@sar.command("max-extent")
+@click.argument("masks", nargs=-1, required=True)
+@click.option("--output", "-o", required=True)
+def max_extent_cmd(masks, output):
+    """Maximum flood extent of a series of masks (1 water, 0 dry, 255 no data)."""
+    _pr(_engine().sar.max_extent(list(masks), output), "max-extent")
+
+
+@sar.command("persistence")
+@click.argument("masks", nargs=-1, required=True)
+@click.option("--output", "-o", required=True)
+def persistence_cmd(masks, output):
+    """Water frequency of a series of flood masks (band 1), observations (band 2)."""
+    _pr(_engine().sar.persistence(list(masks), output), "persistence")

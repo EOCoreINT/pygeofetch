@@ -235,6 +235,10 @@ Downloads a Sentinel-1 precise/restituted orbit file, extracts the `.EOF` automa
 `OrbitFile` (path, kind, id, validity) that raises instead of returning `None`, use
 `client.sar.get_orbit()` — see [SAR processing](../processing/sar-insar/sar.md#orbit-files).
 
+**`sar.temporal_composite(inputs, output, method="mean")`, `sar.quegan_yu(inputs, output_dir, window=7)`, `sar.max_extent(masks, output)`, `sar.persistence(masks, output)`**
+SAR time series: composites in linear power, the Quegan–Yu multitemporal filter, flood extent
+over time. See [SAR processing](../processing/sar-insar/sar.md#time-series-composites-quegan-yu-flood-extent-over-time).
+
 **`sar.threshold(input, method="split", input_scale=None, tile=100, prior="scene")`**
 Automatic water/land threshold in dB (split-based, Kittler–Illingworth or Otsu); fails rather
 than guessing when the image is not bimodal. See

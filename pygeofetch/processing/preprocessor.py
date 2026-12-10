@@ -1752,16 +1752,35 @@ class Preprocessor:
         method: str = "median",
         output: str | None = None,
         cloud_masks: list[str | Path] | None = None,
+        *,
+        input_scale: str | None = None,
+        align: str = "reproject",
+        legacy: bool = False,
     ) -> ProcessingResult:
         """
         Create a multi-temporal composite from a stack of rasters.
 
         Args:
-            inputs:      List of rasters (same CRS, shape, bands).
+            inputs:      List of rasters (same bands).
             method:      ``"median"``, ``"mean"``, ``"max"`` (max NDVI),
                          ``"min"``, ``"best_pixel"`` (lowest cloud).
             output:      Output path.
             cloud_masks: Optional list of cloud mask rasters (0=clear, 1=cloud).
+            input_scale: ``"db"``, ``"linear"`` or ``"amplitude"`` for SAR
+                         backscatter; default the inputs' UNITS tag. dB and
+                         amplitude inputs are composited in linear power and
+                         written back in their scale (a mean of dB values is
+                         biased low). Untagged inputs (e.g. optical) are
+                         composited as they are.
+            align:       Inputs not on the first input's grid: ``"reproject"``
+                         (default; bilinear, in power for backscatter; masks
+                         nearest), ``"strict"`` (refuse) or ``"shape"``
+                         (deprecated: resample to the same shape only, which
+                         misregisters offset grids). Rasters without
+                         georeferencing can only be aligned by shape.
+            legacy:      Average dB values as dB (pre-2.8.0; deprecated).
+
+        For SAR time series see also :func:`pygeofetch.sar.multitemporal.temporal_composite`.
 
         Example::
 
@@ -1771,9 +1790,20 @@ class Preprocessor:
                 method="median"
             )
         """
+        import warnings
+
+        from pygeofetch.processing.grid import (
+            GridMismatchError,
+            grid_of,
+            read_on_grid,
+            same_grid,
+        )
+
         rasterio = _require_rasterio()
         np = _require_numpy()
 
+        if align not in ("reproject", "strict", "shape"):
+            raise ValueError(f"align must be 'reproject', 'strict' or 'shape', got {align!r}")
         src_paths = [Path(p) for p in inputs]
         out_path = _resolve_output(src_paths[0], output, f"composite_{method}")
         out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -1784,15 +1814,74 @@ class Preprocessor:
             profile = ref.profile.copy()
             ref_shape = (ref.count, ref.height, ref.width)
             nodata = ref.nodata
+        target = grid_of(src_paths[0])
 
+        scales = []
         for p in src_paths:
-            with rasterio.open(p) as src:
-                data = src.read(
-                    out_shape=ref_shape, resampling=rasterio.enums.Resampling.bilinear
-                ).astype(np.float32)
+            if input_scale is not None:
+                scales.append(input_scale)
+            else:
+                with rasterio.open(p) as src:
+                    units = (src.tags().get("UNITS") or "").strip().lower()
+                scales.append({"db": "db", "linear power": "linear", "linear": "linear",
+                               "amplitude": "amplitude"}.get(units))
+        known = [sc for sc in scales if sc is not None]
+        if known and len(known) != len(scales):
+            raise ValueError("composite: some inputs carry a UNITS tag and some do not; "
+                             "pass input_scale")
+        if known and len(set(known)) > 1 and legacy:
+            raise ValueError("composite(legacy=True) needs inputs of one scale")
+        scale = known[0] if known and len(set(known)) == 1 else ("mixed" if known else None)
+        power_domain = scale not in (None, "linear") and not legacy
+        if scale == "db" and legacy and method in ("mean", "median"):
+            warnings.warn(
+                "composite(legacy=True) averages dB values as dB (the dB of a "
+                "geometric mean, biased low). This will be removed; drop legacy=True.",
+                DeprecationWarning, stacklevel=3)
+
+        alignment = []
+        for p, sc in zip(src_paths, scales):
+            on_grid = same_grid(p, target)
+            if on_grid:
+                with rasterio.open(p) as src:
+                    data = src.read().astype(np.float64)
+                    nd = src.nodata
+                if nd is not None and not np.isnan(nd):
+                    data = np.where(data == nd, np.nan, data)
+                alignment.append("same grid")
+            elif align == "strict":
+                raise GridMismatchError(
+                    f"composite: {p.name} is not on the grid of {src_paths[0].name} "
+                    f"({grid_of(p).describe()} vs {target.describe()})")
+            elif align == "shape" or not (grid_of(p).georeferenced and target.georeferenced):
+                warnings.warn(
+                    f"composite: {p.name} is resampled to the first input's shape "
+                    + ("as asked (align='shape')" if align == "shape" else
+                       "because it is not georeferenced")
+                    + ", with no check of where its pixels are; georeference and "
+                    "collocate the inputs instead.", DeprecationWarning, stacklevel=3)
+                with rasterio.open(p) as src:
+                    data = src.read(out_shape=ref_shape,
+                                    resampling=rasterio.enums.Resampling.bilinear
+                                    ).astype(np.float64)
                 if nodata is not None:
                     data = np.where(data == nodata, np.nan, data)
-                stack.append(data)
+                alignment.append("shape (unchecked)")
+            else:
+                rs = "db" if sc == "db" else ("linear" if sc else None)
+                if rs is None:
+                    rs = "linear"  # untagged continuous data: plain bilinear
+                data = np.stack([read_on_grid(p, target, band=b + 1, resampling="bilinear",
+                                              input_scale=rs)[0]
+                                 for b in range(ref_shape[0])])
+                alignment.append("reprojected")
+            if power_domain:
+                if sc == "db":
+                    with np.errstate(over="ignore", invalid="ignore"):
+                        data = np.power(10.0, data / 10.0)
+                elif sc == "amplitude":
+                    data = data ** 2
+            stack.append(data.astype(np.float64))
 
         arr = np.stack(stack, axis=0)  # (n_dates, bands, h, w)
 
@@ -1800,12 +1889,20 @@ class Preprocessor:
         if cloud_masks:
             for i, cm_path in enumerate(cloud_masks):
                 if cm_path and i < len(stack):
-                    with rasterio.open(Path(cm_path)) as cm_src:
-                        cm = cm_src.read(
-                            1,
-                            out_shape=ref_shape[1:],
-                            resampling=rasterio.enums.Resampling.nearest,
-                        ).astype(float)
+                    cmp = Path(cm_path)
+                    if same_grid(cmp, target) or align == "shape" or not grid_of(cmp).georeferenced:
+                        with rasterio.open(cmp) as cm_src:
+                            cm = cm_src.read(
+                                1,
+                                out_shape=ref_shape[1:],
+                                resampling=rasterio.enums.Resampling.nearest,
+                            ).astype(float)
+                    elif align == "strict":
+                        raise GridMismatchError(
+                            f"composite: cloud mask {cmp.name} is not on the input grid")
+                    else:
+                        cm, _ = read_on_grid(cmp, target, input_scale="categorical")
+                        cm = np.nan_to_num(cm, nan=1.0)  # outside the mask: treat as cloud
                     cm = np.where(cm > 0, np.nan, 1.0)
                     arr[i] = arr[i] * cm[np.newaxis, :, :]
 
@@ -1830,19 +1927,35 @@ class Preprocessor:
             msg = f"Unknown composite method: {method!r}"
             raise ValueError(msg)
 
+        out_scale = scale if scale in ("db", "linear", "amplitude") else None
+        if power_domain:
+            from pygeofetch.processing.sar import _from_power
+
+            out_scale = scales[0] if scale == "mixed" else scale
+            composite_data = _from_power(composite_data, out_scale, np)
+
         if nodata is not None:
             composite_data = np.where(np.isnan(composite_data), nodata, composite_data)
 
         profile.update(dtype="float32", nodata=nodata)
         with rasterio.open(out_path, "w", **profile) as dst:
             dst.write(composite_data.astype(np.float32))
+            if out_scale:
+                dst.update_tags(UNITS={"db": "dB", "linear": "linear power",
+                                       "amplitude": "amplitude"}[out_scale],
+                                COMPOSITE=method,
+                                COMPOSITE_DOMAIN="linear power" if power_domain or
+                                out_scale == "linear" else out_scale)
 
         logger.info(f"Composite ({method}) from {len(inputs)} scenes → {out_path}")
         return ProcessingResult(
             success=True,
             operation=f"composite:{method}",
             output_path=out_path,
-            metadata={"n_inputs": len(inputs), "method": method},
+            metadata={"n_inputs": len(inputs), "method": method, "alignment": alignment,
+                      "input_scale": scale,
+                      "domain": "linear power" if power_domain or scale == "linear"
+                      else (scale or "as given")},
         )
 
     @_timed
