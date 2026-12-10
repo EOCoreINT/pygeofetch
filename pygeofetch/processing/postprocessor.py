@@ -8,6 +8,7 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
+from pygeofetch.processing import provenance as _provenance
 from pygeofetch.processing.base import (
     ProcessingResult,
     _require_geopandas,
@@ -123,6 +124,84 @@ class PostProcessor:
             input_path=inp,
             output_path=out_path,
             metadata={"n_features": len(gdf), "threshold": threshold, "format": format},
+        )
+
+    # ── Raster mask cleanup ──────────────────────────────────────────────
+
+    @_timed
+    def clean_mask(
+        self,
+        input: str | Path,
+        output: str | None = None,
+        *,
+        min_area_m2: float | None = None,
+        min_pixels: int | None = None,
+        fill_holes: bool = False,
+        morphology: str | None = None,
+        radius: int = 1,
+        connectivity: int = 8,
+        keep_touching_nodata: bool = True,
+    ) -> ProcessingResult:
+        """
+        Clean a binary class mask (1 class, 0 background, 255 no data), e.g. a
+        flood map: optional morphology, then the minimum mapping unit.
+
+        Args:
+            min_area_m2 / min_pixels: Minimum mapping unit (true ground area;
+                        geographic grids handled per row). Omit both to skip.
+            fill_holes: Also fill enclosed background holes smaller than it.
+            morphology: ``"open"`` (drop specks and thin protrusions) or
+                        ``"close"`` (fill narrow gaps), with a disk of
+                        ``radius`` pixels; applied first.
+            keep_touching_nodata: Keep patches touching no data or the edge
+                        (they may continue where nothing was observed).
+
+        See :mod:`pygeofetch.processing.cleanup`.
+        """
+        from pygeofetch.processing import cleanup as _cl
+
+        rasterio = _require_rasterio()
+        np = _require_numpy()
+        inp = Path(input)
+        out_path = _resolve_output(inp, output, "clean")
+        with rasterio.open(inp) as src:
+            m = src.read(1)
+            profile = src.profile.copy()
+            tags = src.tags()
+            nd = src.nodata
+        if nd is not None and nd != _cl.NODATA:
+            m = np.where(m == nd, _cl.NODATA, m)
+        m = m.astype(np.uint8) if np.isin(m, (0, 1, _cl.NODATA)).all() else m
+        meta = {"pixels_in": {"class": int((m == 1).sum()), "background": int((m == 0).sum()),
+                              "nodata": int((m == _cl.NODATA).sum())}}
+        if morphology:
+            m, st = _cl.morphology(m, morphology, radius)
+            meta["morphology"] = st
+        if min_area_m2 is not None or min_pixels is not None:
+            m, st = _cl.minimum_mapping_unit(
+                m, min_area_m2, min_pixels=min_pixels, transform=profile["transform"],
+                crs=profile.get("crs"), fill_holes=fill_holes, connectivity=connectivity,
+                keep_touching_nodata=keep_touching_nodata)
+            meta["mmu"] = st
+        elif fill_holes:
+            raise ValueError("fill_holes needs min_area_m2 or min_pixels (the hole size)")
+        meta["pixels_out"] = {"class": int((m == 1).sum()), "background": int((m == 0).sum())}
+        profile.update(dtype="uint8", nodata=_cl.NODATA, count=1)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        with rasterio.open(out_path, "w", **profile) as dst:
+            dst.write(m.astype(np.uint8), 1)
+            dst.update_tags(**tags)
+            dst.update_tags(CLEANUP=str({k: v for k, v in meta.items()
+                                         if k in ("morphology", "mmu")}))
+        return _provenance.record(
+            ProcessingResult(success=True, operation="clean_mask", input_path=inp,
+                             output_path=out_path, metadata=meta),
+            "post.clean_mask",
+            parameters={"min_area_m2": min_area_m2, "min_pixels": min_pixels,
+                        "fill_holes": fill_holes, "morphology": morphology, "radius": radius,
+                        "connectivity": connectivity,
+                        "keep_touching_nodata": keep_touching_nodata},
+            inputs=[("mask", inp)],
         )
 
     # ── G1: Smooth ────────────────────────────────────────────────────────

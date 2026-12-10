@@ -255,3 +255,23 @@ def spatial_join_cmd(left, right, output, how, predicate):
     e = _engine()
     r = e.post.spatial_join(left, right, output=output, how=how, predicate=predicate)
     _pr(r, f"spatial-join ({predicate})")
+
+
+@post.command("clean-mask")
+@click.argument("input")
+@click.option("--output", "-o", default=None)
+@click.option("--min-area", "min_area_m2", type=float, default=None,
+              help="Minimum mapping unit, m² of ground.")
+@click.option("--min-pixels", type=int, default=None, help="Minimum mapping unit, pixels.")
+@click.option("--fill-holes", is_flag=True, help="Also fill enclosed holes below the unit.")
+@click.option("--morphology", type=click.Choice(["open", "close"]), default=None)
+@click.option("--radius", type=int, default=1, show_default=True)
+@click.option("--connectivity", type=click.Choice(["4", "8"]), default="8", show_default=True)
+def clean_mask_cmd(input, output, min_area_m2, min_pixels, fill_holes, morphology, radius,
+                   connectivity):
+    """Clean a binary mask (1/0/255): morphology, then minimum mapping unit."""
+    r = _engine().post.clean_mask(input, output, min_area_m2=min_area_m2,
+                                  min_pixels=min_pixels, fill_holes=fill_holes,
+                                  morphology=morphology, radius=radius,
+                                  connectivity=int(connectivity))
+    _pr(r, "clean-mask")
