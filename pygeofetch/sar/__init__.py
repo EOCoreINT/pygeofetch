@@ -1,8 +1,9 @@
 """
 PyGeoFetch SAR — optional SAR processing layer.
 
-Lightweight backend (sarxarray): pip install "pygeofetch[sar]"
-Heavy backend (SNAP via OST):    pip install "pygeofetch[ost]"
+``SARProcessor`` here is the same class as ``client.sar`` and
+``pygeofetch.processing.SARProcessor`` (one implementation, in
+``pygeofetch.processing.sar``). It takes no ``backend`` argument.
 
 Usage::
 
@@ -11,7 +12,7 @@ Usage::
     extractor = GRDExtractor(polarisation="VV")
     vv_path = extractor.extract_band(download_result, output_dir="./data")
 
-    proc   = SARProcessor(backend="sarxarray")  # lightweight
+    proc   = SARProcessor()
     result = proc.calibrate(str(vv_path), output_type="sigma0")
     result = proc.despeckle("calibrated.tif", filter="lee")
 
