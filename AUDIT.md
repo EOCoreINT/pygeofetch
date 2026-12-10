@@ -193,27 +193,51 @@ statistics. The docstring (:60) says "linear amplitude or power", but the Lee/Ga
 
 ---
 
-## Decisions needed before P1 starts
+## Status — P0 and P1 (branch `feat/s1-grd-hazard-workflow`)
 
-1. **Test environment.** May I create a conda env (Python 3.12) and `pip install -e ".[test,geo,sar]"`
-   so the baseline suite can run? Nothing can be verified without it.
-2. **Python floor (0.3).** Drop 3.9 everywhere (pyproject, classifier, CI, docs)?
-3. **Filter outputs change (1.6).** Fixing Lee/Frost/Gamma changes numeric output. OK to change
-   the default behaviour, with `legacy=True` preserving the old numbers plus a DeprecationWarning?
-4. **Uncommitted work.** 18 files are modified (the version bump to 2.7.3.6 plus stack-selection edits).
-   Should I leave them alone and commit only my own files per item? I recommend that you commit or stash
-   your edits first, so each of my commits stays clean and reviewable.
-5. **Backends (0.1).** Remove the `backend=` claim from the docstring, or wire the orphaned
-   sarxarray/OST backends into `SARProcessor`? (Recommend: fix the docstring; OST is SNAP-based
-   and violates the no-SNAP rule.)
+Decisions taken: test env `pygeofetch-dev` (Python 3.12, `.[test]`); Python floor 3.10;
+corrected filters are the default with `legacy=True` for old numbers; only my own hunks are
+committed (user's uncommitted edits untouched); backend docstrings corrected, SNAP-based OST
+backend not wired in; P1.5 test fallout resolved by declaring the synthetic data's ENL.
 
-## Proposed P0/P1 commit sequence (one PR-sized commit each, each with a regression test)
+| Item | Status | Commit | Tests |
+|---|---|---|---|
+| 0.1 One SARProcessor; client.sar coherence on complex SLCs | DONE | `d9e58cb`, docs `874b2f1` | `tests/test_sar_processor_consolidation.py` |
+| 0.2 Inventory | DONE (this document) | `d9e58cb` | — |
+| 0.3 Python >= 3.10 everywhere | DONE | `1fa6255` | metadata parsed (`tomllib`) |
+| 1.1 Calibration: S1 LUT route, explicit constant, no silent A=1, gamma0 = σ⁰/cos θ, per-pixel θ, `approximate`, `input_is_calibrated` | DONE | `0b8f26b` | `tests/test_sar_calibration.py` (σ⁰ within 4e-6 dB of analytic truth over 4780 px) |
+| 1.2 `change_threshold_db` | DONE | `d01447a` | `tests/test_flood_map_fixes.py::TestChangeThresholdDb` |
+| 1.3 Nodata never land (flood_map + 3 pipelines) | DONE | `e0f1dd9` | `::TestFloodMapNodata`, `::TestPipelineMasksNodata` |
+| 1.4 Grid check, `preprocess.collocate`, `processing/grid.py` | DONE | `ae1e0f5` | `::TestCollocate` (2 px offset → < 0.5 px), `::TestFloodMapAlignment` |
+| 1.5 Despeckle in linear power, nodata-aware windows, `multilook`, `despeckle_num_looks` | DONE | `49da297` | `tests/test_despeckle_domain.py` |
+| 1.6 Literature filter forms | DONE | `be938de` | `tests/test_despeckle_filters.py` |
 
-1. P0.1 consolidate SARProcessor (shim + engine/_native repoint) + coherence regression test via `client.sar`.
-2. P0.3 Python floor.
-3. P1.2 `change_threshold_db` + DeprecationWarning + CLI flag + template.
-4. P1.3 nodata = 255, valid = input ∩ reference, pixel counts in metadata.
-5. P1.4 `preprocess.collocate` + CRS/transform check in flood_map.
-6. P1.1 calibration: LUT route / explicit constant / `approximate=True` gate / gamma0 direction / `input_is_calibrated`.
-7. P1.5 `input_scale`, normalized-convolution nodata, `sar.multilook`.
-8. P1.6 literature filter forms + analytic ENL tests.
+Suite after P1: 986 passed, 2 skipped, the same 5 pre-existing failures (§0).
+
+### Behaviour changes users will see
+
+- `calibrate(output_type="gamma0")` values rise by 1/cos²θ (≈ +2.1 dB at 38°) — the old sign error.
+- `calibrate()` on a generic raster without `calibration_constant` warns (DeprecationWarning).
+- Flood / change / disturbance / target masks write nodata as 255 instead of 0.
+- `flood_map` reprojects a reference on a different grid instead of resampling by shape.
+- `despeckle()` filters in linear power and ignores nodata in windows; Lee/enhanced Lee/Frost/
+  Gamma follow the published formulas. Default pipelines erode ~1 px of water edges unless a
+  realistic `despeckle_num_looks` is given (Sentinel-1 IW GRDH ≈ 4.4).
+
+### Residuals and follow-ups (not done)
+
+- **Provenance sidecars (Ground Rule 5)**: outputs carry GeoTIFF tags (`CALIBRATION`, `UNITS`,
+  `SPECKLE_FILTER`, …) but no `<output>.json` sidecar with checksums/version yet. Needs one
+  cross-cutting helper; proposed as the first P2 item.
+- **CHANGELOG**: not updated — `CHANGELOG.md` and `docs/project/changelog.md` carry the user's
+  uncommitted edits. The user's `CHANGELOG.md` edit appears to be a blind replace of `2.7.3.4`
+  with `2.7.3.6` that also rewrote historical release entries; to review before committing.
+- **Translations**: `docs/locale/*/known-issues.po` still contain the removed coherence entry.
+- **CFAR** (`bright_target_detection_pipeline`): background window statistics still include
+  nodata (only the output label was fixed in 1.3).
+- **Duplicate test file**: `tests/test_flood_mapping_pipeline.py` is an older copy of
+  `tests/multisensor/test_flood_mapping_pipeline.py`.
+- **`[test]` extra lacks `h5py`** (4 pre-existing failures) and one ASF auth test fails (§0).
+- **`check_docs.py`** still reports two pre-existing whitespace hunks in `cli-commands.md`.
+- `calibrate()` supports a calibration constant but not a generic scale/offset form.
+- Sub-swath noise seam behaviour (2.6) still needs a real merged-GRD annotation to test.
