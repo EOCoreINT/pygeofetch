@@ -1,11 +1,11 @@
 # Installation
 
-pygeofetch requires **Python 3.9 or newer**. The package metadata lists Python 3.9 to 3.12 as
+pygeofetch requires **Python 3.10 or newer**. The package metadata lists Python 3.10 to 3.12 as
 tested; newer versions may work but are not declared.
 
 | Python | Notes |
 |---|---|
-| 3.9 | Supported. `eval_type_backport` is installed automatically so Pydantic can evaluate `str | None` annotations. `sarxarray` has no release for 3.9, so `pygeofetch[sar]` is unavailable. |
+| 3.9 and earlier | Not supported (dropped in 2.8.0). |
 | 3.10 to 3.12 | Supported and declared. |
 | 3.13 and later | Not declared. Some optional dependencies (for example `keplergl`) do not build there. |
 

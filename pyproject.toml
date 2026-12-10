@@ -19,7 +19,6 @@ classifiers = [
     "Intended Audience :: Science/Research",
     "License :: OSI Approved :: MIT License",
     "Programming Language :: Python :: 3",
-    "Programming Language :: Python :: 3.9",
     "Programming Language :: Python :: 3.10",
     "Programming Language :: Python :: 3.11",
     "Programming Language :: Python :: 3.12",
@@ -27,7 +26,7 @@ classifiers = [
 ]
 
 
-requires-python = ">=3.9"
+requires-python = ">=3.10"
 dependencies = [
     # Tier 1: Core (always installed)
     "httpx>=0.27",
@@ -46,12 +45,6 @@ dependencies = [
     "numpy>=1.26",
     "tqdm>=4.66",
     # `import pygeofetch` needs no shapely (optical validation imports it only when enabled); listed in [geo]
-    # pygeofetch/models/*.py uses PEP 604 unions (`str | None`), native
-    # only from Python 3.10. On 3.9, pydantic v2 needs this backport to
-    # evaluate those annotations at runtime — without it, importing any
-    # model (SatelliteAsset, etc.) raises TypeError at class-definition
-    # time. Only actually needed below 3.10; harmless no-op above it.
-    "eval_type_backport>=0.2; python_version < '3.10'",
 ]
 
 [project.optional-dependencies]
@@ -255,7 +248,7 @@ include = ["pygeofetch*"]
 pygeofetch = ["config/*.yaml", "py.typed"]
 
 [tool.black]
-target-version = ["py39", "py310", "py311"]
+target-version = ["py310", "py311", "py312"]
 line-length = 88
 
 [tool.ruff.lint]
