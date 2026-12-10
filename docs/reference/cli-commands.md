@@ -1651,6 +1651,7 @@ pygeofetch sar flood-map [OPTIONS] INPUT
 |---|---|---|---|
 | `--threshold`, `-t` | float | `-15.0` | Backscatter threshold below which pixels = water (dB). |
 | `--reference`, `-r` | path |  | Pre-event reference image for change-based detection. |
+| `--change-threshold-db` | float |  | With --reference: minimum backscatter change (dB) that flags a pixel. If omitted, the deprecated legacy rule abs(threshold * 0.5) is used. |
 | `--output`, `-o` | text |  |  |
 
 ### `sar coherence`

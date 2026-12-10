@@ -152,6 +152,7 @@ def flood_mapping_pipeline(
     reference_path: str | Path | None = None,
     threshold: float = -15.0,
     output_dir: str | Path | None = None,
+    change_threshold_db: float | None = None,
 ) -> PipelineResult:
     """
     Real, standard flood mapping: calibrate + despeckle the flood-event
@@ -171,8 +172,12 @@ def flood_mapping_pipeline(
         real flooding from permanently-low-backscatter surfaces like
         bare sand or smooth pavement).
     threshold : float
-        Passed through to flood_map().
+        Passed through to flood_map() (absolute water threshold, dB).
     output_dir : str or Path, optional
+    change_threshold_db : float, optional
+        Passed through to flood_map(). Minimum change in dB that flags a
+        pixel when ``reference_path`` is given. Omitting it in change mode
+        falls back to flood_map()'s deprecated ``abs(threshold * 0.5)``.
 
     Returns
     -------
@@ -205,6 +210,7 @@ def flood_mapping_pipeline(
         threshold=threshold,
         reference=reference_prepared,
         output=str(out_dir / f"{input_path.stem}_flood_mask.tif"),
+        change_threshold_db=change_threshold_db,
     )
     failure = _stage_failed(flood_result, "flood_mapping_pipeline", "flood_map")
     if failure:
@@ -218,6 +224,7 @@ def flood_mapping_pipeline(
         stages=stages,
         metadata={
             "threshold": threshold,
+            "change_threshold_db": flood_result.metadata.get("change_threshold_db"),
             "change_based": reference_prepared is not None,
         },
     )
