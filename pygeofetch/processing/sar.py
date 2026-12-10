@@ -639,6 +639,9 @@ class SARProcessor:
         aoi_bbox: tuple | None = None,
         remove_noise: bool = True,
         geoid_path: str | Path | None = None,
+        mask: bool | str | Path = False,
+        incidence_angle: bool | str | Path = False,
+        oversample: int = 1,
     ) -> ProcessingResult:
         """
         Calibrate and terrain-correct a Sentinel-1 GRD product (range-Doppler).
@@ -652,8 +655,11 @@ class SARProcessor:
             input:        GRD ``.SAFE.zip``.
             output:       Output GeoTIFF (default next to the input).
             polarisation: ``"VV"``, ``"VH"``, ``"HH"`` or ``"HV"``.
-            output_type:  ``"sigma0"``, ``"beta0"`` or ``"gamma0"`` (the
-                          annotation's ellipsoid gamma0, not terrain-flattened).
+            output_type:  ``"sigma0"``, ``"beta0"``, ``"gamma0"`` (the
+                          annotation's ellipsoid gamma0, not terrain-flattened)
+                          or ``"gamma0_T"``: terrain-flattened gamma0 (Small
+                          2011), from beta0 and the simulated illuminated area
+                          (see :mod:`pygeofetch.sar.rtc`).
             in_db:        Write dB (default) or linear power.
             dem:          DEM path; default the Copernicus DEM over the scene
                           from ``client.dem.get`` (written next to the output
@@ -670,6 +676,13 @@ class SARProcessor:
             aoi_bbox:     (west, south, east, north): process only this area.
             remove_noise: Subtract thermal noise before calibrating.
             geoid_path:   EGM2008 grid; see :mod:`pygeofetch.processing.geoid`.
+            mask:         Also write the layover/shadow mask (uint8: 0 clear,
+                          1 shadow, 2 layover, 3 both, 255 no data): True for
+                          ``<output>_mask.tif``, or a path.
+            incidence_angle: Also write the local incidence angle (degrees):
+                          True for ``<output>_lia.tif``, or a path.
+            oversample:   DEM facets per output pixel and axis for the area
+                          simulation of ``gamma0_T`` and the mask (default 1).
 
         ``metadata["geolocation_grid_check"]`` gives the residuals (pixels)
         between this mapping and the annotation's geolocation grid.
@@ -683,13 +696,15 @@ class SARProcessor:
         from pygeofetch.sar import geocoding as geo
         from pygeofetch.sar.extraction import GRDExtractor
 
-        if output_type not in ("sigma0", "beta0", "gamma0"):
-            raise ValueError(
-                f"output_type must be 'sigma0', 'beta0' or 'gamma0', got {output_type!r}")
+        if output_type not in ("sigma0", "beta0", "gamma0", "gamma0_T"):
+            raise ValueError("output_type must be 'sigma0', 'beta0', 'gamma0' or "
+                             f"'gamma0_T', got {output_type!r}")
+        flatten = output_type == "gamma0_T"
+        quantity = "beta0" if flatten else output_type
         inp = Path(input)
         if not (inp.is_file() and zipfile.is_zipfile(inp)):
             raise ValueError(f"{inp} is not a Sentinel-1 GRD .SAFE.zip")
-        lut = {"sigma0": "sigmaNought", "beta0": "betaNought", "gamma0": "gamma"}[output_type]
+        lut = {"sigma0": "sigmaNought", "beta0": "betaNought", "gamma0": "gamma"}[quantity]
         pol = polarisation.upper()
         geometry = geo.parse_grd_geometry(inp, pol)
 
@@ -711,14 +726,22 @@ class SARProcessor:
 
         stem = inp.name.replace(".zip", "").replace(".SAFE", "")
         out_path = Path(output) if output else inp.parent / (
-            f"{stem}_{pol.lower()}_{output_type}_tc{'_db' if in_db else ''}.tif")
+            f"{stem}_{pol.lower()}_{output_type.lower()}_tc{'_db' if in_db else ''}.tif")
         out_path.parent.mkdir(parents=True, exist_ok=True)
+
+        def _side(opt, suffix):
+            if not opt:
+                return None
+            return out_path.with_name(out_path.stem + suffix) if opt is True else Path(opt)
+
+        mask_path = _side(mask, "_mask.tif")
+        lia_path = _side(incidence_angle, "_lia.tif")
         work = Path(tempfile.mkdtemp(prefix=f".{out_path.stem}_", dir=out_path.parent))
         try:
             radar, raw = work / "radar.tif", work / "raw.tif"
             with zipfile.ZipFile(inp) as zf:
                 tags, _ = GRDExtractor(polarisation=pol)._calibrate_to_radar_tif(
-                    zf, raw, radar, lut, output_type, remove_noise, False, None, 512,
+                    zf, raw, radar, lut, quantity, remove_noise, False, None, 512,
                     aoi_bbox)
             if tags is None:
                 raise RuntimeError(f"Calibration of {inp.name} failed (see the log)")
@@ -744,17 +767,27 @@ class SARProcessor:
             else:
                 dem_path = Path(dem)
 
-            meta = geo.geocode_grd(
-                radar, geometry, orb, dem_path, out_path,
+            common = dict(
                 row_offset=r_off, col_offset=c_off, resolution=resolution, crs=crs,
                 bounds=bounds, dem_height=dem_height, input_scale="linear",
                 out_scale="db" if in_db else "linear", geoid_path=geoid_path,
                 extra_tags={"SOURCE_PRODUCT": inp.name, "POLARISATION": pol},
             )
+            if flatten or mask_path or lia_path:
+                from pygeofetch.sar.rtc import geocode_rtc
+
+                meta = geocode_rtc(radar, geometry, orb, dem_path, out_path,
+                                   flatten=flatten, mask_output=mask_path,
+                                   lia_output=lia_path, oversample=oversample, **common)
+            else:
+                meta = geo.geocode_grd(radar, geometry, orb, dem_path, out_path, **common)
         finally:
             shutil.rmtree(work, ignore_errors=True)
 
         meta.update(orbit_info)
+        extras = [p for p in (mask_path, lia_path) if p]
+        meta.update({"mask": str(mask_path) if mask_path else None,
+                     "incidence_angle": str(lia_path) if lia_path else None})
         meta.update({"dem": str(dem_path), "calibration_lut": lut,
                      "output_type": output_type, "in_db": in_db,
                      "noise_removed": tags.get("NOISE_REMOVED")})
@@ -768,8 +801,10 @@ class SARProcessor:
             parameters={"polarisation": pol, "output_type": output_type, "in_db": in_db,
                         "resolution": resolution, "crs": meta["crs"],
                         "aoi_bbox": aoi_bbox, "remove_noise": remove_noise,
-                        "orbit": str(orbit), "dem_height": meta["dem_height"]},
+                        "orbit": str(orbit), "dem_height": meta["dem_height"],
+                        "oversample": oversample if (flatten or extras) else None},
             inputs=inputs,
+            extra_outputs=extras,
             ancillary={**orbit_info, "calibration_lut": lut,
                        "geolocation_grid_check": meta["geolocation_grid_check"],
                        "conversion_check_m": meta["conversion_check_m"]},

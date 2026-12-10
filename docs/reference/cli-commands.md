@@ -1713,7 +1713,7 @@ pygeofetch sar terrain-correct [OPTIONS] PRODUCT
 |---|---|---|---|
 | `--output`, `-o` | text |  |  |
 | `--polarisation`, `-p` | text | `VV` |  |
-| `--output-type` | one of: sigma0, beta0, gamma0 | `sigma0` |  |
+| `--output-type` | one of: sigma0, beta0, gamma0, gamma0_T | `sigma0` | gamma0_T: terrain-flattened gamma0 (Small 2011). |
 | `--db`, `--linear` | flag | `True` |  |
 | `--dem` | text |  | DEM file. Default: Copernicus GLO-30 over the scene (ellipsoidal). |
 | `--dem-height` | one of: auto, ellipsoid, orthometric | `auto` | Heights of --dem; auto reads its HEIGHT tag. |
@@ -1722,6 +1722,9 @@ pygeofetch sar terrain-correct [OPTIONS] PRODUCT
 | `--crs` | text |  | Output CRS. Default: UTM zone of the scene. |
 | `--bbox` | text |  | west,south,east,north: process only this AOI. |
 | `--no-noise-removal` | flag |  | Keep thermal noise. |
+| `--mask` | flag |  | Also write the layover/shadow mask (<output>_mask.tif). |
+| `--lia` | flag |  | Also write the local incidence angle (<output>_lia.tif). |
+| `--oversample` | integer | `1` | DEM facets per output pixel and axis for gamma0_T and the mask. |
 
 ## `dem`
 

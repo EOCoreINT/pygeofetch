@@ -144,6 +144,7 @@ pygeofetch sar flood-map post_event.tif --reference pre_event.tif --change-thres
 pygeofetch sar coherence slc_20260601.tif slc_20260613.tif --window 7
 pygeofetch sar orbit S1A_IW_GRDH_1SDV_20250721T004837_20250721T004904_060175_077A35_EF47
 pygeofetch sar terrain-correct S1A_IW_GRDH_...SAFE.zip -o sigma0_vv_tc.tif --bbox 19.8,49.8,20.2,50.2
+pygeofetch sar terrain-correct S1A_IW_GRDH_...SAFE.zip -o gamma0t_vv.tif --output-type gamma0_T --mask --lia
 ```
 
 `sar terrain-correct` calibrates and geocodes a GRD product with the orbit (downloaded) and the

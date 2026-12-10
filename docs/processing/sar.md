@@ -327,7 +327,7 @@ geo2rdr):
 | Argument | Default | |
 |---|---|---|
 | `polarisation` | `"VV"` | |
-| `output_type` | `"sigma0"` | `"beta0"`, `"gamma0"` (the annotation's ellipsoid gamma0, not terrain-flattened) |
+| `output_type` | `"sigma0"` | `"beta0"`, `"gamma0"` (the annotation's ellipsoid gamma0), `"gamma0_T"` (terrain-flattened, see below) |
 | `in_db` | `True` | dB or linear power |
 | `dem` | Copernicus GLO-30 over the scene, ellipsoidal (`client.dem.get`), kept as `<output>_dem.tif` | any DEM file |
 | `dem_height` | `"auto"`: the DEM's `HEIGHT` tag; an untagged DEM is refused | `"ellipsoid"`, `"orthometric"` (EGM2008, converted) |
@@ -335,6 +335,8 @@ geo2rdr):
 | `resolution` | 10 m | output pixel size |
 | `crs` | UTM zone of the scene centre | |
 | `aoi_bbox` | whole scene | (west, south, east, north) |
+| `mask`, `incidence_angle` | `False` | `True` (written next to the output) or a path |
+| `oversample` | 1 | DEM facets per pixel and axis for `gamma0_T` and the mask |
 
 The output grid is snapped to multiples of `resolution`, so outputs of the same area and CRS line
 up. Without `aoi_bbox` it covers the scene's footprint widened by 0.02°, because terrain above the
@@ -353,14 +355,72 @@ annotation's own geolocation-grid points against the line and pixel ESA's proces
 Values well below a pixel mean the geometry is read correctly; a warning is logged above
 2 pixels.
 
-**Not included yet.** Radiometric terrain flattening (gamma0 per Small 2011) and layover/shadow
-masks come next; until then, values in layover and shadow areas are those of the radar pixel the
-geometry points to.
+### Terrain flattening, incidence angle, layover and shadow
+
+On slopes, sigma0 and the ellipsoid gamma0 change with the slope's orientation to the sensor:
+slopes facing it look bright, slopes facing away look dark. `output_type="gamma0_T"` removes that
+(Small 2011, "Flattening Gamma", IEEE TGRS 49(8)):
+
+```python
+r = client.sar.terrain_correct(
+    "S1A_IW_GRDH_...SAFE.zip", "gamma0t_vv.tif",
+    output_type="gamma0_T",       # terrain-flattened gamma0
+    mask=True,                    # gamma0t_vv_mask.tif: layover / shadow
+    incidence_angle=True,         # gamma0t_vv_lia.tif: local incidence angle, degrees
+    aoi_bbox=(19.8, 49.8, 20.2, 50.2),
+)
+r.metadata["mask_counts"]       # pixels clear / shadow / layover / both
+```
+
+`gamma0_T = beta0 · A_beta / A_gamma`, where:
+
+- `A_gamma` is the terrain area each radar pixel sees, every DEM facet projected onto the plane
+  perpendicular to the line of sight. It is simulated by mapping every facet of the DEM grid into the
+  radar image, so several slopes seen at the same range (layover) add up and slopes facing away add
+  nothing.
+- `A_beta` is the radar pixel's area in the slant plane, from the orbit and the annotation.
+
+On flat ground this gives the ellipsoid gamma0 (`beta0 · tan(incidence)`).
+
+The mask uses the codes of OPERA RTC-S1:
+
+| Value | Meaning |
+|---|---|
+| 0 | clear |
+| 1 | shadow: the line of sight is blocked (a slope facing away, or ground behind a ridge) |
+| 2 | layover: the radar pixel also receives other terrain at the same range (the slope that folds over, and the ground it overlays) |
+| 3 | layover and shadow |
+| 255 | no data |
+
+The local incidence angle is the angle between the terrain normal, from the DEM at the output
+resolution, and the direction to the satellite. It is above 90° on slopes facing away. Masks and
+angles can be requested for any `output_type`; they need no flattening.
+
+**Accuracy**, on the synthetic acquisition with known geometry:
+
+- On flat ground, and on planes tilted 15° towards or away from the sensor, `A_beta / A_gamma`
+  equals `tan(local incidence)` within 0.03% (0.001 dB). The local incidence angle equals the
+  incidence angle minus or plus 15° within 0.3°.
+- On a 300 m ridge (60° slope towards the sensor, 75° away, 30° incidence), layover starts
+  `H / tan(incidence)` in front of the crest and shadow ends `H · tan(incidence)` behind it, as
+  geometry predicts. Only the pixel nearest each slope break is uncertain.
+
+The simulation samples the terrain at the output grid. `oversample=2` uses 4 facets per pixel
+for finer layover and shadow edges, at about 4 times the cost. The radiometry does not need it:
+each radar pixel's simulated area is divided by its simulated coverage, which is exactly 1 outside
+layover, and that removes the error of sampling with discrete facets.
+
+**Cost.** The flattened output, the mask and the angle take about 2.5 times as long as plain
+terrain correction: measured at 2.8 s against 1.1 s per million output pixels on one core. A
+whole scene at 10 m (about 400 million pixels) takes on the order of 20 minutes and keeps about
+7 GB of temporary files next to the output. An `aoi_bbox`, or 20–30 m pixels (which match the
+30 m Copernicus DEM), cut both.
 
 Command line:
 
 ```bash
 pygeofetch sar terrain-correct S1A_IW_GRDH_...zip -o sigma0_vv_tc.tif --bbox 19.8,49.8,20.2,50.2
+pygeofetch sar terrain-correct S1A_IW_GRDH_...zip -o gamma0t_vv.tif --output-type gamma0_T --mask --lia
 ```
 
 ## DEMs and the geoid
