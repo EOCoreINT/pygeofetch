@@ -211,8 +211,11 @@ backend not wired in; P1.5 test fallout resolved by declaring the synthetic data
 | 1.4 Grid check, `preprocess.collocate`, `processing/grid.py` | DONE | `ae1e0f5` | `::TestCollocate` (2 px offset → < 0.5 px), `::TestFloodMapAlignment` |
 | 1.5 Despeckle in linear power, nodata-aware windows, `multilook`, `despeckle_num_looks` | DONE | `49da297` | `tests/test_despeckle_domain.py` |
 | 1.6 Literature filter forms | DONE | `be938de` | `tests/test_despeckle_filters.py` |
+| 2.0 Provenance sidecars (Ground Rule 5) | DONE | `7044dcf` | `tests/test_provenance.py`, sidecar checks in `test_sar_calibration.py`, `test_sar_pipelines.py` |
+| 2.1 Orbit service `get_orbit` (auto fallback, whole-scene coverage, newest file, validated cache) | DONE | `0b2f8df` | `tests/test_orbit_service.py` |
 
 Suite after P1: 986 passed, 2 skipped, the same 5 pre-existing failures (§0).
+Suite after 2.1: 1016 passed, 2 skipped, the same 5 pre-existing failures.
 
 ### Behaviour changes users will see
 
@@ -226,9 +229,8 @@ Suite after P1: 986 passed, 2 skipped, the same 5 pre-existing failures (§0).
 
 ### Residuals and follow-ups (not done)
 
-- **Provenance sidecars (Ground Rule 5)**: outputs carry GeoTIFF tags (`CALIBRATION`, `UNITS`,
-  `SPECKLE_FILTER`, …) but no `<output>.json` sidecar with checksums/version yet. Needs one
-  cross-cutting helper; proposed as the first P2 item.
+- **Provenance coverage**: sidecars exist for the SAR chain (2.0); the optical, InSAR and
+  multisensor modules do not write them yet. Every later P2–P6 step uses `provenance.record`.
 - **CHANGELOG**: not updated — `CHANGELOG.md` and `docs/project/changelog.md` carry the user's
   uncommitted edits. The user's `CHANGELOG.md` edit appears to be a blind replace of `2.7.3.4`
   with `2.7.3.6` that also rewrote historical release entries; to review before committing.
@@ -239,5 +241,7 @@ Suite after P1: 986 passed, 2 skipped, the same 5 pre-existing failures (§0).
   `tests/multisensor/test_flood_mapping_pipeline.py`.
 - **`[test]` extra lacks `h5py`** (4 pre-existing failures) and one ASF auth test fails (§0).
 - **`check_docs.py`** still reports two pre-existing whitespace hunks in `cli-commands.md`.
+- **Orbit files** are validated by a content check (`Earth_Explorer_File` and `<OSV`), not
+  parsed; state-vector parsing for terrain correction is in 2.3 (`insar/geolocation.py`).
 - `calibrate()` supports a calibration constant but not a generic scale/offset form.
 - Sub-swath noise seam behaviour (2.6) still needs a real merged-GRD annotation to test.
