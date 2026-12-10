@@ -145,6 +145,15 @@ pygeofetch sar coherence slc_20260601.tif slc_20260613.tif --window 7
 pygeofetch sar orbit S1A_IW_GRDH_1SDV_20250721T004837_20250721T004904_060175_077A35_EF47
 ```
 
+```bash
+pygeofetch dem get --bbox 19.8,49.8,20.2,50.2 -o dem.tif   # ellipsoidal heights
+pygeofetch dem get --bbox 19.8,49.8,20.2,50.2 -o dem_egm.tif --height orthometric
+pygeofetch dem geoid
+```
+
+`dem get` mosaics the Copernicus DEM GLO-30 tiles over the bbox and converts to WGS84
+ellipsoidal heights with the EGM2008 geoid (downloaded once, 80.6 MB, unless `--no-download`).
+
 `sar orbit` prints the orbit file it found or downloaded (precise if published, else restituted;
 `--kind` to choose).
 

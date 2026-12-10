@@ -235,6 +235,12 @@ Downloads a Sentinel-1 precise/restituted orbit file, extracts the `.EOF` automa
 `OrbitFile` (path, kind, id, validity) that raises instead of returning `None`, use
 `client.sar.get_orbit()` — see [SAR processing](../processing/sar-insar/sar.md#orbit-files).
 
+**`dem` → `DEMService`**
+`client.dem.get(bbox, output=None, height="ellipsoid", ...)` gives the Copernicus DEM GLO-30
+over an AOI, on WGS84 ellipsoidal heights for terrain correction; `to_ellipsoidal(dem)` converts
+an EGM2008-height DEM; `geoid_undulation(lon, lat)` gives N. See
+[SAR processing](../processing/sar-insar/sar.md#dems-and-the-geoid).
+
 **`pipeline(name: str) -> ProcessingPipeline`**
 Creates a chainable processing pipeline over one file — see
 [Pipelines & Batch Processing](../workflows/pipelines.md)'s "Python Processing Pipeline" section for
