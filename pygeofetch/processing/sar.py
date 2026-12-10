@@ -84,92 +84,81 @@ class SARProcessor:
         window: int = 5,
         output: str | None = None,
         num_looks: int = 1,
+        *,
+        input_scale: str | None = None,
     ) -> ProcessingResult:
         """
-        SAR speckle filtering.
+        SAR speckle filtering, always computed in linear power.
+
+        Speckle is multiplicative in power (intensity), and the Lee, enhanced
+        Lee, Frost and Gamma filters model it that way, so the filter runs on
+        power whatever the input scale: dB input is converted to power,
+        filtered, and converted back; amplitude input is squared and then
+        square-rooted.
+
+        Window statistics are nodata-aware (normalized convolution): NaN and
+        nodata pixels are left out of the local means and variances instead
+        of being counted as zeros, so valid pixels next to nodata are not
+        pulled down. Nodata pixels stay nodata.
 
         Args:
-            input:     SAR GeoTIFF (linear amplitude or power).
+            input:     SAR GeoTIFF.
             filter:    ``"lee"`` (default), ``"enhanced_lee"``, ``"frost"``,
                        ``"gamma"``, ``"boxcar"``.
-            window:    Filter window size (must be odd, default 5).
+            window:    Filter window size (odd, default 5).
             output:    Output path.
-            num_looks: Number of looks (affects Lee/Gamma threshold).
+            num_looks: Equivalent number of looks (ENL) of the *input* power
+                       image, L. The speckle coefficient of variation is
+                       ``Cu = 1/sqrt(L)``. Use the product's ENL (Sentinel-1
+                       IW GRDH is about 4.4 per the product specification) or
+                       estimate it as ``mean²/variance`` over a homogeneous
+                       area; the default 1 means single-look.
+            input_scale: ``"linear"`` (power / intensity), ``"amplitude"`` or
+                       ``"db"``. None reads the raster's ``UNITS`` tag (written
+                       by calibrate() and GRDExtractor.extract_sigma0); an
+                       untagged raster is treated as linear power with a
+                       DeprecationWarning (the old behaviour).
 
         Example::
 
-            result = client.sar.despeckle("s1c_vv.tif", filter="enhanced_lee")
+            result = client.sar.despeckle("s1_sigma0_db.tif", filter="lee",
+                                          num_looks=4.4, input_scale="db")
         """
         ndimage = _require_scipy()
         np = _require_numpy()
 
+        if window < 1 or window % 2 == 0:
+            raise ValueError(f"window must be a positive odd integer, got {window}")
+        if num_looks <= 0:
+            raise ValueError(f"num_looks must be positive, got {num_looks}")
+
         inp = Path(input)
         out_path = _resolve_output(inp, output, f"despeckle_{filter}")
+        scale, scale_source, tags = _resolve_input_scale(inp, input_scale, "despeckle")
 
         data, profile, nodata = self._read(inp)
+        valid = np.isfinite(data)
+        if nodata is not None:
+            valid &= data != float(nodata)
+        power = _to_power(data, scale, valid, np)
+        valid &= np.isfinite(power)
+        if scale == "db":
+            pass  # any finite dB value is a positive power
+        elif scale == "amplitude":
+            valid &= data >= 0
 
-        valid = np.isfinite(data) & (
-            True if nodata is None else (data != float(nodata))
-        )
-        work = np.where(valid, data, 0.0).astype(np.float64)
-
-        if filter == "boxcar":
-            result = ndimage.uniform_filter(work, size=window)
-
-        elif filter == "lee":
-            mean = ndimage.uniform_filter(work, size=window)
-            sq_mean = ndimage.uniform_filter(work**2, size=window)
-            var = np.maximum(sq_mean - mean**2, 0)
-            weight = var / (var + mean**2 / (num_looks + 1e-10) + 1e-10)
-            result = mean + weight * (work - mean)
-
-        elif filter == "enhanced_lee":
-            mean = ndimage.uniform_filter(work, size=window)
-            sq_mean = ndimage.uniform_filter(work**2, size=window)
-            var = np.maximum(sq_mean - mean**2, 0)
-            cv_local = np.sqrt(var) / (mean + 1e-10)
-            cv_thresh = 1.0 / np.sqrt(num_looks + 1e-10)
-            weight = np.where(
-                cv_local <= cv_thresh,
-                0.0,
-                np.where(
-                    cv_local > 3 * cv_thresh,
-                    1.0,
-                    (cv_local - cv_thresh) / (2 * cv_thresh + 1e-10),
-                ),
-            )
-            result = (1 - weight) * mean + weight * work
-
-        elif filter == "frost":
-            mean = ndimage.uniform_filter(work, size=window)
-            sq_mean = ndimage.uniform_filter(work**2, size=window)
-            var = np.maximum(sq_mean - mean**2, 0)
-            cv = np.sqrt(var) / (mean + 1e-10)
-            sigma = window / (2 * (1 + cv.mean()) + 1e-10)
-            smoothed = ndimage.gaussian_filter(work, sigma=max(sigma, 0.1))
-            alpha = np.exp(-cv * window)
-            result = alpha * work + (1 - alpha) * smoothed
-
-        elif filter == "gamma":
-            mean = ndimage.uniform_filter(work, size=window)
-            sq_mean = ndimage.uniform_filter(work**2, size=window)
-            var = np.maximum(sq_mean - mean**2, 0)
-            b = (var - mean**2 / (num_looks + 1e-10)) / (
-                var + mean**2 / (num_looks + 1e-10) + 1e-10
-            )
-            b = np.clip(b, 0, 1)
-            result = mean + b * (work - mean)
-
-        else:
-            msg = (
-                f"Unknown SAR filter: {filter!r}. "
-                "Choose from: lee, enhanced_lee, frost, gamma, boxcar"
-            )
-            raise ValueError(msg)
+        result = _speckle_filter(power, valid, filter, window, num_looks, ndimage, np)
+        out_vals = _from_power(result, scale, np)
 
         nd_fill = float(nodata) if nodata is not None else -9999.0
-        result = np.where(valid, result, nd_fill).astype(np.float32)
-        _safe_write_band(result, profile, out_path, nodata=nd_fill)
+        out_vals = np.where(valid & np.isfinite(out_vals), out_vals, nd_fill)
+        _safe_write_band(out_vals.astype(np.float32), profile, out_path, nodata=nd_fill)
+        _write_tags(out_path, {
+            **{k: v for k, v in tags.items() if k in ("CALIBRATION", "SENSOR",
+                                                       "POLARISATION")},
+            "UNITS": _SCALE_UNITS[scale],
+            "SPECKLE_FILTER": f"{filter} window={window} looks={num_looks}",
+        })
 
         logger.info("SAR despeckle (%s, window=%d) → %s", filter, window, out_path.name)
         return ProcessingResult(
@@ -177,7 +166,115 @@ class SARProcessor:
             operation=f"despeckle:{filter}",
             input_path=inp,
             output_path=out_path,
-            metadata={"filter": filter, "window": window, "num_looks": num_looks},
+            metadata={
+                "filter": filter,
+                "window": window,
+                "num_looks": num_looks,
+                "input_scale": scale,
+                "input_scale_source": scale_source,
+                "filtered_in": "linear power",
+                "nodata_pixels": int((~valid).sum()),
+            },
+        )
+
+    # ── Multilook ────────────────────────────────────────────────────────
+
+    @_timed
+    def multilook(
+        self,
+        input: str | Path,
+        looks_range: int = 2,
+        looks_azimuth: int = 2,
+        output: str | None = None,
+        *,
+        input_scale: str | None = None,
+        min_valid_fraction: float = 0.5,
+    ) -> ProcessingResult:
+        """
+        Multilook: average non-overlapping blocks in linear power.
+
+        Each ``looks_azimuth`` × ``looks_range`` block (rows × columns) becomes
+        one output pixel whose value is the mean *power* of the block's valid
+        pixels, so the ENL grows by up to the number of pixels averaged and the
+        pixel size grows by the same factors. dB and amplitude inputs are
+        converted to power for the average and back afterwards. A block with
+        fewer than ``min_valid_fraction`` valid pixels is nodata. Trailing rows
+        and columns that do not fill a whole block are dropped.
+
+        Columns are taken as range and rows as azimuth, which holds for GRD in
+        radar geometry; for a map-projected raster they are simply x and y.
+
+        Args:
+            input:          SAR GeoTIFF.
+            looks_range:    Block width in pixels (columns).
+            looks_azimuth:  Block height in pixels (rows).
+            output:         Output path.
+            input_scale:    As for :meth:`despeckle`.
+            min_valid_fraction: Minimum valid share of a block (0-1].
+        """
+        np = _require_numpy()
+
+        if looks_range < 1 or looks_azimuth < 1:
+            raise ValueError("looks_range and looks_azimuth must be >= 1")
+        if not 0.0 < min_valid_fraction <= 1.0:
+            raise ValueError("min_valid_fraction must be in (0, 1]")
+
+        inp = Path(input)
+        out_path = _resolve_output(
+            inp, output, f"ml{looks_azimuth}x{looks_range}"
+        )
+        scale, scale_source, tags = _resolve_input_scale(inp, input_scale, "multilook")
+        data, profile, nodata = self._read(inp)
+        valid = np.isfinite(data)
+        if nodata is not None:
+            valid &= data != float(nodata)
+        power = _to_power(data, scale, valid, np)
+        valid &= np.isfinite(power)
+
+        h = (data.shape[0] // looks_azimuth) * looks_azimuth
+        w = (data.shape[1] // looks_range) * looks_range
+        if h == 0 or w == 0:
+            raise ValueError("raster is smaller than one multilook block")
+        shp = (h // looks_azimuth, looks_azimuth, w // looks_range, looks_range)
+        p = np.where(valid, power, 0.0)[:h, :w].reshape(shp)
+        n = valid[:h, :w].reshape(shp).sum(axis=(1, 3))
+        with np.errstate(invalid="ignore", divide="ignore"):
+            mean = p.sum(axis=(1, 3)) / n
+        ok = n >= min_valid_fraction * looks_azimuth * looks_range
+        out_vals = _from_power(mean, scale, np)
+
+        nd_fill = float(nodata) if nodata is not None else -9999.0
+        out_vals = np.where(ok & np.isfinite(out_vals), out_vals, nd_fill)
+        t = profile.get("transform")
+        if t is not None:
+            from rasterio.transform import Affine
+
+            t = t * Affine.scale(looks_range, looks_azimuth)
+        out_profile = {
+            **profile, "height": out_vals.shape[0], "width": out_vals.shape[1],
+            "transform": t,
+        }
+        _safe_write_band(out_vals.astype(np.float32), out_profile, out_path,
+                         nodata=nd_fill)
+        _write_tags(out_path, {
+            **{k: v for k, v in tags.items() if k in ("CALIBRATION", "SENSOR",
+                                                       "POLARISATION")},
+            "UNITS": _SCALE_UNITS[scale],
+            "MULTILOOK": f"{looks_azimuth}x{looks_range} (az x rg)",
+        })
+        return ProcessingResult(
+            success=True,
+            operation="multilook",
+            input_path=inp,
+            output_path=out_path,
+            metadata={
+                "looks_range": looks_range,
+                "looks_azimuth": looks_azimuth,
+                "input_scale": scale,
+                "input_scale_source": scale_source,
+                "averaged_in": "linear power",
+                "shape": tuple(int(v) for v in out_vals.shape),
+            },
         )
 
     # ── Calibrate ────────────────────────────────────────────────────────
@@ -730,3 +827,121 @@ class SARProcessor:
             output_path=out_path,
             metadata={"mean_coherence": round(mean_coh, 4), "window": window},
         )
+
+
+# ── Speckle filtering helpers (all operate on linear power) ──────────────────
+
+_SCALES = ("linear", "amplitude", "db")
+_SCALE_UNITS = {"linear": "linear power", "amplitude": "amplitude", "db": "dB"}
+_UNITS_TO_SCALE = {"db": "db", "linear power": "linear", "linear": "linear",
+                   "amplitude": "amplitude"}
+
+
+def _resolve_input_scale(path: Path, input_scale, op: str):
+    """(scale, source, tags) for an op that must know its input domain."""
+    tags = _raster_tags(path)
+    if input_scale is not None:
+        if input_scale not in _SCALES:
+            raise ValueError(f"input_scale must be one of {_SCALES}, got {input_scale!r}")
+        return input_scale, "argument", tags
+    units = (tags.get("UNITS") or "").strip().lower()
+    if units in _UNITS_TO_SCALE:
+        return _UNITS_TO_SCALE[units], "UNITS tag", tags
+    if units == "dn":
+        raise ValueError(
+            f"{op}: {path.name} holds raw DN; calibrate it first, or pass "
+            "input_scale explicitly."
+        )
+    warnings.warn(
+        f"{op}({path.name!r}): input scale unknown (no UNITS tag), treating "
+        "values as linear power. Pass input_scale='linear', 'amplitude' or "
+        "'db'; guessing will become an error.",
+        DeprecationWarning,
+        stacklevel=4,
+    )
+    return "linear", "assumed (no UNITS tag)", tags
+
+
+def _to_power(data, scale, valid, np):
+    with np.errstate(over="ignore", invalid="ignore"):
+        if scale == "db":
+            p = np.power(10.0, data.astype(np.float64) / 10.0)
+        elif scale == "amplitude":
+            p = data.astype(np.float64) ** 2
+        else:
+            p = data.astype(np.float64)
+    return np.where(valid, p, np.nan)
+
+
+def _from_power(p, scale, np):
+    with np.errstate(divide="ignore", invalid="ignore"):
+        if scale == "db":
+            return np.where(p > 0, 10.0 * np.log10(p), np.nan)
+        if scale == "amplitude":
+            return np.sqrt(np.maximum(p, 0.0))
+        return p
+
+
+def _local_moments(work, valid, size, ndimage, np):
+    """Nodata-aware local mean and variance (normalized convolution).
+
+    Invalid pixels get zero weight; the weights are renormalized by the
+    number of valid pixels in each window. The image border is treated the
+    same way (pixels outside the image do not exist), so border windows use
+    only in-image valid pixels.
+    """
+    v = valid.astype(np.float64)
+    x = np.where(valid, work, 0.0)
+    n = ndimage.uniform_filter(v, size=size, mode="constant")
+    with np.errstate(invalid="ignore", divide="ignore"):
+        mean = ndimage.uniform_filter(x, size=size, mode="constant") / n
+        sq = ndimage.uniform_filter(x * x, size=size, mode="constant") / n
+    var = np.maximum(sq - mean * mean, 0.0)
+    return mean, var
+
+
+def _speckle_filter(power, valid, name, window, num_looks, ndimage, np):
+    """Filter linear power. Formulas as in pygeofetch <= 2.7 (see P1.6)."""
+    work = np.where(valid, power, 0.0)
+    if name == "boxcar":
+        mean, _ = _local_moments(work, valid, window, ndimage, np)
+        return mean
+
+    mean, var = _local_moments(work, valid, window, ndimage, np)
+    if name == "lee":
+        weight = var / (var + mean**2 / (num_looks + 1e-10) + 1e-10)
+        return mean + weight * (work - mean)
+    if name == "enhanced_lee":
+        cv_local = np.sqrt(var) / (mean + 1e-10)
+        cv_thresh = 1.0 / np.sqrt(num_looks + 1e-10)
+        weight = np.where(
+            cv_local <= cv_thresh,
+            0.0,
+            np.where(
+                cv_local > 3 * cv_thresh,
+                1.0,
+                (cv_local - cv_thresh) / (2 * cv_thresh + 1e-10),
+            ),
+        )
+        return (1 - weight) * mean + weight * work
+    if name == "frost":
+        cv = np.sqrt(var) / (mean + 1e-10)
+        sigma = window / (2 * (1 + np.nanmean(cv[valid])) + 1e-10)
+        sigma = max(float(sigma), 0.1)
+        v = valid.astype(np.float64)
+        with np.errstate(invalid="ignore", divide="ignore"):
+            smoothed = ndimage.gaussian_filter(work, sigma=sigma, mode="constant") / (
+                ndimage.gaussian_filter(v, sigma=sigma, mode="constant")
+            )
+        alpha = np.exp(-cv * window)
+        return alpha * work + (1 - alpha) * smoothed
+    if name == "gamma":
+        b = (var - mean**2 / (num_looks + 1e-10)) / (
+            var + mean**2 / (num_looks + 1e-10) + 1e-10
+        )
+        b = np.clip(b, 0, 1)
+        return mean + b * (work - mean)
+    raise ValueError(
+        f"Unknown SAR filter: {name!r}. "
+        "Choose from: lee, enhanced_lee, frost, gamma, boxcar"
+    )

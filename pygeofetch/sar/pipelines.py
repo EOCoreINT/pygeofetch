@@ -112,21 +112,19 @@ def standard_grd_preprocessing_pipeline(
     output_dir: str | Path | None = None,
     input_is_calibrated: bool | None = None,
     calibration_constant: float | None = None,
+    despeckle_num_looks: float = 1,
 ) -> PipelineResult:
     """
     The real, standard Sentinel-1 GRD preprocessing chain nearly every
     real SAR analysis starts with: radiometric calibration (DN ->
     sigma0/gamma0/beta0), then speckle filtering.
 
-    This is the real, textbook-standard order (calibrate before
-    despeckle, not the reverse) -- despeckling raw, uncalibrated DN
-    values conflates the real backscatter signal with the sensor's own
-    raw digital-number scaling, and filtering in dB space (which
-    calibrate() with in_db=True produces) is the real, standard
-    practice since speckle noise is closer to multiplicative in linear
-    power and closer to additive once log-converted to dB, which
-    boxcar/Lee-style filters (designed for additive noise) handle
-    better.
+    This is the textbook order (calibrate before despeckle, not the
+    reverse): despeckling raw, uncalibrated DN conflates the backscatter
+    signal with the sensor's digital-number scaling. calibrate() writes
+    dB; despeckle() reads the UNITS tag, filters in linear power (speckle
+    is multiplicative in power, which is what the Lee-family filters
+    model) and writes dB again, so the final output is dB.
 
     Parameters
     ----------
@@ -151,6 +149,11 @@ def standard_grd_preprocessing_pipeline(
         after despeckling, so the final output is always dB.
     calibration_constant : float, optional
         Passed to calibrate() for generic DN rasters (``DN² / A²``).
+    despeckle_num_looks : float
+        Equivalent number of looks of the calibrated input, passed to
+        despeckle() as ``num_looks``. Default 1 (single-look). Sentinel-1
+        IW GRDH is about 4.4 per the product specification; too low a
+        value makes Lee-type filters smooth across real edges.
 
     Returns
     -------
@@ -207,6 +210,7 @@ def standard_grd_preprocessing_pipeline(
         cal_output,
         filter=despeckle_filter,
         window=despeckle_window,
+        num_looks=despeckle_num_looks,
         output=str(out_dir / f"{input_path.stem}_cal_despeckled.tif"),
     )
     failure = _stage_failed(despeck_result, name, "despeckle")
@@ -226,6 +230,7 @@ def standard_grd_preprocessing_pipeline(
         metadata={
             "output_type": output_type,
             "despeckle_filter": despeckle_filter,
+            "despeckle_num_looks": despeckle_num_looks,
             "calibration": calibration_note,
             "input_is_calibrated": bool(input_is_calibrated),
         },
@@ -240,6 +245,7 @@ def flood_mapping_pipeline(
     output_dir: str | Path | None = None,
     change_threshold_db: float | None = None,
     input_is_calibrated: bool | None = None,
+    despeckle_num_looks: float = 1,
 ) -> PipelineResult:
     """
     Real, standard flood mapping: calibrate + despeckle the flood-event
@@ -268,6 +274,11 @@ def flood_mapping_pipeline(
     input_is_calibrated : bool, optional
         Passed to standard_grd_preprocessing_pipeline() for both dates
         (None detects already-calibrated inputs from their tags).
+    despeckle_num_looks : float
+        Equivalent number of looks of the calibrated input, passed to
+        despeckle() as ``num_looks``. Default 1 (single-look). Sentinel-1
+        IW GRDH is about 4.4 per the product specification; too low a
+        value makes Lee-type filters smooth across real edges.
 
     Returns
     -------
@@ -280,6 +291,7 @@ def flood_mapping_pipeline(
     prep = standard_grd_preprocessing_pipeline(
         processor, input_path, output_type="sigma0", output_dir=out_dir,
         input_is_calibrated=input_is_calibrated,
+        despeckle_num_looks=despeckle_num_looks,
     )
     if not prep.success:
         return prep
@@ -290,6 +302,7 @@ def flood_mapping_pipeline(
         ref_prep = standard_grd_preprocessing_pipeline(
             processor, Path(reference_path), output_type="sigma0", output_dir=out_dir,
             input_is_calibrated=input_is_calibrated,
+            despeckle_num_looks=despeckle_num_looks,
         )
         if not ref_prep.success:
             ref_prep.stages = stages + ref_prep.stages
@@ -329,6 +342,7 @@ def change_detection_pipeline(
     change_threshold_db: float = 3.0,
     output_dir: str | Path | None = None,
     input_is_calibrated: bool | None = None,
+    despeckle_num_looks: float = 1,
 ) -> PipelineResult:
     """
     Real, standard bi-temporal SAR amplitude change detection: calibrate
@@ -360,6 +374,11 @@ def change_detection_pipeline(
     output_dir : str or Path, optional
     input_is_calibrated : bool, optional
         Passed to standard_grd_preprocessing_pipeline() for both dates.
+    despeckle_num_looks : float
+        Equivalent number of looks of the calibrated input, passed to
+        despeckle() as ``num_looks``. Default 1 (single-look). Sentinel-1
+        IW GRDH is about 4.4 per the product specification; too low a
+        value makes Lee-type filters smooth across real edges.
 
     Returns
     -------
@@ -378,12 +397,14 @@ def change_detection_pipeline(
     pre_prep = standard_grd_preprocessing_pipeline(
         processor, pre_path, output_dir=out_dir,
         input_is_calibrated=input_is_calibrated,
+        despeckle_num_looks=despeckle_num_looks,
     )
     if not pre_prep.success:
         return pre_prep
     post_prep = standard_grd_preprocessing_pipeline(
         processor, post_path, output_dir=out_dir,
         input_is_calibrated=input_is_calibrated,
+        despeckle_num_looks=despeckle_num_looks,
     )
     if not post_prep.success:
         post_prep.stages = pre_prep.stages + post_prep.stages

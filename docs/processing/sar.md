@@ -76,7 +76,7 @@ crashing on large files.
 ### Despeckling
 
 ```python
-client.sar.despeckle(input, filter="lee", window=5, num_looks=1, output=None)
+client.sar.despeckle(input, filter="lee", window=5, output=None, num_looks=1, input_scale=None)
 ```
 
 | Filter | Real algorithm |
@@ -87,10 +87,36 @@ client.sar.despeckle(input, filter="lee", window=5, num_looks=1, output=None)
 | `"gamma"` | Gamma-MAP-style adaptive filter |
 | `"boxcar"` | Plain uniform-window averaging (fastest, least edge-preserving) |
 
-`window` must be odd (default 5). `num_looks` affects the Lee/Gamma
-noise-variance threshold — set it to the real number of looks in your
-input if known; the default of 1 is conservative (least aggressive
-smoothing).
+`window` must be odd (default 5).
+
+**Domain.** Speckle is multiplicative in power, and these filters model it that way, so
+filtering always happens in linear power. `input_scale` says what the file holds: `"linear"`
+(power / intensity), `"amplitude"` or `"db"`. dB is converted to power, filtered and converted
+back; amplitude is squared and square-rooted. When `input_scale` is omitted it is read from
+the raster's `UNITS` tag (written by `calibrate()` and `GRDExtractor.extract_sigma0`); an
+untagged raster is treated as linear power with a `DeprecationWarning`, and a raster tagged
+`DN` is refused (calibrate it first). Filtering a dB image directly, as versions before 2.8.0
+did, biases the result low and treats speckle as additive.
+
+**Nodata.** Window statistics leave NaN and nodata pixels out (normalized convolution) instead
+of counting them as zeros, so valid pixels next to nodata or the image edge are not pulled
+down. Nodata pixels stay nodata.
+
+**`num_looks`** is the equivalent number of looks (ENL) L of the input power image; the
+filters take the speckle coefficient of variation as `Cu = 1/sqrt(L)`. Set it to the data's
+ENL: Sentinel-1 IW GRDH is about 4.4 per the product specification, or estimate
+`mean² / variance` over a homogeneous area. The default `1` (single-look) is the *most*
+aggressive setting: a filter told the image is single-look treats strong real contrasts, such
+as a water edge, as possible speckle and smooths across them. The pipelines take the same
+value as `despeckle_num_looks`.
+
+```python
+client.sar.multilook(input, looks_range=2, looks_azimuth=2, output=None, input_scale=None)
+```
+
+`multilook()` averages non-overlapping blocks (rows × columns) in linear power, so the ENL
+grows by up to the number of pixels averaged and the pixel size grows by the same factors.
+Blocks with fewer than `min_valid_fraction` (default 0.5) valid pixels become nodata.
 
 ### Radiometric calibration
 
@@ -261,10 +287,10 @@ pixel counts).
 The real, standard Sentinel-1 GRD chain nearly every real SAR analysis
 starts with: calibrate (DN → sigma0/gamma0/beta0), then despeckle — in
 that order, not the reverse. Despeckling raw, uncalibrated DN conflates
-real backscatter with the sensor's raw digital-number scaling, and
-filtering in dB space (calibrate's default) is standard practice since
-speckle noise behaves closer to additive once log-converted, which
-Lee/boxcar-style filters (designed for additive noise) handle better.
+backscatter with the sensor's raw digital-number scaling. `calibrate()` writes dB, and
+`despeckle()` converts it to linear power for the filter (speckle is multiplicative in
+power) and back to dB, so the pipeline output is dB. Pass the data's equivalent number of
+looks as `despeckle_num_looks` (default 1).
 
 ```python
 from pygeofetch.sar.pipelines import standard_grd_preprocessing_pipeline

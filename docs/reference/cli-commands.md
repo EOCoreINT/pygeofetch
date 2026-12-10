@@ -1614,7 +1614,8 @@ pygeofetch sar despeckle [OPTIONS] INPUT
 |---|---|---|---|
 | `--filter`, `-f` | one of: lee, enhanced_lee, frost, gamma, boxcar | `lee` |  |
 | `--window`, `-w` | integer | `5` |  |
-| `--looks` | integer | `1` |  |
+| `--looks` | float | `1.0` | Equivalent number of looks (ENL) of the input power image. |
+| `--input-scale` | one of: linear, amplitude, db |  | What the file holds. Default: read the UNITS tag. Filtering is always done in linear power. |
 | `--output`, `-o` | text |  |  |
 
 ### `sar calibrate`

@@ -50,13 +50,22 @@ def sar() -> None:
     type=click.Choice(["lee", "enhanced_lee", "frost", "gamma", "boxcar"]),
 )
 @click.option("--window", "-w", default=5, show_default=True, type=int)
-@click.option("--looks", default=1, show_default=True, type=int)
+@click.option("--looks", default=1.0, show_default=True, type=float,
+              help="Equivalent number of looks (ENL) of the input power image.")
+@click.option(
+    "--input-scale",
+    default=None,
+    type=click.Choice(["linear", "amplitude", "db"]),
+    help="What the file holds. Default: read the UNITS tag. Filtering is always "
+    "done in linear power.",
+)
 @click.option("--output", "-o", default=None)
-def despeckle_cmd(input, filter_name, window, looks, output):
+def despeckle_cmd(input, filter_name, window, looks, input_scale, output):
     """SAR speckle filtering (Lee, Enhanced Lee, Frost, Gamma MAP, Boxcar)."""
     e = _engine()
     r = e.sar.despeckle(
-        input, filter=filter_name, window=window, num_looks=looks, output=output
+        input, filter=filter_name, window=window, num_looks=looks, output=output,
+        input_scale=input_scale,
     )
     _pr(r, f"despeckle ({filter_name}, {window}×{window})")
 
