@@ -1600,6 +1600,10 @@ SAR despeckling, calibration, flood mapping and coherence.
 | [`sar orbit`](#sar-orbit) | Download (or reuse) the orbit file for a Sentinel-1 product name. |
 | [`sar terrain-correct`](#sar-terrain-correct) | Calibrate and terrain-correct a Sentinel-1 GRD .SAFE.zip (range-Doppler). |
 | [`sar threshold`](#sar-threshold) | Automatic water/land threshold (dB) of a backscatter raster. |
+| [`sar composite`](#sar-composite) | Per-pixel composite over time of backscatter rasters (in linear power). |
+| [`sar quegan-yu`](#sar-quegan-yu) | Quegan-Yu multitemporal speckle filter (one output per date). |
+| [`sar max-extent`](#sar-max-extent) | Maximum flood extent of a series of masks (1 water, 0 dry, 255 no data). |
+| [`sar persistence`](#sar-persistence) | Water frequency of a series of flood masks (band 1), observations (band 2). |
 
 ### `sar despeckle`
 
@@ -1745,6 +1749,75 @@ pygeofetch sar threshold [OPTIONS] INPUT
 | `--scale` | one of: db, linear, amplitude |  | Input scale; default the UNITS tag. |
 | `--tile` | integer | `100` | split: tile size in pixels. |
 | `--prior` | one of: scene, balanced | `scene` | split: class proportions of the threshold. |
+
+### `sar composite`
+
+Per-pixel composite over time of backscatter rasters (in linear power).
+
+```text
+pygeofetch sar composite [OPTIONS] INPUTS...
+```
+
+| Argument | |
+|---|---|
+| `INPUTS` | required |
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| `--output`, `-o` | text | required |  |
+| `--method` | one of: mean, median, min, max, std | `mean` |  |
+| `--scale` | one of: db, linear, amplitude |  | Input scale; default each input's UNITS tag. |
+| `--min-observations` | integer | `1` |  |
+
+### `sar quegan-yu`
+
+Quegan-Yu multitemporal speckle filter (one output per date).
+
+```text
+pygeofetch sar quegan-yu [OPTIONS] INPUTS...
+```
+
+| Argument | |
+|---|---|
+| `INPUTS` | required |
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| `--output-dir`, `-o` | text | required |  |
+| `--window` | integer | `7` |  |
+| `--scale` | one of: db, linear, amplitude |  | Input scale; default each input's UNITS tag. |
+
+### `sar max-extent`
+
+Maximum flood extent of a series of masks (1 water, 0 dry, 255 no data).
+
+```text
+pygeofetch sar max-extent [OPTIONS] MASKS...
+```
+
+| Argument | |
+|---|---|
+| `MASKS` | required |
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| `--output`, `-o` | text | required |  |
+
+### `sar persistence`
+
+Water frequency of a series of flood masks (band 1), observations (band 2).
+
+```text
+pygeofetch sar persistence [OPTIONS] MASKS...
+```
+
+| Argument | |
+|---|---|
+| `MASKS` | required |
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| `--output`, `-o` | text | required |  |
 
 ## `dem`
 

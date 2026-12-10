@@ -810,6 +810,40 @@ class SARProcessor:
                        "conversion_check_m": meta["conversion_check_m"]},
         )
 
+    # ── Multitemporal ────────────────────────────────────────────────────
+
+    @_timed
+    def temporal_composite(self, inputs, output, method: str = "mean", **kw) -> ProcessingResult:
+        """Per-pixel composite over time, in linear power; see
+        :func:`pygeofetch.sar.multitemporal.temporal_composite`."""
+        from pygeofetch.sar.multitemporal import temporal_composite
+
+        return temporal_composite(inputs, output, method, **kw)
+
+    @_timed
+    def quegan_yu(self, inputs, output_dir, window: int = 7, **kw) -> ProcessingResult:
+        """Quegan-Yu multitemporal speckle filter; see
+        :func:`pygeofetch.sar.multitemporal.quegan_yu`."""
+        from pygeofetch.sar.multitemporal import quegan_yu
+
+        return quegan_yu(inputs, output_dir, window=window, **kw)
+
+    @_timed
+    def max_extent(self, masks, output, **kw) -> ProcessingResult:
+        """Water on any date of a series of flood masks; see
+        :func:`pygeofetch.sar.multitemporal.max_extent`."""
+        from pygeofetch.sar.multitemporal import max_extent
+
+        return max_extent(masks, output, **kw)
+
+    @_timed
+    def persistence(self, masks, output, **kw) -> ProcessingResult:
+        """Water frequency over a series of flood masks; see
+        :func:`pygeofetch.sar.multitemporal.persistence`."""
+        from pygeofetch.sar.multitemporal import persistence
+
+        return persistence(masks, output, **kw)
+
     # ── Threshold ────────────────────────────────────────────────────────
 
     @_timed
