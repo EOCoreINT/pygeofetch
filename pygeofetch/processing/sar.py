@@ -844,6 +844,20 @@ class SARProcessor:
 
         return persistence(masks, output, **kw)
 
+    # ── Flood classification (v2) ────────────────────────────────────────
+
+    @_timed
+    def flood_classify(self, post, output, **kw) -> ProcessingResult:
+        """
+        Flood classes (not flooded, open flood water, permanent water,
+        backscatter increase, no data) from post- and pre-event backscatter,
+        with automatic thresholds, dual polarisation and the layover/shadow
+        mask; see :func:`pygeofetch.sar.flood.flood_classify`.
+        """
+        from pygeofetch.sar.flood import flood_classify
+
+        return flood_classify(post, output, **kw)
+
     # ── Threshold ────────────────────────────────────────────────────────
 
     @_timed
