@@ -303,3 +303,45 @@ def max_extent_cmd(masks, output):
 def persistence_cmd(masks, output):
     """Water frequency of a series of flood masks (band 1), observations (band 2)."""
     _pr(_engine().sar.persistence(list(masks), output), "persistence")
+
+
+def _thr(v):
+    return v if v in (None, "auto") else float(v)
+
+
+@sar.command("flood-classify")
+@click.argument("post")
+@click.option("--output", "-o", required=True)
+@click.option("--pre", default=None, help="Pre-event backscatter (VV).")
+@click.option("--post-vh", default=None)
+@click.option("--pre-vh", default=None)
+@click.option("--threshold", default="auto", show_default=True,
+              help="Water threshold of VV in dB, or auto.")
+@click.option("--threshold-vh", default="auto", show_default=True)
+@click.option("--change", default="auto", show_default=True,
+              help="Drop of 10 log10(post/pre) in dB (negative), or auto.")
+@click.option("--change-vh", default="auto", show_default=True)
+@click.option("--combine", type=click.Choice(["both", "either", "vv", "vh"]), default="both",
+              show_default=True)
+@click.option("--increase", "increase_db", type=float, default=None,
+              help="Also flag rises above this many dB (class 3).")
+@click.option("--layover-shadow-mask", default=None)
+@click.option("--min-area", "min_area_m2", type=float, default=None,
+              help="Drop flood patches below this many m².")
+@click.option("--ratio-output", default=None, help="Also write 10 log10(post/pre), dB.")
+def flood_classify_cmd(post, output, pre, post_vh, pre_vh, threshold, threshold_vh, change,
+                       change_vh, combine, increase_db, layover_shadow_mask, min_area_m2,
+                       ratio_output):
+    """Flood classes from post- (and pre-) event backscatter, automatic thresholds."""
+    kw = dict(pre=pre, post_vh=post_vh, pre_vh=pre_vh, threshold_db=_thr(threshold),
+              threshold_vh_db=_thr(threshold_vh), change_db=_thr(change),
+              change_vh_db=_thr(change_vh), combine=combine,
+              layover_shadow_mask=layover_shadow_mask, min_area_m2=min_area_m2,
+              ratio_output=ratio_output)
+    if increase_db is not None:
+        kw.update(detect_increase=True, increase_db=increase_db)
+    r = _engine().sar.flood_classify(post, output, **kw)
+    _pr(r, "flood-classify")
+    if r.success:
+        for k, v in r.metadata["area_km2"].items():
+            console.print(f"  {k}: {v:.3f} km²")

@@ -188,6 +188,66 @@ heavier dark tail). Cleanup and masks (3.3, 3.6) reduce it further.
 
 Command line: `pygeofetch sar threshold sigma0_vv_tc_db.tif --method split`.
 
+### Flood classification (v2)
+
+`client.sar.flood_classify` separates new flooding from permanent water and finds its thresholds
+from the images. The older `flood_map` below still writes a binary mask with fixed thresholds.
+
+```python
+r = client.sar.flood_classify(
+    "post_vv_qy.tif", "flood_classes.tif",
+    pre="pre_vv_qy.tif",                          # pre-event image of the same track
+    post_vh="post_vh_qy.tif", pre_vh="pre_vh_qy.tif",   # optional: dual polarisation
+    layover_shadow_mask="post_vv_tc_mask.tif",    # from terrain_correct(mask=True)
+    min_area_m2=2000,                             # drop smaller patches (classes 1 and 3)
+    ratio_output="ratio_vv.tif",                  # 10·log10(post/pre), dB
+)
+r.metadata["area_km2"], r.metadata["thresholds"]
+```
+
+| Class | Meaning |
+|---|---|
+| 0 | not flooded |
+| 1 | open flood water: dark after the event, not before, and backscatter dropped |
+| 2 | permanent water: dark on both dates |
+| 3 | backscatter rose by more than `increase_db` (double bounce: flooded vegetation or buildings); only with `detect_increase=True` |
+| 255 | no data: missing on either date, or in layover or shadow |
+
+How the thresholds are set:
+
+- **Water thresholds** come from each image (`"auto"`, split-based; see
+  [Automatic thresholds](#automatic-thresholds)), or are given in dB.
+- **The drop** is a threshold on `10·log10(post/pre)`, found the same way from the ratio image.
+- **No fallback.** If an image has no separable water, the call fails and asks for a threshold,
+  rather than using a fixed value. The one exception: a pre-event image without water is
+  thresholded with the post-event threshold.
+- **Dual polarisation.** Each polarisation is thresholded on its own. `combine="both"` (default)
+  needs VV and VH to agree, `"either"` takes one, and `"vv"` or `"vh"` uses only that one.
+- **Without a pre-event image** dark pixels are class 1, and permanent water cannot be told
+  apart.
+- **Grid.** Inputs are put on the post-event image's grid (reprojected in linear power). They may
+  be dB, linear or amplitude.
+
+**Pass the layover/shadow mask.** Radar shadow is dark on every date, so without the mask it is
+classified as permanent water (the tests check exactly this).
+
+**Despeckle first** (Quegan–Yu across dates, or multilooking). Change detection compares two
+noisy images. On raw 4-look data the ratio of an unchanged pixel scatters by about ±3 dB, which
+cost about a tenth of the flood in the synthetic test. On a synthetic event at 16 looks (VV;
+lake, new flood, built-up rise of 6 dB, radar shadow), the classes were recovered as follows:
+
+| Class | Recall | Precision |
+|---|---|---|
+| Flood | 99.7% | 100% |
+| Permanent water | 100% | 100% |
+| Increase (with `min_area_m2`) | 97% | 98% |
+
+Command line:
+
+```bash
+pygeofetch sar flood-classify post_vv.tif -o classes.tif --pre pre_vv.tif --layover-shadow-mask mask.tif --min-area 2000
+```
+
 ### Flood mapping
 
 ```python

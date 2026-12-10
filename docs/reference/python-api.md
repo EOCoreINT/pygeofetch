@@ -239,6 +239,10 @@ Downloads a Sentinel-1 precise/restituted orbit file, extracts the `.EOF` automa
 SAR time series: composites in linear power, the Quegan–Yu multitemporal filter, flood extent
 over time. See [SAR processing](../processing/sar-insar/sar.md#time-series-composites-quegan-yu-flood-extent-over-time).
 
+**`sar.flood_classify(post, output, pre=None, post_vh=None, pre_vh=None, threshold_db="auto", change_db="auto", combine="both", layover_shadow_mask=None, min_area_m2=None, ...)`**
+Flood classes (not flooded, open flood water, permanent water, backscatter increase, no data)
+with automatic thresholds. See [SAR processing](../processing/sar-insar/sar.md#flood-classification-v2).
+
 **`sar.threshold(input, method="split", input_scale=None, tile=100, prior="scene")`**
 Automatic water/land threshold in dB (split-based, Kittler–Illingworth or Otsu); fails rather
 than guessing when the image is not bimodal. See

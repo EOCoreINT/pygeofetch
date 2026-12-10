@@ -1627,6 +1627,7 @@ SAR despeckling, calibration, flood mapping and coherence.
 | [`sar quegan-yu`](#sar-quegan-yu) | Quegan-Yu multitemporal speckle filter (one output per date). |
 | [`sar max-extent`](#sar-max-extent) | Maximum flood extent of a series of masks (1 water, 0 dry, 255 no data). |
 | [`sar persistence`](#sar-persistence) | Water frequency of a series of flood masks (band 1), observations (band 2). |
+| [`sar flood-classify`](#sar-flood-classify) | Flood classes from post- (and pre-) event backscatter, automatic thresholds. |
 
 ### `sar despeckle`
 
@@ -1841,6 +1842,34 @@ pygeofetch sar persistence [OPTIONS] MASKS...
 | Option | Type | Default | Description |
 |---|---|---|---|
 | `--output`, `-o` | text | required |  |
+
+### `sar flood-classify`
+
+Flood classes from post- (and pre-) event backscatter, automatic thresholds.
+
+```text
+pygeofetch sar flood-classify [OPTIONS] POST
+```
+
+| Argument | |
+|---|---|
+| `POST` | required |
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| `--output`, `-o` | text | required |  |
+| `--pre` | text |  | Pre-event backscatter (VV). |
+| `--post-vh` | text |  |  |
+| `--pre-vh` | text |  |  |
+| `--threshold` | text | `auto` | Water threshold of VV in dB, or auto. |
+| `--threshold-vh` | text | `auto` |  |
+| `--change` | text | `auto` | Drop of 10 log10(post/pre) in dB (negative), or auto. |
+| `--change-vh` | text | `auto` |  |
+| `--combine` | one of: both, either, vv, vh | `both` |  |
+| `--increase` | float |  | Also flag rises above this many dB (class 3). |
+| `--layover-shadow-mask` | text |  |  |
+| `--min-area` | float |  | Drop flood patches below this many m². |
+| `--ratio-output` | text |  | Also write 10 log10(post/pre), dB. |
 
 ## `dem`
 
