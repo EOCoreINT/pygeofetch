@@ -39,6 +39,7 @@ A sensible order is to correct first, then mask, then cut and combine. Atmospher
 | `reproject()` | any target CRS | Change coordinate reference system |
 | `resample()` | nearest, bilinear, cubic, lanczos | Change spatial resolution |
 | `tile()` | — | Split a large raster into overlapping tiles |
+| `collocate()` | bilinear, cubic, average, nearest; dB / linear / categorical | Snap several rasters onto one master grid (CRS, transform and shape), interpolating dB in linear power |
 | `pansharpen()` | brovey, ihs, gram-schmidt | Sharpen multispectral bands using a higher-resolution panchromatic band |
 | `mosaic()` | first, last, min, max, sum | Merge scenes covering **different, adjacent areas** into one seamless image |
 | `composite()` | median, mean, max, min, best_pixel | Merge scenes covering the **same area on different dates** into one cloud-free image |
@@ -204,6 +205,25 @@ correctly — `reference=` guarantees an exact match.
 raster in its native UTM projection is reprojected to match before masking, so the intersection
 is computed in a common CRS.
 :::
+### `collocate()` — several rasters onto one grid
+
+```python
+res = client.preprocess.collocate(
+    ["post_vv_db.tif", "post_vh_db.tif"], master="pre_vv_db.tif", input_scale="db",
+)
+aligned = res.metadata["outputs"]  # one path per input, same order
+```
+
+`collocate()` compares CRS, transform and shape (not just shape) and reprojects only the
+rasters that differ; the others are written through unchanged. It differs from
+`resample(reference=...)` in three ways: it takes several rasters, it marks invalid and
+outside-footprint pixels as NaN instead of filling them, and it respects the data domain.
+`input_scale="db"` interpolates in linear power and converts back (averaging dB values would
+bias the result low), `"linear"` interpolates the values as they are, and `"categorical"`
+always uses nearest neighbour. When `input_scale` is omitted it is read from the raster's
+`UNITS` tag (written by `GRDExtractor.extract_sigma0`); if there is no tag and the method is
+not `nearest`, `collocate()` fails rather than guess.
+
 **Resampling method choice matters**: `"nearest"` preserves exact
 original values (use for categorical/classified data — resampling a
 land-cover class map with `"bilinear"` would create meaningless

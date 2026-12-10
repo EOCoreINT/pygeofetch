@@ -123,7 +123,7 @@ case needs true absolute calibration.
 client.sar.flood_map(
     input, threshold=-15.0, output=None,
     reference=None, detect_direction="decrease",
-    change_threshold_db=None,
+    change_threshold_db=None, align="reproject",
 )
 ```
 
@@ -143,6 +143,13 @@ If `change_threshold_db` is omitted in change mode, the legacy rule
 default `threshold=-15` that means a 7.5 dB change, and flagging a 3 dB drop
 needed `threshold=-6`. Pass `change_threshold_db` explicitly.
 :::
+
+In change mode the reference must cover the same ground as the input. `flood_map` compares
+CRS, transform and shape. If they differ, the reference is reprojected onto the input grid
+(bilinear, in linear power) with `align="reproject"` (default), or the call fails with
+`align="strict"`. `align="shape"` keeps the old behaviour (resample to the input's shape with
+no georeferencing check), which misregisters offset grids; it is deprecated. To align rasters
+yourself, use `client.preprocess.collocate()`.
 
 The output is a `uint8` mask: `1` water, `0` land, `255` nodata. A pixel is nodata when it
 is NaN or nodata in the input or, in change mode, in the reference; it is never written as

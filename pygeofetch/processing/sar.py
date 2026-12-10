@@ -227,6 +227,7 @@ class SARProcessor:
         reference: str | Path | None = None,
         detect_direction: str = "decrease",
         change_threshold_db: float | None = None,
+        align: str = "reproject",
     ) -> ProcessingResult:
         """
         Flood mapping from SAR backscatter via simple threshold or change detection.
@@ -249,6 +250,13 @@ class SARProcessor:
                      ``abs(threshold * 0.5)`` is used and a
                      DeprecationWarning is raised (with the default
                      ``threshold=-15`` that is 7.5 dB).
+            align:   Change mode only: what to do when ``reference`` is not on
+                     the input's grid (CRS, transform and shape are compared).
+                     ``"reproject"`` (default) resamples the reference onto
+                     the input grid (bilinear, in linear power); ``"strict"``
+                     fails instead; ``"shape"`` is the deprecated legacy
+                     behaviour (resample to the input's shape with no
+                     CRS/transform check, which misregisters offset grids).
             detect_direction: For change detection only. "decrease" (default)
                      flags pixels where backscatter DROPPED — the correct
                      signature for open water (smooth surfaces are
@@ -273,6 +281,10 @@ class SARProcessor:
         np = _require_numpy()
         rasterio = _require_rasterio()
 
+        if align not in ("reproject", "strict", "shape"):
+            raise ValueError(
+                f"align must be 'reproject', 'strict' or 'shape', got {align!r}"
+            )
         if detect_direction not in ("decrease", "increase", "both"):
             raise ValueError(
                 f"detect_direction must be 'decrease', 'increase', or "
@@ -296,7 +308,9 @@ class SARProcessor:
             valid &= data != float(nodata)
 
         if reference is not None:
-            ref_d, _, ref_nodata = self._read(Path(reference), ref_shape=data.shape)
+            ref_d, ref_nodata, grid_info = self._reference_on_grid(
+                Path(reference), profile, data.shape, align
+            )
             # A pixel is only classifiable where BOTH dates are valid.
             ref_valid = np.isfinite(ref_d)
             if ref_nodata is not None:
@@ -363,6 +377,7 @@ class SARProcessor:
             metadata["detect_direction"] = detect_direction
             metadata["change_threshold_db"] = float(change_threshold)
             metadata["change_threshold_source"] = threshold_source
+            metadata["reference_alignment"] = grid_info
             decrease_pct = (
                 100
                 * np.sum((change > change_threshold) & valid)
@@ -383,6 +398,48 @@ class SARProcessor:
             output_path=out_path,
             metadata=metadata,
         )
+
+    def _reference_on_grid(self, ref_path: Path, profile: dict, shape, align: str):
+        """Reference band on the input grid: (array, nodata, info)."""
+        from pygeofetch.processing.grid import (
+            GridMismatchError,
+            grid_of,
+            read_on_grid,
+            same_grid,
+        )
+
+        if align == "shape":
+            warnings.warn(
+                "flood_map(align='shape') resamples the reference to the input's "
+                "shape without checking CRS or transform, which silently "
+                "misregisters grids that differ. Use align='reproject'.",
+                DeprecationWarning,
+                stacklevel=4,
+            )
+            ref_d, _, ref_nodata = self._read(ref_path, ref_shape=shape)
+            return ref_d, ref_nodata, {"mode": "shape (legacy, unchecked)"}
+
+        target = grid_of({**profile, "height": shape[0], "width": shape[1]})
+        if same_grid(ref_path, target):
+            ref_d, _, ref_nodata = self._read(ref_path)
+            return ref_d, ref_nodata, {"mode": "same grid"}
+        if align == "strict":
+            raise GridMismatchError(
+                f"flood_map: reference {ref_path.name} is not on the input grid "
+                f"({grid_of(ref_path).describe()} vs {target.describe()}). "
+                "Collocate it first (client.preprocess.collocate) or pass "
+                "align='reproject'."
+            )
+        try:
+            ref_d, info = read_on_grid(
+                ref_path, target, resampling="bilinear", input_scale="db"
+            )
+        except GridMismatchError as exc:
+            raise GridMismatchError(
+                f"{exc}\nGeoreference both rasters, or pass align='shape' "
+                "(deprecated) if they are known to cover the same ground."
+            ) from None
+        return ref_d, None, {"mode": "reprojected", **info}
 
     # ── Coherence ────────────────────────────────────────────────────────
 
