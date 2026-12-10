@@ -23,6 +23,15 @@ from pygeofetch.sar import SARProcessor
 REAL_CRS = "EPSG:32633"
 REAL_TRANSFORM = from_origin(500000, 4000000, 10, 10)
 
+# Equivalent number of looks (ENL) of the synthetic SAR data, in power.
+# The DN is Gaussian amplitude a ~ N(mu, sigma), so power a² has
+# CV ~ 2·sigma/mu and ENL = 1/CV² ~ mu²/(4·sigma²): about 31 for the water
+# patches (0.056, 0.005) and for the noisiest land (0.56, 0.05). Despeckling
+# now runs in linear power, where a Lee filter told num_looks=1 treats a
+# 20 dB water edge as possible speckle and smooths across it; these tests
+# check fusion/thresholding, so they declare the data's real ENL.
+SYNTHETIC_ENL = 30
+
 
 def _write_raster(path, data, dtype="float32", nodata=None):
     profile = {
@@ -137,6 +146,7 @@ class TestCloudAwareFusion:
             output_dir=tmp_path,
             cloud_mask_path=cloud_path,
             fusion_mode="cloud_aware",
+            sar_despeckle_num_looks=SYNTHETIC_ENL,
         )
         assert result.success, result.error
         with rasterio.open(result.final_output) as src:
@@ -171,6 +181,7 @@ class TestFusionModes:
             nir_path,
             output_dir=tmp_path,
             fusion_mode="union",
+            sar_despeckle_num_looks=SYNTHETIC_ENL,
         )
         assert result.success, result.error
         with rasterio.open(result.final_output) as src:
