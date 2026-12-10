@@ -45,6 +45,28 @@ regular = client.post.regularize(smoothed, corner_threshold_deg=25.0)
 with_metrics = client.post.add_geometry_metrics(regular)
 ```
 
+## Raster mask cleanup
+
+`client.post.clean_mask` cleans a binary class mask (1 class, 0 background, 255 no data), such as
+a flood map. It applies morphology first, then the minimum mapping unit:
+
+```python
+client.post.clean_mask("flood.tif", "flood_clean.tif",
+                       morphology="open", radius=1,      # drop specks and one-pixel spurs
+                       min_area_m2=1000, fill_holes=True)  # no patches or holes under 0.1 ha
+```
+
+| Option | Effect |
+|---|---|
+| `min_area_m2` / `min_pixels` | Removes class patches smaller than the unit. Areas are true ground areas: on a geographic grid each row's pixel area comes from the WGS84 ellipsoid. |
+| `fill_holes` | Also fills background holes smaller than the unit, if the class encloses them completely (a gap reaching the edge or no data is not a hole). |
+| `keep_touching_nodata` (default `True`) | Keeps patches that touch no data or the raster edge: they may continue where nothing was observed. |
+| `connectivity` | 8 (default) or 4 neighbours. |
+| `morphology`, `radius` | `"open"` removes specks and thin protrusions; `"close"` fills narrow gaps (disk of `radius` pixels). No data neither erodes the class nor lets it grow. |
+
+No data stays no data. The tags of the input are kept, and a `CLEANUP` tag records what was done.
+Command line: `pygeofetch post clean-mask flood.tif --min-area 1000 --fill-holes --morphology open`.
+
 ## Zonal statistics
 
 ```python

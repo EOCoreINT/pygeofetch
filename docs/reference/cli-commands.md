@@ -1361,6 +1361,7 @@ Vector and raster post-processing.
 | [`post overlay`](#post-overlay) | Real polygon overlay between two vector layers. |
 | [`post dissolve`](#post-dissolve) | Merge polygons sharing the same attribute value into single geometries. |
 | [`post spatial-join`](#post-spatial-join) | Attach attributes from one vector layer to another by real spatial relationship. |
+| [`post clean-mask`](#post-clean-mask) | Clean a binary mask (1/0/255): morphology, then minimum mapping unit. |
 
 ### `post vectorize`
 
@@ -1586,6 +1587,28 @@ pygeofetch post spatial-join [OPTIONS] LEFT RIGHT
 | `--output`, `-o` | text | required |  |
 | `--how` | one of: inner, left, right | `inner` |  |
 | `--predicate` | one of: intersects, contains, within, touches, crosses, overlaps | `intersects` |  |
+
+### `post clean-mask`
+
+Clean a binary mask (1/0/255): morphology, then minimum mapping unit.
+
+```text
+pygeofetch post clean-mask [OPTIONS] INPUT
+```
+
+| Argument | |
+|---|---|
+| `INPUT` | required |
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| `--output`, `-o` | text |  |  |
+| `--min-area` | float |  | Minimum mapping unit, m² of ground. |
+| `--min-pixels` | integer |  | Minimum mapping unit, pixels. |
+| `--fill-holes` | flag |  | Also fill enclosed holes below the unit. |
+| `--morphology` | one of: open, close |  |  |
+| `--radius` | integer | `1` |  |
+| `--connectivity` | one of: 4, 8 | `8` |  |
 
 ## `sar`
 

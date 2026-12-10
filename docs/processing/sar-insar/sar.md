@@ -280,6 +280,9 @@ dates, and each date's level stayed within 2%.
 
 Command line: `pygeofetch sar composite`, `sar quegan-yu`, `sar max-extent`, `sar persistence`.
 
+Flood masks can then be cleaned (minimum mapping unit, morphology) with
+[`client.post.clean_mask`](../postprocessing.md#raster-mask-cleanup).
+
 ### Interferometric coherence
 
 ```python
