@@ -24,6 +24,37 @@ from pygeofetch.processing.base import (
 logger = logging.getLogger(__name__)
 
 
+def _is_s1_product(path: Path) -> bool:
+    """A Sentinel-1 product archive or SAFE folder (not an extracted band)."""
+    name = path.name.upper()
+    return name.endswith(".SAFE") or (
+        name.endswith(".ZIP") and name.startswith(("S1A_", "S1B_", "S1C_", "S1D_"))
+    )
+
+
+def _raster_tags(path: Path) -> dict:
+    rasterio = _require_rasterio()
+    with rasterio.open(path) as src:
+        tags = dict(src.tags())
+    return tags
+
+
+def _looks_like_s1_measurement(tags: dict) -> bool:
+    """Tags of a raw Sentinel-1 measurement band (or one we extracted)."""
+    if tags.get("SENSOR", "").upper().startswith("SENTINEL-1"):
+        return True
+    text = " ".join(
+        tags.get(k, "") for k in ("TIFFTAG_IMAGEDESCRIPTION", "TIFFTAG_SOFTWARE")
+    )
+    return "SENTINEL-1" in text.upper()
+
+
+def _write_tags(path: Path, tags: dict) -> None:
+    rasterio = _require_rasterio()
+    with rasterio.open(path, "r+") as dst:
+        dst.update_tags(**tags)
+
+
 class SARProcessor:
     """
     SAR (Synthetic Aperture Radar) processing engine.
@@ -151,6 +182,9 @@ class SARProcessor:
 
     # ── Calibrate ────────────────────────────────────────────────────────
 
+    #: Nominal IW mid-swath incidence used only by ``approximate=True``.
+    APPROX_INCIDENCE_DEG = 38.0
+
     @_timed
     def calibrate(
         self,
@@ -158,53 +192,141 @@ class SARProcessor:
         output_type: str = "sigma0",
         output: str | None = None,
         in_db: bool = True,
+        *,
+        calibration_constant: float | None = None,
+        incidence_angle: float | str | Path | None = None,
+        approximate: bool | None = None,
+        polarisation: str = "VV",
+        remove_noise: bool = True,
     ) -> ProcessingResult:
         """
-        Radiometric calibration — convert SAR DN to backscatter coefficient.
+        Radiometric calibration — convert SAR DN to a backscatter coefficient.
+
+        Three input routes:
+
+        * **Sentinel-1 product** (``.zip`` / ``.SAFE``): calibrated with the
+          product's own annotation LUTs and thermal-noise removal, by
+          :meth:`pygeofetch.sar.GRDExtractor.extract_sigma0`. ``gamma0`` uses
+          the product's ``gamma`` LUT (ellipsoid incidence per pixel; not
+          terrain-flattened).
+        * **Generic DN raster** with ``calibration_constant`` A:
+          ``sigma0 = DN² / A²``.
+        * **Generic DN raster without a constant** (deprecated): A = 1, i.e.
+          the output is ``DN²`` and is *not* radiometrically calibrated. A
+          DeprecationWarning is raised and the metadata says so. A raster
+          that is recognisably Sentinel-1 (extracted measurement band) is
+          refused instead: calibrate the product, not the bare band.
+
+        Rasters already calibrated by pygeofetch (``CALIBRATION`` tag) are
+        refused, so a dB raster is never squared again.
+
+        ``gamma0 = sigma0 / cos(θ)`` and ``beta0 = sigma0 / sin(θ)`` on generic
+        rasters need the incidence angle θ: pass ``incidence_angle`` (degrees,
+        a number or a raster on any grid; it is collocated). ``approximate=True``
+        uses a fixed nominal 38° instead, with a warning and a metadata flag.
+        Omitting both is deprecated and behaves like ``approximate=True``.
 
         Args:
-            input:       SAR raster in DN (digital numbers).
+            input:       Sentinel-1 ``.zip``/``.SAFE``, or a DN raster.
             output_type: ``"sigma0"`` (default), ``"gamma0"``, ``"beta0"``.
             output:      Output path.
-            in_db:       Convert result to dB scale (default True).
+            in_db:       Write 10·log10 of the result (default True).
+            calibration_constant: A for generic rasters (``DN² / A²``).
+            incidence_angle: θ in degrees (number or raster) for gamma0/beta0
+                         on generic rasters.
+            approximate: Allow the fixed-38° gamma0/beta0 approximation.
+            polarisation: Band to calibrate from a Sentinel-1 product.
+            remove_noise: Thermal-noise removal for Sentinel-1 products.
 
         Example::
 
-            result = client.sar.calibrate("sentinel1_dn.tif",
+            result = client.sar.calibrate("S1A_IW_GRDH_....zip",
                                            output_type="sigma0", in_db=True)
         """
         np = _require_numpy()
 
+        if output_type not in ("sigma0", "gamma0", "beta0"):
+            raise ValueError(
+                f"output_type must be 'sigma0', 'gamma0' or 'beta0', got {output_type!r}"
+            )
         inp = Path(input)
-        out_path = _resolve_output(inp, output, f"cal_{output_type}")
+        if _is_s1_product(inp):
+            return self._calibrate_s1_product(
+                inp, output_type, output, in_db, polarisation, remove_noise
+            )
 
+        tags = _raster_tags(inp)
+        if "CALIBRATION" in tags:
+            raise ValueError(
+                f"{inp.name} is already calibrated (CALIBRATION="
+                f"{tags['CALIBRATION']}, UNITS={tags.get('UNITS', '?')}); "
+                "calibrating it again would square calibrated values."
+            )
+
+        out_path = _resolve_output(inp, output, f"cal_{output_type}")
         data, profile, nodata = self._read(inp)
         data = data.astype(np.float64)
+        invalid = ~np.isfinite(data)
+        if nodata is not None:
+            invalid |= data == float(nodata)
 
-        # Sentinel-1 GRD calibration: sigma0 = DN² / A²
-        # Real calibration constant A comes from the annotation XML;
-        # A=1 is the identity (data already in linear power units).
-        A = 1.0
+        meta: Dict[str, Any] = {"output_type": output_type, "in_db": in_db}
+        if calibration_constant is not None:
+            A = float(calibration_constant)
+            if not np.isfinite(A) or A <= 0:
+                raise ValueError("calibration_constant must be a positive number")
+            meta["calibration"] = f"DN^2 / A^2 with A={A:g} (user-supplied)"
+        else:
+            if _looks_like_s1_measurement(tags):
+                raise ValueError(
+                    f"{inp.name} is a Sentinel-1 measurement band without its "
+                    "calibration LUTs. Calibrate the product instead "
+                    "(calibrate('<product>.zip') or "
+                    "GRDExtractor.extract_sigma0), or pass calibration_constant."
+                )
+            A = 1.0
+            warnings.warn(
+                f"calibrate({inp.name!r}): no calibration_constant, so A=1 and "
+                "the output is DN², NOT a calibrated backscatter coefficient. "
+                "Pass calibration_constant, or calibrate a Sentinel-1 product "
+                "(.zip/.SAFE) to use its LUTs. This fallback is deprecated.",
+                DeprecationWarning,
+                stacklevel=3,
+            )
+            meta["calibration"] = "identity A=1 (NOT radiometrically calibrated)"
+            meta["radiometrically_calibrated"] = False
+
         calibrated = (data**2) / (A**2)
 
-        if output_type == "gamma0":
-            # Simplified terrain-flattening via nominal incidence angle
-            calibrated *= np.cos(np.deg2rad(38.0))
-        elif output_type == "beta0":
-            # beta0 = sigma0 / sin(incidence_angle)
-            calibrated /= np.sin(np.deg2rad(38.0)) + 1e-10
+        if output_type in ("gamma0", "beta0"):
+            theta, source = self._incidence(
+                inp, profile, data.shape, incidence_angle, approximate
+            )
+            meta["incidence_angle_source"] = source
+            meta["approximate"] = source.startswith("approximate")
+            with np.errstate(divide="ignore", invalid="ignore"):
+                if output_type == "gamma0":
+                    calibrated = calibrated / np.cos(np.deg2rad(theta))
+                else:
+                    calibrated = calibrated / np.sin(np.deg2rad(theta))
+            invalid |= ~np.isfinite(calibrated)
 
         if in_db:
             with np.errstate(divide="ignore", invalid="ignore"):
                 calibrated = 10 * np.log10(np.maximum(calibrated, 1e-10))
 
         nd_fill = float(nodata) if nodata is not None else -9999.0
-        if nodata is not None:
-            calibrated = np.where(data == float(nodata), nd_fill, calibrated)
+        calibrated = np.where(invalid, nd_fill, calibrated)
 
         _safe_write_band(
             calibrated.astype(np.float32), profile, out_path, nodata=nd_fill
         )
+        _write_tags(out_path, {
+            "CALIBRATION": output_type,
+            "UNITS": "dB" if in_db else "linear power",
+            "CALIBRATION_METHOD": meta["calibration"],
+            "TERRAIN_CORRECTED": "no",
+        })
         logger.info(
             "SAR calibration (%s, dB=%s) → %s", output_type, in_db, out_path.name
         )
@@ -213,7 +335,102 @@ class SARProcessor:
             operation=f"calibrate:{output_type}",
             input_path=inp,
             output_path=out_path,
-            metadata={"output_type": output_type, "in_db": in_db},
+            metadata=meta,
+        )
+
+    def _incidence(self, inp, profile, shape, incidence_angle, approximate):
+        """Incidence angle θ (degrees, scalar or per-pixel) and its source."""
+        np = _require_numpy()
+        if incidence_angle is not None:
+            if isinstance(incidence_angle, (int, float)):
+                theta = float(incidence_angle)
+                if not 0.0 < theta < 90.0:
+                    raise ValueError("incidence_angle must be in (0, 90) degrees")
+                return theta, f"constant {theta:g} deg (user-supplied)"
+            from pygeofetch.processing.grid import grid_of, read_on_grid
+
+            target = grid_of({**profile, "height": shape[0], "width": shape[1]})
+            theta, _ = read_on_grid(
+                Path(incidence_angle), target, input_scale="linear"
+            )
+            theta = np.where((theta > 0) & (theta < 90), theta, np.nan)
+            return theta, f"raster {Path(incidence_angle).name}"
+
+        if approximate is False:
+            raise ValueError(
+                "gamma0/beta0 need the incidence angle: pass incidence_angle "
+                "(degrees or a raster), or approximate=True for a fixed nominal "
+                f"{self.APPROX_INCIDENCE_DEG:g} deg."
+            )
+        msg = (
+            f"calibrate({inp.name!r}): gamma0/beta0 with a FIXED incidence of "
+            f"{self.APPROX_INCIDENCE_DEG:g} deg for every pixel. Real Sentinel-1 "
+            "IW incidence spans about 30-46 deg across the swath, so this is off "
+            "by up to ~1.5 dB at the swath edges. Pass incidence_angle for a "
+            "real per-pixel value."
+        )
+        if approximate is None:
+            warnings.warn(
+                msg + " Omitting both incidence_angle and approximate is "
+                "deprecated; pass approximate=True to keep this behaviour.",
+                DeprecationWarning,
+                stacklevel=4,
+            )
+        else:
+            warnings.warn(msg, UserWarning, stacklevel=4)
+        return self.APPROX_INCIDENCE_DEG, (
+            f"approximate fixed {self.APPROX_INCIDENCE_DEG:g} deg"
+        )
+
+    def _calibrate_s1_product(
+        self, inp, output_type, output, in_db, polarisation, remove_noise
+    ) -> ProcessingResult:
+        """Sentinel-1 .zip/.SAFE: delegate to GRDExtractor's LUT calibration."""
+        import shutil
+
+        from pygeofetch.sar.extraction import GRDExtractor
+
+        lut = {"sigma0": "sigmaNought", "beta0": "betaNought", "gamma0": "gamma"}[
+            output_type
+        ]
+        out_path = (
+            Path(output)
+            if output
+            else inp.parent / f"{inp.stem.replace('.SAFE', '')}_{polarisation.lower()}"
+            f"_{output_type}{'_db' if in_db else ''}.tif"
+        )
+        work = out_path.parent / f".{out_path.stem}_work"
+        produced = GRDExtractor(polarisation=polarisation).extract_sigma0(
+            inp, work, lut=lut, remove_noise=remove_noise, out_db=in_db
+        )
+        if produced is None:
+            raise RuntimeError(
+                f"Sentinel-1 calibration of {inp.name} failed (see the log): "
+                "no uncalibrated fallback is written."
+            )
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        shutil.move(str(produced), out_path)
+        shutil.rmtree(work, ignore_errors=True)
+        tags = _raster_tags(out_path)
+        meta = {
+            "output_type": output_type,
+            "in_db": in_db,
+            "calibration": f"Sentinel-1 annotation LUT '{lut}'",
+            "noise_removed": tags.get("NOISE_REMOVED"),
+            "incidence_angle_source": (
+                "per-pixel (annotation LUT, ellipsoid)"
+                if output_type != "sigma0" else None
+            ),
+            "approximate": False,
+            "radiometrically_calibrated": True,
+        }
+        logger.info("Sentinel-1 LUT calibration (%s) → %s", lut, out_path.name)
+        return ProcessingResult(
+            success=True,
+            operation=f"calibrate:{output_type}",
+            input_path=inp,
+            output_path=out_path,
+            metadata=meta,
         )
 
     # ── Flood Map ────────────────────────────────────────────────────────

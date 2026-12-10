@@ -14,16 +14,13 @@ Each pipeline takes a SARProcessor instance (`pygeofetch.sar.SARProcessor`,
 which is the same class as `pygeofetch.processing.sar.SARProcessor`) or
 any object with the same methods.
 
-Real, honest limitation carried over from the underlying `calibrate()`
-implementation, not introduced here: Sentinel-1 GRD radiometric
-calibration uses a real per-product calibration LUT from the scene's
-own annotation XML; the current `calibrate()` uses a simplified,
-identity calibration constant (documented in its own code) rather than
-reading that real LUT. Every pipeline here that calls calibrate()
-inherits that same simplification -- adequate for relative,
-same-sensor comparisons (which is what change detection, flood
-mapping, and bright-target detection all are), but not yet
-publication-grade absolute radiometry.
+Calibration: for absolute radiometry, start from a Sentinel-1 product
+(calibrate('<product>.zip') or GRDExtractor.extract_sigma0, which use the
+product's annotation LUTs and thermal-noise removal) and pass the
+calibrated raster in; the pipelines detect it from its CALIBRATION tag and
+do not calibrate it again. A generic DN raster without a
+calibration_constant is still accepted, but calibrate() then computes DN²
+(A = 1) and warns: adequate only for relative, same-sensor comparisons.
 """
 
 from __future__ import annotations
@@ -58,6 +55,37 @@ def _read_valid(src: Any, np: Any) -> tuple:
     return data, valid
 
 
+def _raster_tags(path: Path) -> dict:
+    """Dataset tags, or {} if the file cannot be opened (the stage that
+    actually reads it then reports the failure)."""
+    import rasterio
+
+    try:
+        with rasterio.open(path) as src:
+            return dict(src.tags())
+    except (rasterio.errors.RasterioIOError, OSError):
+        return {}
+
+
+def _linear_to_db(src_path: Path, out_path: Path) -> Path:
+    """Write 10*log10 of a linear-power raster (non-positive/nodata -> NaN)."""
+    import numpy as np
+    import rasterio
+
+    with rasterio.open(src_path) as src:
+        data, valid = _read_valid(src, np)
+        profile = src.profile.copy()
+        tags = src.tags()
+    valid &= data > 0
+    with np.errstate(divide="ignore", invalid="ignore"):
+        out = np.where(valid, 10.0 * np.log10(data), np.nan).astype(np.float32)
+    profile.update(dtype="float32", nodata=float("nan"))
+    with rasterio.open(out_path, "w", **profile) as dst:
+        dst.write(out, 1)
+        dst.update_tags(**{**tags, "UNITS": "dB"})
+    return Path(out_path)
+
+
 def _stage_failed(
     result: Any, pipeline_name: str, stage_name: str
 ) -> PipelineResult | None:
@@ -82,6 +110,8 @@ def standard_grd_preprocessing_pipeline(
     despeckle_filter: str = "lee",
     despeckle_window: int = 5,
     output_dir: str | Path | None = None,
+    input_is_calibrated: bool | None = None,
+    calibration_constant: float | None = None,
 ) -> PipelineResult:
     """
     The real, standard Sentinel-1 GRD preprocessing chain nearly every
@@ -112,6 +142,15 @@ def standard_grd_preprocessing_pipeline(
     output_dir : str or Path, optional
         Real directory for intermediate + final outputs. Defaults to
         the input file's own directory.
+    input_is_calibrated : bool, optional
+        Skip calibration because the input is already a backscatter
+        coefficient (e.g. from ``GRDExtractor.extract_sigma0``). None
+        (default) detects it from the raster's ``CALIBRATION`` tag. The
+        input's quantity must match ``output_type`` and its ``UNITS`` tag
+        must say dB or linear power; a linear input is converted to dB
+        after despeckling, so the final output is always dB.
+    calibration_constant : float, optional
+        Passed to calibrate() for generic DN rasters (``DN² / A²``).
 
     Returns
     -------
@@ -122,36 +161,74 @@ def standard_grd_preprocessing_pipeline(
     """
     input_path = Path(input_path)
     out_dir = Path(output_dir) if output_dir else input_path.parent
+    name = "standard_grd_preprocessing_pipeline"
 
-    cal_result = processor.calibrate(
-        input_path,
-        output_type=output_type,
-        output=str(out_dir / f"{input_path.stem}_cal.tif"),
-    )
-    failure = _stage_failed(
-        cal_result, "standard_grd_preprocessing_pipeline", "calibrate"
-    )
-    if failure:
-        return failure
+    tags = _raster_tags(input_path)
+    if input_is_calibrated is None:
+        input_is_calibrated = "CALIBRATION" in tags
+    stages: list = []
+    if input_is_calibrated:
+        quantity = tags.get("CALIBRATION")
+        units = (tags.get("UNITS") or "").strip().lower()
+        problem = None
+        if quantity is not None and quantity != output_type:
+            problem = (
+                f"input is already calibrated as {quantity!r} but "
+                f"output_type={output_type!r}"
+            )
+        elif units not in ("db", "linear power"):
+            problem = (
+                "input is marked calibrated but has no UNITS tag ('dB' or "
+                "'linear power'), so its scale is unknown"
+            )
+        if problem:
+            return PipelineResult(success=False, error=f"{name}: {problem}")
+        cal_output = input_path
+        calibration_note = f"skipped (input already calibrated: {quantity}, {units})"
+    else:
+        cal_kwargs = {}
+        if calibration_constant is not None:
+            cal_kwargs["calibration_constant"] = calibration_constant
+        cal_result = processor.calibrate(
+            input_path,
+            output_type=output_type,
+            output=str(out_dir / f"{input_path.stem}_cal.tif"),
+            **cal_kwargs,
+        )
+        failure = _stage_failed(cal_result, name, "calibrate")
+        if failure:
+            return failure
+        stages.append(cal_result)
+        cal_output = cal_result.output_path
+        units = "db"
+        calibration_note = cal_result.metadata.get("calibration", "calibrate()")
 
     despeck_result = processor.despeckle(
-        cal_result.output_path,
+        cal_output,
         filter=despeckle_filter,
         window=despeckle_window,
         output=str(out_dir / f"{input_path.stem}_cal_despeckled.tif"),
     )
-    failure = _stage_failed(
-        despeck_result, "standard_grd_preprocessing_pipeline", "despeckle"
-    )
+    failure = _stage_failed(despeck_result, name, "despeckle")
     if failure:
-        failure.stages.insert(0, cal_result)
+        failure.stages = stages + failure.stages
         return failure
+    stages.append(despeck_result)
+
+    final = despeck_result.output_path
+    if units == "linear power":
+        final = _linear_to_db(final, out_dir / f"{input_path.stem}_cal_despeckled_db.tif")
 
     return PipelineResult(
         success=True,
-        final_output=despeck_result.output_path,
-        stages=[cal_result, despeck_result],
-        metadata={"output_type": output_type, "despeckle_filter": despeckle_filter},
+        final_output=final,
+        stages=stages,
+        metadata={
+            "output_type": output_type,
+            "despeckle_filter": despeckle_filter,
+            "calibration": calibration_note,
+            "input_is_calibrated": bool(input_is_calibrated),
+        },
     )
 
 
@@ -162,6 +239,7 @@ def flood_mapping_pipeline(
     threshold: float = -15.0,
     output_dir: str | Path | None = None,
     change_threshold_db: float | None = None,
+    input_is_calibrated: bool | None = None,
 ) -> PipelineResult:
     """
     Real, standard flood mapping: calibrate + despeckle the flood-event
@@ -187,6 +265,9 @@ def flood_mapping_pipeline(
         Passed through to flood_map(). Minimum change in dB that flags a
         pixel when ``reference_path`` is given. Omitting it in change mode
         falls back to flood_map()'s deprecated ``abs(threshold * 0.5)``.
+    input_is_calibrated : bool, optional
+        Passed to standard_grd_preprocessing_pipeline() for both dates
+        (None detects already-calibrated inputs from their tags).
 
     Returns
     -------
@@ -197,7 +278,8 @@ def flood_mapping_pipeline(
     out_dir = Path(output_dir) if output_dir else input_path.parent
 
     prep = standard_grd_preprocessing_pipeline(
-        processor, input_path, output_type="sigma0", output_dir=out_dir
+        processor, input_path, output_type="sigma0", output_dir=out_dir,
+        input_is_calibrated=input_is_calibrated,
     )
     if not prep.success:
         return prep
@@ -206,7 +288,8 @@ def flood_mapping_pipeline(
     reference_prepared = None
     if reference_path is not None:
         ref_prep = standard_grd_preprocessing_pipeline(
-            processor, Path(reference_path), output_type="sigma0", output_dir=out_dir
+            processor, Path(reference_path), output_type="sigma0", output_dir=out_dir,
+            input_is_calibrated=input_is_calibrated,
         )
         if not ref_prep.success:
             ref_prep.stages = stages + ref_prep.stages
@@ -245,6 +328,7 @@ def change_detection_pipeline(
     post_path: str | Path,
     change_threshold_db: float = 3.0,
     output_dir: str | Path | None = None,
+    input_is_calibrated: bool | None = None,
 ) -> PipelineResult:
     """
     Real, standard bi-temporal SAR amplitude change detection: calibrate
@@ -274,6 +358,8 @@ def change_detection_pipeline(
         default -- lower values are more sensitive but more prone to
         false positives from residual speckle even after filtering.
     output_dir : str or Path, optional
+    input_is_calibrated : bool, optional
+        Passed to standard_grd_preprocessing_pipeline() for both dates.
 
     Returns
     -------
@@ -290,12 +376,14 @@ def change_detection_pipeline(
     out_dir = Path(output_dir) if output_dir else pre_path.parent
 
     pre_prep = standard_grd_preprocessing_pipeline(
-        processor, pre_path, output_dir=out_dir
+        processor, pre_path, output_dir=out_dir,
+        input_is_calibrated=input_is_calibrated,
     )
     if not pre_prep.success:
         return pre_prep
     post_prep = standard_grd_preprocessing_pipeline(
-        processor, post_path, output_dir=out_dir
+        processor, post_path, output_dir=out_dir,
+        input_is_calibrated=input_is_calibrated,
     )
     if not post_prep.success:
         post_prep.stages = pre_prep.stages + post_prep.stages

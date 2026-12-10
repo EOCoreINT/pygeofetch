@@ -67,11 +67,46 @@ def despeckle_cmd(input, filter_name, window, looks, output):
     "--output-type", default="sigma0", type=click.Choice(["sigma0", "gamma0", "beta0"])
 )
 @click.option("--db/--linear", "in_db", default=True, show_default=True)
+@click.option(
+    "--calibration-constant",
+    default=None,
+    type=float,
+    help="Calibration constant A for a generic DN raster (sigma0 = DN^2 / A^2). "
+    "Not needed for a Sentinel-1 .zip/.SAFE, which uses its own LUTs.",
+)
+@click.option(
+    "--incidence-angle",
+    default=None,
+    help="Incidence angle for gamma0/beta0 on a generic raster: degrees, or a raster path.",
+)
+@click.option(
+    "--approximate",
+    is_flag=True,
+    default=False,
+    help="Allow gamma0/beta0 with a fixed nominal 38 deg incidence angle.",
+)
+@click.option("--polarisation", default="VV", show_default=True,
+              help="Band to calibrate from a Sentinel-1 product.")
 @click.option("--output", "-o", default=None)
-def calibrate_cmd(input, output_type, in_db, output):
+def calibrate_cmd(input, output_type, in_db, calibration_constant, incidence_angle,
+                  approximate, polarisation, output):
     """Radiometric calibration: DN → sigma0/gamma0/beta0 backscatter coefficient."""
     e = _engine()
-    r = e.sar.calibrate(input, output_type=output_type, in_db=in_db, output=output)
+    if incidence_angle is not None:
+        try:
+            incidence_angle = float(incidence_angle)
+        except ValueError:
+            pass  # a raster path
+    r = e.sar.calibrate(
+        input,
+        output_type=output_type,
+        in_db=in_db,
+        output=output,
+        calibration_constant=calibration_constant,
+        incidence_angle=incidence_angle,
+        approximate=True if approximate else None,
+        polarisation=polarisation,
+    )
     _pr(r, f"calibrate ({output_type}, {'dB' if in_db else 'linear'})")
 
 

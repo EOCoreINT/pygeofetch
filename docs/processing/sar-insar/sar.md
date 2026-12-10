@@ -76,21 +76,37 @@ smoothing).
 ### Radiometric calibration
 
 ```python
-client.sar.calibrate(input, output_type="sigma0", in_db=True, output=None)
+client.sar.calibrate(
+    input, output_type="sigma0", output=None, in_db=True,
+    calibration_constant=None, incidence_angle=None, approximate=None,
+    polarisation="VV", remove_noise=True,
+)
 ```
 
-Converts SAR digital numbers (DN) to backscatter coefficients:
-`sigma0 = DN² / A²`.
+Converts SAR digital numbers (DN) to a backscatter coefficient. Which route is used depends on
+the input:
 
-:::{warning}
+| Input | What happens |
+|---|---|
+| Sentinel-1 product (`S1?_*.zip` or `.SAFE`) | Calibrated with the product's own annotation LUTs and thermal-noise removal (`GRDExtractor.extract_sigma0`): `(DN² − N) / A²`, both LUTs interpolated to every pixel. `gamma0` uses the product's `gamma` LUT (ellipsoid incidence per pixel; not terrain-flattened). |
+| Generic DN raster with `calibration_constant=A` | `sigma0 = DN² / A²`. |
+| Generic DN raster without a constant | **Deprecated.** `A = 1`, so the output is `DN²`, not a calibrated coefficient. A `DeprecationWarning` is raised and `metadata["radiometrically_calibrated"]` is `False`. Adequate only for relative, same-scene comparisons. |
+| A bare Sentinel-1 measurement band (for example from `GRDExtractor.extract_band`) | Refused: calibrate the product instead, or pass `calibration_constant`. |
+| A raster already calibrated by pygeofetch (`CALIBRATION` tag) | Refused, so a dB raster is never squared again. |
 
-**Limitation.** The calibration constant `A` is fixed at `1.0` (identity). It is not a
-per-scene calibration look-up table read from the Sentinel-1 annotation XML, which absolute
-radiometric accuracy requires. `gamma0` and `beta0` use a **fixed nominal incidence angle**
-(38°) rather than the per-pixel local incidence angle from a DEM. This is adequate for
-*relative* comparisons within one scene (flood detection and change detection, which is what
-every pipeline below uses it for). It is **not** adequate for absolute, cross-scene
-radiometric work. That would need the Sentinel-1 calibration vectors and a terrain model.
+For generic rasters, `gamma0 = sigma0 / cos θ` and `beta0 = sigma0 / sin θ` need the incidence
+angle θ. Pass `incidence_angle` in degrees, either as a number or as a raster (it is collocated
+onto the input grid). `approximate=True` uses a fixed 38° for every pixel instead; Sentinel-1
+IW incidence spans about 30–46° across the swath, so this is off by up to about 1.5 dB at the
+swath edges, and the call warns and sets `metadata["approximate"]`. Omitting both is
+deprecated and behaves like `approximate=True`.
+
+Every output carries `CALIBRATION` and `UNITS` tags. The SAR pipelines read them and skip
+calibration for inputs that are already calibrated (`input_is_calibrated`, auto-detected).
+
+:::{note}
+Before 2.8.0, `gamma0` was computed as `sigma0 · cos θ` instead of `sigma0 / cos θ`, which is
+about 2.1 dB too low at 38°. Results from `output_type="gamma0"` change accordingly.
 :::
 ### Flood mapping
 

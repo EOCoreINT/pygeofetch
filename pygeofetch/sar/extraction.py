@@ -442,7 +442,22 @@ class GRDExtractor:
             logger.error("Could not read %s: %s", zip_path.name, exc)
             return None
 
-        return georeference_via_gcps_if_needed(raw_path)
+        out = georeference_via_gcps_if_needed(raw_path)
+        try:
+            import rasterio
+
+            with rasterio.open(out, "r+") as ds:
+                # Lets calibrate() recognise a bare measurement band, which
+                # must not be "calibrated" without the product's LUTs.
+                ds.update_tags(
+                    SENSOR="SENTINEL-1",
+                    POLARISATION=self._pol.upper(),
+                    SOURCE_PRODUCT=zip_path.name,
+                    UNITS="DN",
+                )
+        except Exception as exc:  # noqa: BLE001 — tags are advisory
+            logger.warning("Could not tag %s: %s", Path(out).name, exc)
+        return out
 
     # ── Calibrated sigma0 (thermal-noise removal + radiometric calibration) ──
 

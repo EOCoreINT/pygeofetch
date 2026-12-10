@@ -1633,6 +1633,10 @@ pygeofetch sar calibrate [OPTIONS] INPUT
 |---|---|---|---|
 | `--output-type` | one of: sigma0, gamma0, beta0 | `sigma0` |  |
 | `--db`, `--linear` | flag | `True` |  |
+| `--calibration-constant` | float |  | Calibration constant A for a generic DN raster (sigma0 = DN^2 / A^2). Not needed for a Sentinel-1 .zip/.SAFE, which uses its own LUTs. |
+| `--incidence-angle` | text |  | Incidence angle for gamma0/beta0 on a generic raster: degrees, or a raster path. |
+| `--approximate` | flag |  | Allow gamma0/beta0 with a fixed nominal 38 deg incidence angle. |
+| `--polarisation` | text | `VV` | Band to calibrate from a Sentinel-1 product. |
 | `--output`, `-o` | text |  |  |
 
 ### `sar flood-map`
