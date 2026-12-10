@@ -235,7 +235,9 @@ class SARProcessor:
             input:     SAR raster in dB (VV or VH polarisation).
             threshold: Absolute mode (no ``reference``): backscatter below
                      this many dB = water (typical -15 to -20 dB).
-            output:    Output binary mask (1=water, 0=land, 255=nodata).
+            output:    Output mask (uint8): 1=water, 0=land, 255=nodata. A pixel
+                     is nodata if it is NaN/nodata in ``input`` or (change
+                     mode) in ``reference``; it is never written as land.
             reference: Optional pre-event reference (dB) for change-based
                      detection. The change is ``reference - input`` in dB,
                      i.e. ``-10*log10(post/pre)`` in linear power.
@@ -294,7 +296,12 @@ class SARProcessor:
             valid &= data != float(nodata)
 
         if reference is not None:
-            ref_d, _, _ = self._read(Path(reference), ref_shape=data.shape)
+            ref_d, _, ref_nodata = self._read(Path(reference), ref_shape=data.shape)
+            # A pixel is only classifiable where BOTH dates are valid.
+            ref_valid = np.isfinite(ref_d)
+            if ref_nodata is not None:
+                ref_valid &= ref_d != float(ref_nodata)
+            valid &= ref_valid
             change = ref_d - data  # positive = backscatter dropped (open water)
             if change_threshold_db is None:
                 change_threshold = abs(threshold * 0.5)
@@ -319,8 +326,13 @@ class SARProcessor:
         else:
             water_mask = (data < threshold) & valid
 
+        # 1 = water, 0 = land, 255 = nodata. Invalid pixels (input or
+        # reference nodata/NaN) must never be written as 0 (land).
         result = water_mask.astype(np.uint8)
-        water_pct = 100 * np.sum(water_mask) / (np.sum(valid) + 1e-10)
+        result[~valid] = 255
+        n_valid = int(np.sum(valid))
+        n_water = int(np.sum(water_mask))
+        water_pct = 100 * n_water / (n_valid + 1e-10)
 
         # Write uint8 binary mask — use a clean profile, not float profile
         clean = {
@@ -342,6 +354,10 @@ class SARProcessor:
         metadata: Dict[str, Any] = {
             "threshold_db": threshold,
             "water_pct": round(float(water_pct), 2),
+            "water_pixels": n_water,
+            "land_pixels": n_valid - n_water,
+            "nodata_pixels": int(valid.size - n_valid),
+            "nodata_value": 255,
         }
         if reference is not None:
             metadata["detect_direction"] = detect_direction

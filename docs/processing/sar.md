@@ -144,6 +144,12 @@ default `threshold=-15` that means a 7.5 dB change, and flagging a 3 dB drop
 needed `threshold=-6`. Pass `change_threshold_db` explicitly.
 :::
 
+The output is a `uint8` mask: `1` water, `0` land, `255` nodata. A pixel is nodata when it
+is NaN or nodata in the input or, in change mode, in the reference; it is never written as
+land. `result.metadata` reports `water_pixels`, `land_pixels` and `nodata_pixels`, and
+`water_pct` is a percentage of valid pixels. The change, coherence-disturbance and
+bright-target pipelines below follow the same convention.
+
 `detect_direction` matters more than it might look:
 
 | Value | Detects | Why |
