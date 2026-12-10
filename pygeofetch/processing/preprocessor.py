@@ -13,6 +13,7 @@ import logging
 from pathlib import Path
 from typing import Any
 
+from pygeofetch.processing import provenance as _provenance
 from pygeofetch.processing.base import (
     ProcessingResult,
     _require_numpy,
@@ -1928,11 +1929,18 @@ class Preprocessor:
             details.append({"input": str(path), **info})
 
         logger.info("Collocated %d raster(s) onto %s", len(outputs), master_path.name)
-        return ProcessingResult(
-            success=True,
-            operation="collocate",
-            input_path=master_path,
-            output_path=outputs[0],
-            metadata={"outputs": outputs, "details": details,
-                      "master": str(master_path)},
+        return _provenance.record(
+            ProcessingResult(
+                success=True,
+                operation="collocate",
+                input_path=master_path,
+                output_path=outputs[0],
+                metadata={"outputs": outputs, "details": details,
+                          "master": str(master_path)},
+            ),
+            'preprocess.collocate',
+            parameters={"resampling": resampling, "input_scale": input_scale, "suffix": suffix},
+            inputs=[("master", master_path)] + [("input", p_) for p_ in src_paths],
+            ancillary={"details": details},
+            extra_outputs=outputs[1:],
         )

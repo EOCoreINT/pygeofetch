@@ -11,6 +11,7 @@ at every pixel. No real scene or study area is involved.
 
 from __future__ import annotations
 
+import os
 import warnings
 import zipfile
 
@@ -357,3 +358,17 @@ def test_cli_calibrate_with_constant(tmp_path):
     assert res.exit_code == 0, res.output
     got, tags, _ = _read(out)
     np.testing.assert_allclose(got, 10 * np.log10(4.0), atol=1e-5)
+
+
+def test_product_calibration_sidecar_names_lut_and_product(product, tmp_path):
+    from pygeofetch.processing import provenance
+
+    zpath, _ = product
+    r = SARProcessor().calibrate(zpath, output_type="gamma0",
+                                 output=str(tmp_path / "g0.tif"))
+    assert r.success, r.error
+    doc = provenance.read_sidecar(r.output_path)
+    assert doc["operation"] == "sar.calibrate"
+    assert doc["ancillary"]["calibration_lut"] == "gamma"
+    assert doc["ancillary"]["source_product"] == os.path.basename(zpath)
+    assert doc["inputs"][0]["role"] == "product"

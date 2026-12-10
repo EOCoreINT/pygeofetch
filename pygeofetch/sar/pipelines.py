@@ -55,6 +55,16 @@ def _read_valid(src: Any, np: Any) -> tuple:
     return data, valid
 
 
+def _sidecar(output: Path, operation: str, parameters: dict, inputs: list) -> None:
+    """Provenance sidecar for a file a pipeline writes itself (never raises)."""
+    from pygeofetch.processing import provenance
+
+    try:
+        provenance.write_sidecar(output, operation, parameters, inputs)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Could not write provenance for %s: %s", output, exc)
+
+
 def _raster_tags(path: Path) -> dict:
     """Dataset tags, or {} if the file cannot be opened (the stage that
     actually reads it then reports the failure)."""
@@ -83,6 +93,7 @@ def _linear_to_db(src_path: Path, out_path: Path) -> Path:
     with rasterio.open(out_path, "w", **profile) as dst:
         dst.write(out, 1)
         dst.update_tags(**{**tags, "UNITS": "dB"})
+    _sidecar(Path(out_path), "sar.linear_to_db", {}, [("input", Path(src_path))])
     return Path(out_path)
 
 
@@ -442,6 +453,10 @@ def change_detection_pipeline(
     mask_profile.update(dtype="uint8", nodata=255)
     with rasterio.open(mask_path, "w", **mask_profile) as dst:
         dst.write(change_mask, 1)
+    _inputs = [("pre", Path(pre_prep.final_output)), ("post", Path(post_prep.final_output))]
+    _sidecar(change_path, "sar.change_detection.change_db", {}, _inputs)
+    _sidecar(mask_path, "sar.change_detection.mask",
+             {"change_threshold_db": change_threshold_db}, _inputs)
 
     n_changed = int((change_mask == 1).sum())
     logger.info(
@@ -537,6 +552,9 @@ def coherence_disturbance_pipeline(
     mask_profile.update(dtype="uint8", nodata=255)
     with rasterio.open(mask_path, "w", **mask_profile) as dst:
         dst.write(disturbance_mask, 1)
+    _sidecar(mask_path, "sar.coherence_disturbance.mask",
+             {"coherence_threshold": coherence_threshold},
+             [("coherence", Path(coh_result.output_path))])
 
     n_disturbed = int((disturbance_mask == 1).sum())
     logger.info(
@@ -684,6 +702,10 @@ def bright_target_detection_pipeline(
     mask_profile.update(dtype="uint8", nodata=255)
     with rasterio.open(mask_path, "w", **mask_profile) as dst:
         dst.write(detection_mask, 1)
+    _sidecar(mask_path, "sar.bright_target.mask",
+             {"guard_window": guard_window, "background_window": background_window,
+              "k_factor": k_factor},
+             [("calibrated", Path(cal_result.output_path))])
 
     n_targets = int((detection_mask == 1).sum())
     logger.info(
