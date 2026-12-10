@@ -150,6 +150,44 @@ calibration for inputs that are already calibrated (`input_is_calibrated`, auto-
 Before 2.8.0, `gamma0` was computed as `sigma0 · cos θ` instead of `sigma0 / cos θ`, which is
 about 2.1 dB too low at 38°. Results from `output_type="gamma0"` change accordingly.
 :::
+### Automatic thresholds
+
+A fixed threshold such as −15 dB is wrong for many scenes: it depends on incidence angle,
+polarisation, wind and land cover. `client.sar.threshold` estimates one from the image, in dB
+(linear or amplitude inputs are converted):
+
+```python
+r = client.sar.threshold("sigma0_vv_tc_db.tif")          # method="split" by default
+r.metadata["threshold_db"], r.metadata["tiles_used"]
+client.sar.flood_map("sigma0_vv_tc_db.tif", threshold=r.metadata["threshold_db"])
+```
+
+| Method | What it does | When |
+|---|---|---|
+| `"split"` (default) | Fits two Gaussians to every tile (half-overlapping, `tile=100` px) and keeps the tiles where they are clearly separated (Ashman's D ≥ 2) and each takes at least 10% of the tile. Then it thresholds the pooled pixels with Kittler–Illingworth and moves the threshold to the scene's own water fraction (`prior="scene"`). After Martinis et al. (2009) and Chini et al. (2017). | Most scenes, including those where water is a small part of the image |
+| `"ki"` | Kittler–Illingworth minimum error: two Gaussian classes of unequal spread, whole image | Scenes with plenty of water |
+| `"otsu"` | Otsu: maximum between-class variance, whole image | Comparison only: poor when one class is small |
+
+If the image holds no two separable classes, `split` fails with an explanation rather than
+returning a number: the scene may have no water, or the tile size may not suit it. Ashman's D is
+taken from the fitted mixture, because a hard split of a single Gaussian at any threshold already
+scores about 2.7.
+
+On speckled 4-look test scenes (water −20 dB, land −9 dB), the misclassified fraction compares with
+the best possible threshold as follows:
+
+| Water in scene | Best possible | `split` | `ki` | `otsu` |
+|---|---|---|---|---|
+| 40% | 0.9% | 1.5% | 1.4% | 1.3% |
+| 15% | 0.8% | 1.4% | 1.3% | 2.0% |
+| 3% | 0.5% | 0.9% | 0.9% | 21% |
+| 0.5% | 0.2% | 0.6% | 0.6% | 39% |
+
+The remaining excess comes from speckle: in dB the classes are not quite Gaussian (land has a
+heavier dark tail). Cleanup and masks (3.3, 3.6) reduce it further.
+
+Command line: `pygeofetch sar threshold sigma0_vv_tc_db.tif --method split`.
+
 ### Flood mapping
 
 ```python

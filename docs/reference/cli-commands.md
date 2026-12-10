@@ -1599,6 +1599,7 @@ SAR despeckling, calibration, flood mapping and coherence.
 | [`sar coherence`](#sar-coherence) | Interferometric coherence between two co-registered SAR images. |
 | [`sar orbit`](#sar-orbit) | Download (or reuse) the orbit file for a Sentinel-1 product name. |
 | [`sar terrain-correct`](#sar-terrain-correct) | Calibrate and terrain-correct a Sentinel-1 GRD .SAFE.zip (range-Doppler). |
+| [`sar threshold`](#sar-threshold) | Automatic water/land threshold (dB) of a backscatter raster. |
 
 ### `sar despeckle`
 
@@ -1725,6 +1726,25 @@ pygeofetch sar terrain-correct [OPTIONS] PRODUCT
 | `--mask` | flag |  | Also write the layover/shadow mask (<output>_mask.tif). |
 | `--lia` | flag |  | Also write the local incidence angle (<output>_lia.tif). |
 | `--oversample` | integer | `1` | DEM facets per output pixel and axis for gamma0_T and the mask. |
+
+### `sar threshold`
+
+Automatic water/land threshold (dB) of a backscatter raster.
+
+```text
+pygeofetch sar threshold [OPTIONS] INPUT
+```
+
+| Argument | |
+|---|---|
+| `INPUT` | required |
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| `--method` | one of: split, ki, otsu | `split` |  |
+| `--scale` | one of: db, linear, amplitude |  | Input scale; default the UNITS tag. |
+| `--tile` | integer | `100` | split: tile size in pixels. |
+| `--prior` | one of: scene, balanced | `scene` | split: class proportions of the threshold. |
 
 ## `dem`
 
