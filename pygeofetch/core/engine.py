@@ -752,6 +752,10 @@ class PyGeoFetch:
             output_dir:   Cache directory for orbit files. Created if absent.
             orbit_type:   "precise" (recommended for InSAR, 21-day delay)
                           | "restituted" (~3-hour delay, near-real-time)
+                          | "auto" (precise if published, else restituted)
+
+        ``client.sar.get_orbit()`` returns an OrbitFile (path, kind, id,
+        validity window) and raises instead of returning None.
 
         Returns:
             Absolute path to orbit file as string, or None if not available.

@@ -231,6 +231,9 @@ GeoTIFFs, instead of downloading whole scenes. Supported for providers that serv
 
 **`fetch_orbit_file(product_name: str, output_dir: str = "./orbits/", orbit_type: str = "precise") -> str | None`**
 Downloads a Sentinel-1 precise/restituted orbit file, extracts the `.EOF` automatically.
+`orbit_type="auto"` takes the precise orbit if published, else the restituted one. For an
+`OrbitFile` (path, kind, id, validity) that raises instead of returning `None`, use
+`client.sar.get_orbit()` — see [SAR processing](../processing/sar-insar/sar.md#orbit-files).
 
 **`pipeline(name: str) -> ProcessingPipeline`**
 Creates a chainable processing pipeline over one file — see

@@ -1597,6 +1597,7 @@ SAR despeckling, calibration, flood mapping and coherence.
 | [`sar calibrate`](#sar-calibrate) | Radiometric calibration: DN → sigma0/gamma0/beta0 backscatter coefficient. |
 | [`sar flood-map`](#sar-flood-map) | Flood mapping from SAR backscatter (simple threshold or change-based). |
 | [`sar coherence`](#sar-coherence) | Interferometric coherence between two co-registered SAR images. |
+| [`sar orbit`](#sar-orbit) | Download (or reuse) the orbit file for a Sentinel-1 product name. |
 
 ### `sar despeckle`
 
@@ -1677,6 +1678,23 @@ pygeofetch sar coherence [OPTIONS] IMAGE1 IMAGE2
 |---|---|---|---|
 | `--window`, `-w` | integer | `7` |  |
 | `--output`, `-o` | text |  |  |
+
+### `sar orbit`
+
+Download (or reuse) the orbit file for a Sentinel-1 product name.
+
+```text
+pygeofetch sar orbit [OPTIONS] PRODUCT
+```
+
+| Argument | |
+|---|---|
+| `PRODUCT` | required |
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| `--kind` | one of: auto, precise, restituted | `auto` | auto: precise (POEORB) if published, else restituted (RESORB). |
+| `--cache-dir` | text |  | Orbit cache. Default: $PYGEOFETCH_ORBIT_DIR or ~/.pygeofetch/orbits. |
 
 ## `optical`
 

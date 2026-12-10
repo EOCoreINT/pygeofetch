@@ -169,3 +169,23 @@ def coherence_cmd(image1, image2, window, output):
     e = _engine()
     r = e.sar.coherence(image1, image2, window=window, output=output)
     _pr(r, "coherence")
+
+
+@sar.command("orbit")
+@click.argument("product")
+@click.option("--kind", type=click.Choice(["auto", "precise", "restituted"]),
+              default="auto", show_default=True,
+              help="auto: precise (POEORB) if published, else restituted (RESORB).")
+@click.option("--cache-dir", default=None,
+              help="Orbit cache. Default: $PYGEOFETCH_ORBIT_DIR or ~/.pygeofetch/orbits.")
+def orbit_cmd(product, kind, cache_dir):
+    """Download (or reuse) the orbit file for a Sentinel-1 product name."""
+    from pygeofetch.core.orbits import OrbitNotFoundError, get_orbit
+
+    try:
+        orbit = get_orbit(product, kind=kind, cache_dir=cache_dir)
+    except (OrbitNotFoundError, ValueError) as exc:
+        raise click.ClickException(str(exc)) from exc
+    click.echo(f"{orbit.kind}: {orbit.path}")
+    click.echo(f"valid {orbit.validity_start.isoformat()} .. "
+               f"{orbit.validity_stop.isoformat()}")
