@@ -10,9 +10,9 @@ raw, uncalibrated, non-despeckled DN values gives poor, unreliable
 results -- a real, common mistake this module's pipelines prevent by
 construction).
 
-Each pipeline uses the facade `pygeofetch.sar.SARProcessor` (not
-`pygeofetch.processing.sar` directly), so it transparently works with
-whichever backend (native/sarxarray/ost) the caller configures.
+Each pipeline takes a SARProcessor instance (`pygeofetch.sar.SARProcessor`,
+which is the same class as `pygeofetch.processing.sar.SARProcessor`) or
+any object with the same methods.
 
 Real, honest limitation carried over from the underlying `calibrate()`
 implementation, not introduced here: Sentinel-1 GRD radiometric

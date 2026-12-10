@@ -356,34 +356,37 @@ class SARProcessor:
         Example::
 
             result = client.sar.coherence("slc_20260601.tif", "slc_20260613.tif")
+
+        The estimator is the shared one in
+        :func:`pygeofetch.utils.sar_math.estimate_interferometric_coherence`.
         """
-        ndimage = _require_scipy()
         np = _require_numpy()
         rasterio = _require_rasterio()
+
+        from pygeofetch.utils.sar_math import estimate_interferometric_coherence
 
         inp1, inp2 = Path(image1), Path(image2)
         out_path = _resolve_output(inp1, output, "coherence")
 
-        # Read — complex GeoTIFFs report dtype complex64
+        # Complex bands are read directly with rasterio. _safe_read_band
+        # casts to real float32, which drops the imaginary part (the phase).
         with rasterio.open(inp1) as src:
             profile = src.profile.copy()
-            if src.dtypes[0] == "complex64":
-                s1 = (
-                    _safe_read_band(inp1, band=1)[0]
-                    .view(np.complex64)
-                    .reshape(src.height, src.width)
-                )
+            if src.dtypes[0].startswith("complex"):
+                s1 = src.read(1)
             else:
                 s1_r, _, _ = _safe_read_band(inp1, band=1)
                 s1 = s1_r.astype(np.float32) + 0j
 
         with rasterio.open(inp2) as src2:
-            if src2.dtypes[0] == "complex64":
-                s2 = (
-                    _safe_read_band(inp2, band=1)[0]
-                    .view(np.complex64)
-                    .reshape(src2.height, src2.width)
-                )
+            if src2.dtypes[0].startswith("complex"):
+                s2 = src2.read(1)
+                if s2.shape != s1.shape:
+                    raise ValueError(
+                        f"coherence: complex SLC shape mismatch {s1.shape} vs "
+                        f"{s2.shape} -- co-register onto the same grid first "
+                        f"(resampling a complex raster would corrupt its phase)."
+                    )
             else:
                 # Resample to s1 shape if needed
                 s2_r, _, _ = _safe_read_band(
@@ -391,18 +394,7 @@ class SARProcessor:
                 )
                 s2 = s2_r.astype(np.float32) + 0j
 
-        # Interferogram
-        inter = s1 * np.conj(s2)
-        num = np.abs(
-            ndimage.uniform_filter(inter.real, size=window)
-            + 1j * ndimage.uniform_filter(inter.imag, size=window)
-        )
-        denom = np.sqrt(
-            ndimage.uniform_filter(np.abs(s1) ** 2, size=window)
-            * ndimage.uniform_filter(np.abs(s2) ** 2, size=window)
-            + 1e-10
-        )
-        coh = np.clip(num / denom, 0.0, 1.0).astype(np.float32)
+        coh = estimate_interferometric_coherence(s1, s2, window=window)
 
         _safe_write_band(coh, profile, out_path, nodata=-1.0)
         mean_coh = float(coh[coh >= 0].mean()) if (coh >= 0).any() else 0.0
