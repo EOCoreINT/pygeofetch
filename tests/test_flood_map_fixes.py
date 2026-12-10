@@ -131,3 +131,98 @@ class TestChangeThresholdDb:
         assert res.exit_code == 0, res.output
         mask, _ = _read(out)
         assert (mask == 1).all()
+
+
+# ── P1.3 nodata is never classified ──────────────────────────────────────
+
+
+class TestFloodMapNodata:
+    def _scene(self):
+        data = np.full((10, 10), -20.0)  # all water in absolute mode
+        data[5:, 5:] = -5.0  # land quadrant
+        return data
+
+    def test_input_nodata_corner_is_255_absolute_mode(self, tmp_path):
+        data = self._scene()
+        data[:3, :3] = -9999.0
+        post = _write(tmp_path / "post.tif", data, nodata=-9999.0)
+        r = SARProcessor().flood_map(post, threshold=-15.0,
+                                     output=str(tmp_path / "m.tif"))
+        assert r.success, r.error
+        mask, nd = _read(r.output_path)
+        assert nd == 255
+        assert (mask[:3, :3] == 255).all()
+        valid = mask != 255
+        assert set(np.unique(mask[valid])) <= {0, 1}
+        md = r.metadata
+        assert md["nodata_pixels"] == 9
+        assert md["water_pixels"] + md["land_pixels"] + md["nodata_pixels"] == 100
+        assert md["land_pixels"] == int((mask == 0).sum()) == 25
+
+    def test_nan_input_is_255(self, tmp_path):
+        data = self._scene()
+        data[0, :] = np.nan
+        post = _write(tmp_path / "post.tif", data)  # no declared nodata
+        r = SARProcessor().flood_map(post, threshold=-15.0,
+                                     output=str(tmp_path / "m.tif"))
+        mask, _ = _read(r.output_path)
+        assert (mask[0, :] == 255).all()
+        assert r.metadata["nodata_pixels"] == 10
+
+    def test_reference_nodata_is_intersected(self, tmp_path):
+        pre = np.full((10, 10), 10.0)
+        pre[:, :2] = -9999.0  # reference missing a strip
+        post = np.full((10, 10), 2.0)  # 8 dB drop everywhere
+        ref = _write(tmp_path / "pre.tif", pre, nodata=-9999.0)
+        p = _write(tmp_path / "post.tif", post)
+        for direction in ("decrease", "increase", "both"):
+            r = SARProcessor().flood_map(
+                p, reference=ref, change_threshold_db=3.0,
+                detect_direction=direction,
+                output=str(tmp_path / f"m_{direction}.tif"),
+            )
+            assert r.success, r.error
+            mask, _ = _read(r.output_path)
+            assert (mask[:, :2] == 255).all(), direction
+            assert r.metadata["nodata_pixels"] == 20
+            # percentages are of valid pixels only
+            if direction == "decrease":
+                assert r.metadata["water_pct"] == 100.0
+            if direction == "increase":
+                assert r.metadata["water_pct"] == 0.0
+                assert (mask[:, 2:] == 0).all()
+
+
+class TestPipelineMasksNodata:
+    """The other SAR pipelines declared nodata=255 but wrote nodata as 0."""
+
+    def _dn(self, value, nodata_corner):
+        rng = np.random.default_rng(7)
+        dn = np.abs(rng.normal(value, 5.0, (30, 30)))
+        dn[:6, :6] = -9999.0 if nodata_corner else dn[:6, :6]
+        return dn
+
+    def test_change_detection_mask_marks_nodata_255(self, tmp_path):
+        from pygeofetch.sar.pipelines import change_detection_pipeline
+
+        pre = _write(tmp_path / "pre.tif", self._dn(500.0, True), nodata=-9999.0)
+        post = _write(tmp_path / "post.tif", self._dn(100.0, False), nodata=-9999.0)
+        res = change_detection_pipeline(SARProcessor(), pre, post,
+                                        change_threshold_db=3.0,
+                                        output_dir=tmp_path / "out")
+        assert res.success, res.error
+        mask, nd = _read(res.metadata["change_mask_path"])
+        assert nd == 255
+        assert (mask[:6, :6] == 255).all()
+        assert set(np.unique(mask[mask != 255])) <= {0, 1}
+        assert res.metadata["n_nodata_pixels"] >= 36
+
+    def test_cfar_mask_marks_nodata_255(self, tmp_path):
+        from pygeofetch.sar.pipelines import bright_target_detection_pipeline
+
+        dn = _write(tmp_path / "dn.tif", self._dn(100.0, True), nodata=-9999.0)
+        res = bright_target_detection_pipeline(SARProcessor(), dn,
+                                               output_dir=tmp_path / "out")
+        assert res.success, res.error
+        mask, _ = _read(res.metadata["detection_mask_path"])
+        assert (mask[:6, :6] == 255).all()

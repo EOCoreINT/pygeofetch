@@ -49,6 +49,15 @@ class PipelineResult:
     error: str | None = None
 
 
+def _read_valid(src: Any, np: Any) -> tuple:
+    """Read band 1 as float64 plus a validity mask (finite and != nodata)."""
+    data = src.read(1).astype(np.float64)
+    valid = np.isfinite(data)
+    if src.nodata is not None and np.isfinite(src.nodata):
+        valid &= data != float(src.nodata)
+    return data, valid
+
+
 def _stage_failed(
     result: Any, pipeline_name: str, stage_name: str
 ) -> PipelineResult | None:
@@ -182,7 +191,7 @@ def flood_mapping_pipeline(
     Returns
     -------
     PipelineResult
-        `final_output` is the real binary flood mask (1=water, 0=land).
+        `final_output` is the flood mask (1=water, 0=land, 255=nodata).
     """
     input_path = Path(input_path)
     out_dir = Path(output_dir) if output_dir else input_path.parent
@@ -294,10 +303,10 @@ def change_detection_pipeline(
     stages = pre_prep.stages + post_prep.stages
 
     with rasterio.open(pre_prep.final_output) as src:
-        pre_data = src.read(1).astype(np.float64)
+        pre_data, pre_valid = _read_valid(src, np)
         profile = src.profile.copy()
     with rasterio.open(post_prep.final_output) as src:
-        post_data = src.read(1).astype(np.float64)
+        post_data, post_valid = _read_valid(src, np)
 
     if pre_data.shape != post_data.shape:
         return PipelineResult(
@@ -310,12 +319,14 @@ def change_detection_pipeline(
             ),
         )
 
-    change_db = post_data - pre_data
-    change_mask = (np.abs(change_db) > change_threshold_db).astype(np.uint8)
+    valid = pre_valid & post_valid
+    change_db = np.where(valid, post_data - pre_data, np.nan)
+    change_mask = ((np.abs(change_db) > change_threshold_db) & valid).astype(np.uint8)
+    change_mask[~valid] = 255  # nodata, never "unchanged"
 
     change_path = out_dir / f"{post_path.stem}_change_db.tif"
     mask_path = out_dir / f"{post_path.stem}_change_mask.tif"
-    profile.update(dtype="float32", count=1, nodata=None)
+    profile.update(dtype="float32", count=1, nodata=float("nan"))
     with rasterio.open(change_path, "w", **profile) as dst:
         dst.write(change_db.astype(np.float32), 1)
     mask_profile = dict(profile)
@@ -323,7 +334,7 @@ def change_detection_pipeline(
     with rasterio.open(mask_path, "w", **mask_profile) as dst:
         dst.write(change_mask, 1)
 
-    n_changed = int(change_mask.sum())
+    n_changed = int((change_mask == 1).sum())
     logger.info(
         "change_detection_pipeline: %d/%d pixels changed by >%.1f dB",
         n_changed,
@@ -339,7 +350,8 @@ def change_detection_pipeline(
             "change_threshold_db": change_threshold_db,
             "change_mask_path": mask_path,
             "n_changed_pixels": n_changed,
-            "pct_changed": round(100.0 * n_changed / change_mask.size, 2),
+            "pct_changed": round(100.0 * n_changed / max(int(valid.sum()), 1), 2),
+            "n_nodata_pixels": int((~valid).sum()),
         },
     )
 
@@ -406,17 +418,18 @@ def coherence_disturbance_pipeline(
         return failure
 
     with rasterio.open(coh_result.output_path) as src:
-        coh = src.read(1)
+        coh, coh_valid = _read_valid(src, np)
         profile = src.profile.copy()
 
-    disturbance_mask = (coh < coherence_threshold).astype(np.uint8)
+    disturbance_mask = ((coh < coherence_threshold) & coh_valid).astype(np.uint8)
+    disturbance_mask[~coh_valid] = 255
     mask_path = out_dir / f"{slc_path_1.stem}_disturbance_mask.tif"
     mask_profile = dict(profile)
     mask_profile.update(dtype="uint8", nodata=255)
     with rasterio.open(mask_path, "w", **mask_profile) as dst:
         dst.write(disturbance_mask, 1)
 
-    n_disturbed = int(disturbance_mask.sum())
+    n_disturbed = int((disturbance_mask == 1).sum())
     logger.info(
         "coherence_disturbance_pipeline: %d/%d pixels below coherence %.2f",
         n_disturbed,
@@ -432,7 +445,10 @@ def coherence_disturbance_pipeline(
             "coherence_threshold": coherence_threshold,
             "disturbance_mask_path": mask_path,
             "n_disturbed_pixels": n_disturbed,
-            "pct_disturbed": round(100.0 * n_disturbed / disturbance_mask.size, 2),
+            "pct_disturbed": round(
+                100.0 * n_disturbed / max(int(coh_valid.sum()), 1), 2
+            ),
+            "n_nodata_pixels": int((~coh_valid).sum()),
         },
     )
 
@@ -525,7 +541,7 @@ def bright_target_detection_pipeline(
         return failure
 
     with rasterio.open(cal_result.output_path) as src:
-        data = src.read(1).astype(np.float64)
+        data, data_valid = _read_valid(src, np)
         profile = src.profile.copy()
 
     # Real CA-CFAR: background stats from the annulus between the guard
@@ -551,7 +567,8 @@ def bright_target_detection_pipeline(
     annulus_std = np.sqrt(annulus_var)
 
     cfar_threshold = annulus_mean + k_factor * annulus_std
-    detection_mask = (data > cfar_threshold).astype(np.uint8)
+    detection_mask = ((data > cfar_threshold) & data_valid).astype(np.uint8)
+    detection_mask[~data_valid] = 255
 
     mask_path = out_dir / f"{input_path.stem}_target_mask.tif"
     mask_profile = dict(profile)
@@ -559,7 +576,7 @@ def bright_target_detection_pipeline(
     with rasterio.open(mask_path, "w", **mask_profile) as dst:
         dst.write(detection_mask, 1)
 
-    n_targets = int(detection_mask.sum())
+    n_targets = int((detection_mask == 1).sum())
     logger.info(
         "bright_target_detection_pipeline: %d candidate target pixels (k=%.1f)",
         n_targets,
@@ -576,5 +593,6 @@ def bright_target_detection_pipeline(
             "k_factor": k_factor,
             "detection_mask_path": mask_path,
             "n_candidate_target_pixels": n_targets,
+            "n_nodata_pixels": int((~data_valid).sum()),
         },
     )
