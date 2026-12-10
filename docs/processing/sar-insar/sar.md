@@ -255,6 +255,50 @@ The same from the command line: `pygeofetch sar orbit <PRODUCT> [--kind auto] [-
 The older `fetch_orbit_file(product_name, output_dir, orbit_type)` still returns a path or
 `None` and now also accepts `orbit_type="auto"`.
 
+## DEMs and the geoid
+
+Terrain correction needs heights above the WGS84 ellipsoid. The Copernicus DEM, like most DEMs,
+gives heights above the EGM2008 geoid; the difference is the geoid undulation N (from about
+−107 m to +86 m worldwide, +40 m in central Europe). Left uncorrected it moves a
+terrain-corrected pixel by about N / tan(incidence angle), roughly 60 m at 35° with N = 40 m.
+
+```python
+r = client.dem.get((19.8, 49.8, 20.2, 50.2), "dem.tif")  # ellipsoidal heights by default
+r.metadata["tiles"], r.metadata["sea_filled_tiles"]
+client.dem.get(bbox, "dem_egm.tif", height="orthometric")    # EGM2008 heights, as published
+client.dem.to_ellipsoidal("my_dem_egm2008.tif")               # convert a DEM you already have
+client.dem.geoid_undulation(20.0, 50.0)                       # N in metres (39.7)
+```
+
+* **Tiles.** `get` reads only the AOI windows of the Copernicus DEM GLO-30 Cloud-Optimized
+  GeoTIFF tiles from the public AWS Open Data bucket. These are the tiles the `cop-dem-glo-30`
+  collections of the Planetary Computer, Element84 and AWS providers point to; no account is
+  needed. Tiles are mosaicked on their own grid and resampled once (bilinear), so values are
+  continuous across tile edges. GLO-30 widens its longitude spacing at 50°, 60°, 70° and 80°
+  latitude; across those boundaries the 30 m strip between the two bands is interpolated linearly
+  (within 1 m of the tiles on hilly test terrain). `PYGEOFETCH_COPDEM_URL` (a template with
+  `{name}`) points to a mirror or a local copy.
+* **Ocean.** Tiles that do not exist are open ocean; their area is filled with sea level and listed
+  in `metadata["sea_filled_tiles"]`. `missing="error"` fails instead. GLO-30 also leaves out a few
+  inland tiles (some countries are only in GLO-90), so check the list near such borders.
+* **Output.** A GeoTIFF in EPSG:4326, 1 arc-second by default (`resolution_deg`), with
+  `bbox` widened by `buffer_deg` (0.02°), tags `UNITS=m`, `HEIGHT` and `VERTICAL_DATUM`, and a
+  provenance sidecar listing the tiles and the geoid grid.
+* **Geoid grid.** PROJ-data's `us_nga_egm08_25.tif` (EGM2008, 2.5′, NGA, public domain, 80.6 MB).
+  It is looked for at `geoid_path=`, `$PYGEOFETCH_GEOID`, the PROJ data directories (a grid
+  fetched with `projsync` is reused), then `$PYGEOFETCH_GEOID_DIR` or `~/.pygeofetch/geoid`.
+  Otherwise it is downloaded there once from `cdn.proj.org` and checked before it is kept.
+  `download_geoid=False` (CLI `--no-download`) fails instead, for offline machines.
+* `to_ellipsoidal` expects EGM2008 heights. DEMs on EGM96 (NASADEM, SRTM) differ from EGM2008
+  by up to a few metres, and a DEM tagged `HEIGHT=ellipsoidal` is refused.
+
+From the command line:
+
+```bash
+pygeofetch dem get --bbox 19.8,49.8,20.2,50.2 -o dem.tif
+pygeofetch dem geoid   # print (or download once) the geoid grid's path
+```
+
 ## Provenance sidecars
 
 Every step above (`calibrate`, `despeckle`, `multilook`, `flood_map`, `coherence`,

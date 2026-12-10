@@ -31,6 +31,7 @@ GROUPS = [
     ("classify", "Unsupervised and supervised classification."),
     ("post", "Vector and raster post-processing."),
     ("sar", "SAR despeckling, calibration, flood mapping and coherence."),
+    ("dem", "DEMs for terrain correction: Copernicus GLO-30 tiles and the EGM2008 geoid."),
     ("optical", "Optical pixel-offset tracking."),
     ("multisensor", "Multi-sensor pipelines."),
     ("stream", "Windowed COG reads and cloud-native format conversion."),

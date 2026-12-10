@@ -1696,6 +1696,47 @@ pygeofetch sar orbit [OPTIONS] PRODUCT
 | `--kind` | one of: auto, precise, restituted | `auto` | auto: precise (POEORB) if published, else restituted (RESORB). |
 | `--cache-dir` | text |  | Orbit cache. Default: $PYGEOFETCH_ORBIT_DIR or ~/.pygeofetch/orbits. |
 
+## `dem`
+
+DEMs for terrain correction: Copernicus GLO-30 tiles and the EGM2008 geoid.
+
+| Command | Purpose |
+|---|---|
+| [`dem get`](#dem-get) | Copernicus DEM GLO-30 over a bbox, as a GeoTIFF (EPSG:4326). |
+| [`dem geoid`](#dem-geoid) | Locate (or download once) the EGM2008 geoid grid and print its path. |
+
+### `dem get`
+
+Copernicus DEM GLO-30 over a bbox, as a GeoTIFF (EPSG:4326).
+
+```text
+pygeofetch dem get [OPTIONS]
+```
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| `--bbox` | text | required | west,south,east,north in degrees, e.g. 19.8,49.8,20.2,50.2 |
+| `--output`, `-o` | text |  |  |
+| `--height` | one of: ellipsoid, orthometric | `ellipsoid` | ellipsoid: WGS84 ellipsoidal heights (for geocoding); orthometric: EGM2008 heights as published. |
+| `--resolution` | float | `0.0002777777777777778` | Pixel size in degrees. |
+| `--buffer` | float | `0.02` | Margin around the bbox, degrees. |
+| `--missing` | one of: sea, error | `sea` | Absent tiles (open ocean): fill with sea level, or fail. |
+| `--geoid-path` | text |  | EGM2008 grid (us_nga_egm08_25.tif). Default: found or downloaded once. |
+| `--no-download` | flag |  | Never download the geoid grid; fail if it is not on disk. |
+
+### `dem geoid`
+
+Locate (or download once) the EGM2008 geoid grid and print its path.
+
+```text
+pygeofetch dem geoid [OPTIONS]
+```
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| `--geoid-path` | text |  | Use this grid instead of searching. |
+| `--no-download` | flag |  | Only report; never download. |
+
 ## `optical`
 
 Optical pixel-offset tracking.
