@@ -217,11 +217,17 @@ backend not wired in; P1.5 test fallout resolved by declaring the synthetic data
 | 2.3 Range-Doppler terrain correction `client.sar.terrain_correct` | DONE | `f60a75f` | `tests/test_terrain_correction.py` (synthetic round trip ≤ 2e-5 px; real product: `PYGEOFETCH_TC_GRD`) |
 | 2.4 Terrain flattening gamma0_T (Small 2011, area projection) | DONE | `ac73f7a` | `tests/test_rtc.py` (flat and 15° planes within 0.2%) |
 | 2.5 Local incidence angle, layover/shadow mask (OPERA codes) | DONE | `ac73f7a` | `tests/test_rtc.py` (ridge extents match H·cot/H·tan of incidence) |
+| 3.2 Thresholds: split-based (mixture Ashman's D, scene prior), KI, Otsu | DONE | `6ef6271` | `tests/test_thresholds.py` (within 0.4–0.6 % of the oracle, 0.5–40 % water) |
+| 3.5 Composites in linear power, Quegan–Yu, max extent, persistence; `preprocess.composite` domain + grid fix | DONE | `b94b56f` | `tests/test_multitemporal.py` |
+| 3.6 Mask cleanup: MMU (true ground area), morphology, nodata-aware | DONE | `d92cfd9` | `tests/test_cleanup.py` |
+| 3.1 Flood classification v2 (classes, auto thresholds, dual-pol, ratio, layover/shadow) | DONE | `9a11170` | `tests/test_flood_classify.py` (16-look event: flood 99.7/100 % R/P) |
+| 3.3 Masks (permanent water, land cover, HAND) / 3.4 ancillary fetchers | OPEN | — | needs data-source decisions |
 
 Suite after P1: 986 passed, 2 skipped, the same 5 pre-existing failures (§0).
 Suite after 2.1: 1016 passed, 2 skipped, the same 5 pre-existing failures.
 Suite after 2.3: 1047 passed, 6 skipped (live/real-data opt-ins), the same 5 pre-existing failures.
 Suite after 2.5: 1061 passed, 6 skipped, the same 5 pre-existing failures.
+Suite after 3.1: 1127 passed, 6 skipped, the same 5 pre-existing failures.
 
 ### Behaviour changes users will see
 
@@ -259,6 +265,13 @@ Suite after 2.5: 1061 passed, 6 skipped, the same 5 pre-existing failures.
 - **Shadow in gamma0_T**: values are kept where the simulated area is at least 2% of A_beta, so
   shadowed pixels can carry values; use the mask. Full scenes at 10 m need about 7 GB of
   temporary disk and on the order of 20 minutes.
+- **P3 validated on synthetic scenes only** (speckle simulated as gamma intensities). Split-based
+  thresholds are 0.4–0.6 % of the scene above the oracle error, because speckle in dB is not
+  Gaussian. Flood v2 needs despeckled input: raw 4-look change detection loses ~10 % of the flood.
+  The increase class (3) uses a given `increase_db` (default 3 dB), not an automatic threshold.
+- **`preprocess.composite` behaviour change**: dB-tagged inputs are now composited in linear
+  power (legacy=True restores dB averaging with a DeprecationWarning); offset grids are
+  reprojected instead of resampled by shape.
 - **DEM band seams**: GLO-30 changes longitude spacing at 50/60/70/80°; the 30 m strip between
   bands is interpolated linearly (live: 0.83 m max, 0.10 m RMS at 50°N).
 - **Bistatic / timing corrections** are not applied (GRD zero-Doppler times are used as
