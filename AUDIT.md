@@ -213,9 +213,12 @@ backend not wired in; P1.5 test fallout resolved by declaring the synthetic data
 | 1.6 Literature filter forms | DONE | `be938de` | `tests/test_despeckle_filters.py` |
 | 2.0 Provenance sidecars (Ground Rule 5) | DONE | `7044dcf` | `tests/test_provenance.py`, sidecar checks in `test_sar_calibration.py`, `test_sar_pipelines.py` |
 | 2.1 Orbit service `get_orbit` (auto fallback, whole-scene coverage, newest file, validated cache) | DONE | `0b2f8df` | `tests/test_orbit_service.py` |
+| 2.2 DEM service `client.dem` + EGM2008 geoid (fetched once from PROJ-data, validated) | DONE | `5b4f71e` | `tests/test_dem_service.py` (live: `PYGEOFETCH_LIVE_TESTS=1`, passing) |
+| 2.3 Range-Doppler terrain correction `client.sar.terrain_correct` | DONE | `f60a75f` | `tests/test_terrain_correction.py` (synthetic round trip ≤ 2e-5 px; real product: `PYGEOFETCH_TC_GRD`) |
 
 Suite after P1: 986 passed, 2 skipped, the same 5 pre-existing failures (§0).
 Suite after 2.1: 1016 passed, 2 skipped, the same 5 pre-existing failures.
+Suite after 2.3: 1047 passed, 6 skipped (live/real-data opt-ins), the same 5 pre-existing failures.
 
 ### Behaviour changes users will see
 
@@ -241,6 +244,15 @@ Suite after 2.1: 1016 passed, 2 skipped, the same 5 pre-existing failures.
   `tests/multisensor/test_flood_mapping_pipeline.py`.
 - **`[test]` extra lacks `h5py`** (4 pre-existing failures) and one ASF auth test fails (§0).
 - **`check_docs.py`** still reports two pre-existing whitespace hunks in `cli-commands.md`.
+- **Terrain correction not yet checked on a real product.** No GRD product was available offline
+  and OPERA RTC-S1 needs an Earthdata login. Two opt-in checks are ready: the geolocation-grid
+  residuals (`PYGEOFETCH_TC_GRD=<zip>`), and each run's `metadata["geolocation_grid_check"]`.
+  The OPERA comparison (cross-correlation offset) is still to be written once a product pair is
+  at hand.
+- **DEM band seams**: GLO-30 changes longitude spacing at 50/60/70/80°; the 30 m strip between
+  bands is interpolated linearly (live: 0.83 m max, 0.10 m RMS at 50°N).
+- **Bistatic / timing corrections** are not applied (GRD zero-Doppler times are used as
+  annotated); to revisit if real-product residuals show a systematic along-track offset.
 - **Orbit files** are validated by a content check (`Earth_Explorer_File` and `<OSV`), not
   parsed; state-vector parsing for terrain correction is in 2.3 (`insar/geolocation.py`).
 - `calibrate()` supports a calibration constant but not a generic scale/offset form.
