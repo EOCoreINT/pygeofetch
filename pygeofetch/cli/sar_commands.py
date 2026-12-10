@@ -195,8 +195,9 @@ def orbit_cmd(product, kind, cache_dir):
 @click.argument("product")
 @click.option("--output", "-o", default=None)
 @click.option("--polarisation", "-p", default="VV", show_default=True)
-@click.option("--output-type", type=click.Choice(["sigma0", "beta0", "gamma0"]),
-              default="sigma0", show_default=True)
+@click.option("--output-type", type=click.Choice(["sigma0", "beta0", "gamma0", "gamma0_T"]),
+              default="sigma0", show_default=True,
+              help="gamma0_T: terrain-flattened gamma0 (Small 2011).")
 @click.option("--db/--linear", "in_db", default=True, show_default=True)
 @click.option("--dem", default=None,
               help="DEM file. Default: Copernicus GLO-30 over the scene (ellipsoidal).")
@@ -210,8 +211,14 @@ def orbit_cmd(product, kind, cache_dir):
 @click.option("--crs", default=None, help="Output CRS. Default: UTM zone of the scene.")
 @click.option("--bbox", default=None, help="west,south,east,north: process only this AOI.")
 @click.option("--no-noise-removal", is_flag=True, help="Keep thermal noise.")
+@click.option("--mask", "mask", is_flag=True,
+              help="Also write the layover/shadow mask (<output>_mask.tif).")
+@click.option("--lia", "lia", is_flag=True,
+              help="Also write the local incidence angle (<output>_lia.tif).")
+@click.option("--oversample", default=1, show_default=True, type=int,
+              help="DEM facets per output pixel and axis for gamma0_T and the mask.")
 def terrain_correct_cmd(product, output, polarisation, output_type, in_db, dem, dem_height,
-                        orbit, resolution, crs, bbox, no_noise_removal):
+                        orbit, resolution, crs, bbox, no_noise_removal, mask, lia, oversample):
     """Calibrate and terrain-correct a Sentinel-1 GRD .SAFE.zip (range-Doppler)."""
     aoi = None
     if bbox:
@@ -225,5 +232,6 @@ def terrain_correct_cmd(product, output, polarisation, output_type, in_db, dem, 
     r = e.sar.terrain_correct(product, output, polarisation=polarisation,
                               output_type=output_type, in_db=in_db, dem=dem,
                               dem_height=dem_height, orbit=orbit, resolution=resolution,
-                              crs=crs, aoi_bbox=aoi, remove_noise=not no_noise_removal)
+                              crs=crs, aoi_bbox=aoi, remove_noise=not no_noise_removal,
+                              mask=mask, incidence_angle=lia, oversample=oversample)
     _pr(r, "terrain-correct")

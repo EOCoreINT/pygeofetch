@@ -25,8 +25,8 @@ Every run also maps the annotation's own geolocation-grid points (whose line,
 pixel, latitude, longitude and height ESA's processor computed) and reports
 the residuals in pixels, so each product carries its own accuracy check.
 
-Not handled here: radiometric terrain flattening (gamma0 per Small 2011) and
-layover/shadow masks.
+Terrain flattening (gamma0 per Small 2011), the local incidence angle and
+layover/shadow masks are in :mod:`pygeofetch.sar.rtc`.
 """
 
 from __future__ import annotations
@@ -506,6 +506,73 @@ def _open_radar(path):
         return rasterio.open(path)
 
 
+def _resolve_dem_height(dem_path: Path, dem_height: str) -> str:
+    """'ellipsoid' or 'orthometric' from the argument or the DEM's HEIGHT tag."""
+    import rasterio
+
+    with rasterio.open(dem_path) as d:
+        dtag = d.tags().get("HEIGHT")
+    if dem_height == "auto":
+        if dtag not in ("ellipsoidal", "orthometric"):
+            raise ValueError(
+                f"{dem_path.name} does not say whether its heights are ellipsoidal or "
+                "orthometric (no HEIGHT tag). Pass dem_height='ellipsoid' or "
+                "'orthometric' (EGM2008, e.g. Copernicus DEM), or make the DEM with "
+                "client.dem.get().")
+        dem_height = "ellipsoid" if dtag == "ellipsoidal" else "orthometric"
+    if dem_height not in ("ellipsoid", "orthometric"):
+        raise ValueError(f"dem_height must be 'auto', 'ellipsoid' or 'orthometric', got {dem_height!r}")
+    return dem_height
+
+
+def _output_grid(bounds: tuple, resolution: float, crs: Optional[str]):
+    """(crs, transform, width, height) of a map grid over lon/lat bounds,
+    its origin snapped to multiples of the resolution."""
+    from rasterio.transform import Affine
+    from rasterio.warp import transform_bounds
+
+    w, s, e, n = bounds
+    crs = crs or utm_crs_for(0.5 * (w + e), 0.5 * (s + n))
+    left, bottom, right, top = transform_bounds("EPSG:4326", crs, w, s, e, n, densify_pts=21)
+    left = math.floor(left / resolution) * resolution
+    top = math.ceil(top / resolution) * resolution
+    width = int(math.ceil((right - left) / resolution))
+    height = int(math.ceil((top - bottom) / resolution))
+    return crs, Affine(resolution, 0.0, left, 0.0, -resolution, top), width, height
+
+
+def _surface_block(dem, crs, transform, r0, r1, c0, c1, to_ll, geoid_file=None, halo=0):
+    """
+    lon, lat and ellipsoidal height at the centres of grid pixels
+    [r0-halo, r1+halo) x [c0-halo, c1+halo) of the map grid ``transform``.
+    Heights are NaN outside the DEM.
+    """
+    import rasterio
+    from rasterio.enums import Resampling
+    from rasterio.transform import Affine
+    from rasterio.warp import reproject
+
+    res = transform.a
+    ra, ca = r0 - halo, c0 - halo
+    shape = (r1 - r0 + 2 * halo, c1 - c0 + 2 * halo)
+    bt = Affine(res, 0.0, transform.c + ca * res, 0.0, transform.e, transform.f + ra * transform.e)
+    h = np.full(shape, np.nan, dtype=np.float64)
+    reproject(source=rasterio.band(dem, 1), destination=h,
+              dst_transform=bt, dst_crs=crs, dst_nodata=np.nan,
+              src_nodata=dem.nodata, resampling=Resampling.bilinear,
+              tolerance=0)  # exact transformer: GDAL's default approximates to 0.125 px
+    cols, rows = np.meshgrid(np.arange(shape[1]) + ca + 0.5, np.arange(shape[0]) + ra + 0.5)
+    x = transform.c + cols * transform.a
+    y = transform.f + rows * transform.e
+    lon, lat = to_ll.transform(x, y)
+    lon, lat = np.asarray(lon), np.asarray(lat)
+    if geoid_file is not None:
+        from pygeofetch.processing.geoid import geoid_undulation
+
+        h = h + geoid_undulation(lon, lat, geoid_file)
+    return lon, lat, h
+
+
 def geocode_grd(
     radar_path: str | Path,
     geometry: GRDGeometry,
@@ -552,9 +619,6 @@ def geocode_grd(
     """
     import rasterio
     from pyproj import Transformer
-    from rasterio.enums import Resampling
-    from rasterio.transform import Affine
-    from rasterio.warp import reproject, transform_bounds
     from rasterio.windows import Window
 
     from pygeofetch.processing.sar import _from_power, _resolve_input_scale, _to_power
@@ -570,18 +634,7 @@ def geocode_grd(
                                                       "terrain_correct")
     out_scale = out_scale or scale
 
-    with rasterio.open(dem_path) as d:
-        dtag = d.tags().get("HEIGHT")
-    if dem_height == "auto":
-        if dtag not in ("ellipsoidal", "orthometric"):
-            raise ValueError(
-                f"{dem_path.name} does not say whether its heights are ellipsoidal or "
-                "orthometric (no HEIGHT tag). Pass dem_height='ellipsoid' or "
-                "'orthometric' (EGM2008, e.g. Copernicus DEM), or make the DEM with "
-                "client.dem.get().")
-        dem_height = "ellipsoid" if dtag == "ellipsoidal" else "orthometric"
-    if dem_height not in ("ellipsoid", "orthometric"):
-        raise ValueError(f"dem_height must be 'auto', 'ellipsoid' or 'orthometric', got {dem_height!r}")
+    dem_height = _resolve_dem_height(dem_path, dem_height)
 
     with _open_radar(radar_path) as src:
         nrows, ncols = src.height, src.width
@@ -603,19 +656,12 @@ def geocode_grd(
 
     if bounds is None:
         bounds = footprint_lonlat(geometry, row_offset, col_offset, nrows, ncols)
-    w, s, e, n = bounds
-    crs = crs or utm_crs_for(0.5 * (w + e), 0.5 * (s + n))
-    left, bottom, right, top = transform_bounds("EPSG:4326", crs, w, s, e, n, densify_pts=21)
-    left = math.floor(left / resolution) * resolution
-    top = math.ceil(top / resolution) * resolution
-    width = int(math.ceil((right - left) / resolution))
-    height = int(math.ceil((top - bottom) / resolution))
-    transform = Affine(resolution, 0.0, left, 0.0, -resolution, top)
+    crs, transform, width, height = _output_grid(bounds, resolution, crs)
     to_ll = Transformer.from_crs(crs, "EPSG:4326", always_xy=True)
 
     geoid_file = None
     if dem_height == "orthometric":
-        from pygeofetch.processing.geoid import geoid_undulation, get_geoid_grid
+        from pygeofetch.processing.geoid import get_geoid_grid
 
         geoid_file = get_geoid_grid(geoid_path)
 
@@ -629,19 +675,8 @@ def geocode_grd(
             rasterio.open(output, "w", **profile) as dst:
         for r0 in range(0, height, block_rows):
             r1 = min(height, r0 + block_rows)
-            bt = Affine(resolution, 0.0, left, 0.0, -resolution, top - r0 * resolution)
-            h = np.full((r1 - r0, width), np.nan, dtype=np.float64)
-            reproject(source=rasterio.band(dem, 1), destination=h,
-                      dst_transform=bt, dst_crs=crs, dst_nodata=np.nan,
-                      src_nodata=dem.nodata, resampling=Resampling.bilinear,
-                      tolerance=0)  # exact transformer: GDAL's default approximates to 0.125 px
-            cols, rows = np.meshgrid(np.arange(width) + 0.5, np.arange(r0, r1) + 0.5)
-            x = transform.c + cols * transform.a
-            y = transform.f + rows * transform.e
-            lon, lat = to_ll.transform(x, y)
-            lon, lat = np.asarray(lon), np.asarray(lat)
-            if geoid_file is not None:
-                h = h + geoid_undulation(lon, lat, geoid_file)
+            lon, lat, h = _surface_block(dem, crs, transform, r0, r1, 0, width, to_ll,
+                                         geoid_file)
             has_h = np.isfinite(h)
             n_inside_dem += int(has_h.sum())
             out = np.full(h.shape, np.nan)
