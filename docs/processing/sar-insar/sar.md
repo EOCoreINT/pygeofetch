@@ -148,25 +148,11 @@ surface between the two acquisition dates; low coherence indicates
 change or temporal decorrelation (vegetation growth, surface
 disturbance, etc.).
 
-:::{admonition} `client.sar.coherence()` fails on complex SLC input
-:class: warning
-
-In the current code, `client.sar.coherence()` (and therefore `pygeofetch sar coherence`) reads
-complex bands through a shared loader that casts to real `float32`, discarding the phase, and
-then fails with `ValueError: cannot reshape array of size ... into shape ...`. The same method
-on the standalone class, `pygeofetch.sar.SARProcessor`, reads complex bands directly with
-`rasterio` and works. Until `client.sar` is fixed, use the standalone class for coherence:
-
-```python
-from pygeofetch.sar import SARProcessor
-
-result = SARProcessor().coherence("slc_a.tif", "slc_b.tif", window=7, output="coherence.tif")
-```
-
-The coherence formula itself lives in `pygeofetch.utils.sar_math.estimate_interferometric_coherence`
-and is shared by the standalone class and the multi-sensor vegetation-disturbance pipeline.
-See [Known issues](../../reference/known-issues.md#sar-coherence-fails-on-complex-input).
-:::
+`client.sar` and `pygeofetch.sar.SARProcessor` are the same class. Complex bands are read
+directly with `rasterio`, so the phase is kept. The coherence formula lives in
+`pygeofetch.utils.sar_math.estimate_interferometric_coherence` and is shared with the
+multi-sensor vegetation-disturbance pipeline. Two complex inputs must already share a grid:
+a shape mismatch fails rather than resampling (resampling would corrupt the phase).
 
 ## Five standard SAR processing pipelines
 
