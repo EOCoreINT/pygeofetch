@@ -75,6 +75,23 @@ class SARProcessor:
     def _read(path: str | Path, ref_shape=None):
         return _safe_read_band(path, band=1, out_shape=ref_shape)
 
+    # ── Orbits ───────────────────────────────────────────────────────────
+
+    @staticmethod
+    def get_orbit(product, kind: str = "auto", cache_dir=None, timeout: int = 60):
+        """
+        Orbit file for a Sentinel-1 product; see
+        :func:`pygeofetch.core.orbits.get_orbit`.
+
+        Example::
+
+            orbit = client.sar.get_orbit("S1A_IW_GRDH_1SDV_20250721T004837_...")
+            orbit.path, orbit.kind, orbit.id
+        """
+        from pygeofetch.core.orbits import get_orbit
+
+        return get_orbit(product, kind=kind, cache_dir=cache_dir, timeout=timeout)
+
     # ── Despeckle ────────────────────────────────────────────────────────
 
     @_timed

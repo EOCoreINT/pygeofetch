@@ -266,6 +266,36 @@ coherence as part of real burst-aware, orbit-coregistered
 interferogram formation, which is a substantially more involved
 pipeline than this standalone `coherence()` method.
 :::
+## Orbit files
+
+`client.sar.get_orbit(product, kind="auto", cache_dir=None)` returns the Sentinel-1 orbit file
+for a GRD or SLC product, from the local cache or from ESA
+(`step.esa.int/auxdata/orbits/Sentinel-1/`):
+
+```python
+orbit = client.sar.get_orbit("S1A_IW_GRDH_1SDV_20250721T004837_20250721T004904_060175_077A35_EF47")
+orbit.path            # .../S1A_OPER_AUX_POEORB_OPOD_..._V20250719T225942_20250721T005942.EOF
+orbit.kind            # "precise" or "restituted"
+orbit.as_provenance() # {"orbit_id": ..., "orbit_kind": ..., "orbit_validity": [...]}
+```
+
+* `kind="auto"` takes the precise orbit (POEORB, published about 20 days after acquisition)
+  when it exists and the restituted orbit (RESORB, about 3 hours) otherwise; `"precise"` and
+  `"restituted"` ask for one kind.
+* `product` is the SAFE product name, a path to the SAFE directory or zip, or a search result
+  (its `properties["name"]`). Provider ids such as Copernicus UUIDs carry no acquisition time
+  and are refused.
+* The file must cover the whole acquisition, start to stop; among several (restituted files
+  overlap) the most recently produced is used.
+* Files are cached in `cache_dir`, by default `$PYGEOFETCH_ORBIT_DIR` or `~/.pygeofetch/orbits`,
+  and reused without network access. A download that is not an EOF orbit file, such as an error
+  page, is discarded rather than cached.
+* No orbit raises `OrbitNotFoundError` (from `pygeofetch.core.orbits`).
+
+The same from the command line: `pygeofetch sar orbit <PRODUCT> [--kind auto] [--cache-dir DIR]`.
+The older `fetch_orbit_file(product_name, output_dir, orbit_type)` still returns a path or
+`None` and now also accepts `orbit_type="auto"`.
+
 ## Provenance sidecars
 
 Every step above (`calibrate`, `despeckle`, `multilook`, `flood_map`, `coherence`,

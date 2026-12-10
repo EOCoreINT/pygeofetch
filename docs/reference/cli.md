@@ -142,7 +142,11 @@ pygeofetch sar despeckle sentinel1_vv.tif --filter enhanced_lee --window 5
 pygeofetch sar calibrate sentinel1_dn.tif --output-type sigma0 --db
 pygeofetch sar flood-map post_event.tif --reference pre_event.tif --change-threshold-db 3
 pygeofetch sar coherence slc_20260601.tif slc_20260613.tif --window 7
+pygeofetch sar orbit S1A_IW_GRDH_1SDV_20250721T004837_20250721T004904_060175_077A35_EF47
 ```
+
+`sar orbit` prints the orbit file it found or downloaded (precise if published, else restituted;
+`--kind` to choose).
 
 `sar calibrate` writes decibels by default; pass `--linear` for linear power.
 `sar coherence` accepts complex (`complex64`) SLC pairs on the same grid.

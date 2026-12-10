@@ -10,6 +10,13 @@ File naming convention:
 
 Typical usage::
 
+    from pygeofetch.core.orbits import get_orbit
+
+    orbit = get_orbit("S1A_IW_GRDH_1SDV_20250721T004837_20250721T004904_...")
+    orbit.path, orbit.kind, orbit.id   # precise if published, else restituted
+
+The older interface returns a path or None::
+
     from pygeofetch.core.orbits import fetch_orbit_file
 
     path = fetch_orbit_file(
@@ -26,7 +33,8 @@ import os
 import re
 import threading
 import time
-from datetime import datetime
+from dataclasses import dataclass
+from datetime import datetime, timezone
 from pathlib import Path
 
 import requests
@@ -98,7 +106,8 @@ def fetch_orbit_file(
                       Must contain the acquisition datetime string
                       e.g. "S1C_IW_SLC__1SDV_20260601T053000_..."
         output_dir:   Directory to save the orbit file.
-        orbit_type:   "precise" (POEORB, 21-day delay, recommended for InSAR)
+        orbit_type:   "auto" (precise if published, else restituted)
+                      "precise" (POEORB, 21-day delay, recommended for InSAR)
                       "restituted" (RESORB, ~3-hour delay, for near-real-time)
         timeout:      HTTP request timeout in seconds.
 
@@ -117,13 +126,39 @@ def fetch_orbit_file(
         else:
             print("Precise orbit not yet published — try orbit_type='restituted'")
     """
+    if orbit_type == "auto":
+        path = _fetch(product_name, output_dir, "precise", timeout, warn_recent=False)
+        if path:
+            return path
+        return _fetch(product_name, output_dir, "restituted", timeout)
+    if orbit_type not in ("precise", "restituted"):
+        raise ValueError(
+            f"orbit_type must be 'auto', 'precise' or 'restituted', got {orbit_type!r}"
+        )
+    return _fetch(product_name, output_dir, orbit_type, timeout)
+
+
+def _fetch(
+    product_name: str,
+    output_dir: str | Path,
+    orbit_type: str,
+    timeout: int,
+    warn_recent: bool = True,
+) -> str | None:
+    """fetch_orbit_file for one orbit type."""
     out_dir = Path(output_dir)
     out_dir.mkdir(parents=True, exist_ok=True)
 
     acq_dt = _parse_acquisition_datetime(product_name)
     if acq_dt is None:
-        logger.error("Cannot parse acquisition datetime from: %s", product_name)
+        logger.error(
+            "Cannot parse acquisition datetime from: %s. Pass the SAFE product name "
+            "(e.g. item.properties['name'], which starts with S1C_IW_SLC__...), not the "
+            "provider's internal id (a UUID for Copernicus).",
+            product_name,
+        )
         return None
+    acq_stop = _parse_acquisition_stop(product_name)
 
     sat = _parse_satellite(product_name)
     logger.debug(
@@ -131,8 +166,8 @@ def fetch_orbit_file(
     )
 
     # Check precise orbit availability window (published 21 days after acquisition)
-    if orbit_type == "precise":
-        days_since = (datetime.utcnow() - acq_dt).days
+    if orbit_type == "precise" and warn_recent:
+        days_since = (_utcnow() - acq_dt).days
         if days_since < 21:
             logger.warning(
                 "Precise orbit (POEORB) for %s typically published 21 days after "
@@ -143,7 +178,7 @@ def fetch_orbit_file(
             )
 
     # Check cache first
-    cached = _find_cached_orbit(out_dir, sat, acq_dt, orbit_type)
+    cached = _find_cached_orbit(out_dir, sat, acq_dt, orbit_type, acq_stop)
     if cached:
         logger.debug("Using cached orbit file: %s", cached.name)
         return str(cached)
@@ -156,9 +191,11 @@ def fetch_orbit_file(
 
     try:
         listing_html = _get_listing(listing_url, timeout)
-        orbit_filename = _find_matching_orbit_file(listing_html, acq_dt)
+        orbit_filename = _find_matching_orbit_file(listing_html, acq_dt, acq_stop)
         if not orbit_filename:
-            logger.warning(
+            # in "auto" mode a missing precise orbit is expected for new scenes
+            logger.log(
+                logging.WARNING if warn_recent else logging.DEBUG,
                 "No %s orbit file found for %s on %s. "
                 "If acquisition is < 21 days ago, precise orbit may not be published yet. "
                 "Try orbit_type='restituted' instead.",
@@ -175,6 +212,12 @@ def fetch_orbit_file(
 
         logger.debug("Downloading orbit file: %s", orbit_filename)
         _download_file(download_url, output_path, timeout=timeout)
+        if not is_orbit_file(output_path):
+            # e.g. an HTML error page served with status 200: never cache it
+            output_path.unlink(missing_ok=True)
+            logger.error("Download of %s is not an EOF orbit file; discarded.",
+                         download_url)
+            return None
         logger.debug(
             "Orbit file saved: %s (%.1f KB)",
             output_path,
@@ -186,7 +229,10 @@ def fetch_orbit_file(
         logger.error("Cannot reach orbit server %s: %s", listing_url, exc)
         return None
     except requests.exceptions.HTTPError as exc:
-        logger.error("HTTP error fetching orbit listing %s: %s", listing_url, exc)
+        logger.log(
+            logging.ERROR if warn_recent else logging.DEBUG,
+            "HTTP error fetching orbit listing %s: %s", listing_url, exc,
+        )
         return None
     except requests.exceptions.Timeout:
         logger.error(
@@ -216,6 +262,25 @@ def _parse_acquisition_datetime(product_name: str) -> datetime | None:
         except ValueError:
             pass
     return None
+
+
+def _parse_acquisition_stop(product_name: str) -> datetime | None:
+    """Acquisition stop time: the second datetime token of a product name."""
+    matches = re.findall(r"(\d{8}T\d{6})", product_name)
+    if len(matches) >= 2:
+        try:
+            stop = datetime.strptime(matches[1], "%Y%m%dT%H%M%S")
+        except ValueError:
+            return None
+        start = _parse_acquisition_datetime(product_name)
+        # a scene lasts seconds to minutes; anything else is not its stop time
+        if start is not None and 0 <= (stop - start).total_seconds() <= 3600:
+            return stop
+    return None
+
+
+def _utcnow() -> datetime:
+    return datetime.now(timezone.utc).replace(tzinfo=None)
 
 
 def _parse_satellite(product_name: str) -> str:
@@ -249,14 +314,27 @@ def _find_cached_orbit(
     satellite: str,
     acq_dt: datetime,
     orbit_type: str,
+    acq_stop: datetime | None = None,
 ) -> Path | None:
-    """Return a cached orbit file if one covering acq_dt exists."""
+    """Return the newest cached orbit file covering [acq_dt, acq_stop]."""
     ext = "POEORB" if orbit_type == "precise" else "RESORB"
     prefix = f"{satellite}_OPER_AUX_{ext}"
-    for f in directory.glob(f"{prefix}*.EOF"):
-        if _orbit_covers_datetime(f.name, acq_dt):
-            return f
-    return None
+    names = [
+        f.name for f in directory.glob(f"{prefix}*.EOF")
+        if _orbit_covers_datetime(f.name, acq_dt)
+        and (acq_stop is None or _orbit_covers_datetime(f.name, acq_stop))
+    ]
+    best = _newest(names)
+    return directory / best if best else None
+
+
+def _newest(filenames: list[str]) -> str | None:
+    """The file with the latest production time (the token after OPOD_)."""
+    def produced(name: str) -> str:
+        m = re.search(r"_OPOD_(\d{8}T\d{6})_", name)
+        return m.group(1) if m else ""
+
+    return max(filenames, key=produced) if filenames else None
 
 
 def _orbit_covers_datetime(filename: str, acq_dt: datetime) -> bool:
@@ -274,7 +352,9 @@ def _orbit_covers_datetime(filename: str, acq_dt: datetime) -> bool:
         return False
 
 
-def _find_matching_orbit_file(listing_html: str, acq_dt: datetime) -> str | None:
+def _find_matching_orbit_file(
+    listing_html: str, acq_dt: datetime, acq_stop: datetime | None = None
+) -> str | None:
     """
     Parse an HTML directory listing and find the orbit file covering acq_dt.
 
@@ -289,12 +369,15 @@ def _find_matching_orbit_file(listing_html: str, acq_dt: datetime) -> str | None
     """
     pattern = r'href="(S1[ABCD]_OPER_AUX_(?:POEORB|RESORB)_[^"]+\.EOF)\.zip"'
     filenames = re.findall(pattern, listing_html)
-    for fname in filenames:
-        # fname here is the .EOF name (without .zip) for validity-window
-        # matching, matching what _orbit_covers_datetime expects
-        if _orbit_covers_datetime(fname, acq_dt):
-            return fname
-    return None
+    # fname is the .EOF name (without .zip), as _orbit_covers_datetime expects.
+    # The whole scene must be covered; among several (RESORB files overlap),
+    # take the most recently produced one.
+    covering = [
+        f for f in filenames
+        if _orbit_covers_datetime(f, acq_dt)
+        and (acq_stop is None or _orbit_covers_datetime(f, acq_stop))
+    ]
+    return _newest(covering)
 
 
 def _download_file(url: str, output_path: Path, timeout: int = 60) -> None:
@@ -343,3 +426,136 @@ def _download_file(url: str, output_path: Path, timeout: int = 60) -> None:
         # Server returned a non-zip response (e.g. plain .EOF, or an
         # error page) — use it as-is rather than failing outright
         os.replace(zip_path, output_path)
+
+
+# ── get_orbit: the orbit service used by the SAR processing chain ─────────
+
+
+class OrbitNotFoundError(LookupError):
+    """No orbit file covering the product could be found or downloaded."""
+
+
+@dataclass(frozen=True)
+class OrbitFile:
+    """A Sentinel-1 orbit file on disk, as returned by :func:`get_orbit`."""
+
+    path: Path
+    kind: str  # "precise" (POEORB) or "restituted" (RESORB)
+    id: str  # file name without .EOF, e.g. S1A_OPER_AUX_POEORB_OPOD_..._V..._...
+    satellite: str
+    validity_start: datetime
+    validity_stop: datetime
+
+    @classmethod
+    def from_path(cls, path: str | Path) -> OrbitFile:
+        path = Path(path)
+        m = re.match(
+            r"(S1[ABCD])_OPER_AUX_(POEORB|RESORB)_.*_V(\d{8}T\d{6})_(\d{8}T\d{6})\.EOF$",
+            path.name,
+        )
+        if not m:
+            raise ValueError(f"Not a Sentinel-1 orbit file name: {path.name}")
+        fmt = "%Y%m%dT%H%M%S"
+        return cls(
+            path=path,
+            kind="precise" if m.group(2) == "POEORB" else "restituted",
+            id=path.name[: -len(".EOF")],
+            satellite=m.group(1),
+            validity_start=datetime.strptime(m.group(3), fmt),
+            validity_stop=datetime.strptime(m.group(4), fmt),
+        )
+
+    def as_provenance(self) -> dict:
+        """Entry for a provenance sidecar's ``ancillary`` block."""
+        return {
+            "orbit_id": self.id,
+            "orbit_kind": self.kind,
+            "orbit_validity": [self.validity_start.isoformat(),
+                               self.validity_stop.isoformat()],
+        }
+
+
+def default_orbit_dir() -> Path:
+    """``$PYGEOFETCH_ORBIT_DIR`` or ``~/.pygeofetch/orbits``."""
+    env = os.environ.get("PYGEOFETCH_ORBIT_DIR")
+    return Path(env) if env else Path.home() / ".pygeofetch" / "orbits"
+
+
+def is_orbit_file(path: str | Path) -> bool:
+    """True if ``path`` looks like an EOF orbit file (XML with state vectors)."""
+    try:
+        with open(path, "rb") as f:
+            head = f.read(64 * 1024)
+    except OSError:
+        return False
+    return b"Earth_Explorer_File" in head and b"<OSV" in head
+
+
+def _product_name(product) -> str:
+    """Accept a product name, a path to a SAFE / zip, or a search result."""
+    props = getattr(product, "properties", None)
+    if isinstance(props, dict) and props.get("name"):
+        return str(props["name"])
+    if isinstance(product, Path):
+        return product.name
+    return str(product)
+
+
+def get_orbit(
+    product,
+    kind: str = "auto",
+    cache_dir: str | Path | None = None,
+    timeout: int = 60,
+) -> OrbitFile:
+    """
+    Orbit file for a Sentinel-1 product (GRD or SLC), from cache or ESA.
+
+    Args:
+        product:   SAFE product name (``S1A_IW_GRDH_1SDV_<start>_<stop>_...``),
+                   a path to the SAFE directory or zip, or a search result
+                   whose ``properties["name"]`` is the product name.
+        kind:      ``"auto"`` (precise POEORB if published, otherwise
+                   restituted RESORB), ``"precise"`` or ``"restituted"``.
+        cache_dir: Where orbit files are kept; default
+                   :func:`default_orbit_dir` (``$PYGEOFETCH_ORBIT_DIR`` or
+                   ``~/.pygeofetch/orbits``). A cached file is reused without
+                   network access.
+        timeout:   HTTP timeout in seconds.
+
+    The returned file covers the whole acquisition (start and stop time);
+    when several do, the most recently produced one is used.
+
+    Returns:
+        :class:`OrbitFile`; use ``.as_provenance()`` to record it.
+
+    Raises:
+        ValueError: ``kind`` unknown or no acquisition time in the name.
+        OrbitNotFoundError: no covering orbit file, network failure, or a
+            cached file that is not an EOF orbit file.
+    """
+    if kind not in ("auto", "precise", "restituted"):
+        raise ValueError(f"kind must be 'auto', 'precise' or 'restituted', got {kind!r}")
+    name = _product_name(product)
+    if _parse_acquisition_datetime(name) is None:
+        raise ValueError(
+            f"No acquisition time in {name!r}. Pass the SAFE product name "
+            "(S1X_IW_GRDH_1SDV_<start>_<stop>_...), not a provider id."
+        )
+    out_dir = Path(cache_dir) if cache_dir is not None else default_orbit_dir()
+    tried = ["precise", "restituted"] if kind == "auto" else [kind]
+    for k in tried:
+        path = _fetch(name, out_dir, k, timeout,
+                      warn_recent=(kind != "auto"))
+        if path is None:
+            continue
+        if not is_orbit_file(path):
+            raise OrbitNotFoundError(
+                f"{path} is not an EOF orbit file (truncated or an error page). "
+                "Delete it and retry."
+            )
+        return OrbitFile.from_path(path)
+    raise OrbitNotFoundError(
+        f"No {' or '.join(tried)} orbit file covering {name} "
+        f"(satellite {_parse_satellite(name)}). Precise orbits are published about "
+        "20 days after acquisition; check the network or try kind='restituted'."
+    )
