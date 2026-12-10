@@ -225,6 +225,31 @@ directly with `rasterio`, so the phase is kept. The coherence formula lives in
 multi-sensor vegetation-disturbance pipeline. Two complex inputs must already share a grid:
 a shape mismatch fails rather than resampling (resampling would corrupt the phase).
 
+## Provenance sidecars
+
+Every step above (`calibrate`, `despeckle`, `multilook`, `flood_map`, `coherence`,
+`preprocess.collocate`, `GRDExtractor.extract_sigma0`) and every mask a pipeline writes gets a
+JSON sidecar next to its output, named `<output>.json` (`flood.tif` → `flood.tif.json`):
+
+```json
+{
+  "schema": "pygeofetch.provenance/1",
+  "operation": "sar.despeckle",
+  "created_utc": "2026-12-10T09:30:00+00:00",
+  "software": {"python": "3.12.7", "pygeofetch": "2.8.0", "numpy": "...", "rasterio": "...", "gdal": "..."},
+  "parameters": {"filter": "lee", "window": 5, "num_looks": 4.4, "input_scale": "linear", ...},
+  "inputs":  [{"role": "input", "path": "/abs/sigma0.tif", "size_bytes": 1234, "sha256": "..."}],
+  "outputs": [{"role": "output", "path": "/abs/sigma0_lee.tif", "size_bytes": 1234, "sha256": "..."}],
+  "ancillary": {}
+}
+```
+
+`ancillary` holds what the step depended on besides its inputs, such as the calibration LUT and
+source product for `calibrate`. The result's `metadata["provenance"]` gives the sidecar path.
+Writing a sidecar never fails the step: an error is logged and reported in
+`metadata["provenance_error"]`. Set `PYGEOFETCH_PROVENANCE=0` to switch sidecars off.
+`pygeofetch.processing.provenance.read_sidecar(path)` loads one.
+
 ## Five standard SAR processing pipelines
 
 `pygeofetch.sar.pipelines` orchestrates the atomic operations above

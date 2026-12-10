@@ -585,6 +585,22 @@ class GRDExtractor:
                                  "kept", final.name, why)
                     return None
                 os.replace(partial, final)
+                try:
+                    from pygeofetch.processing import provenance
+
+                    provenance.write_sidecar(
+                        final, "sar.extract_sigma0",
+                        parameters={
+                            "polarisation": self._pol.upper(), "lut": lut,
+                            "remove_noise": remove_noise, "out_db": out_db,
+                            "floor_db": floor_db, "aoi_bbox": aoi_bbox,
+                        },
+                        inputs=[("product", zip_path)],
+                        ancillary={"calibration_lut": lut, **tags},
+                    )
+                except Exception as exc:  # noqa: BLE001 — advisory
+                    logger.warning("Could not write provenance for %s: %s",
+                                   final.name, exc)
 
             ok = True
 

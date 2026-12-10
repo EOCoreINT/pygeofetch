@@ -10,6 +10,7 @@ import warnings
 from pathlib import Path
 from typing import Any, Dict
 
+from pygeofetch.processing import provenance as _provenance
 from pygeofetch.processing.base import (
     ProcessingResult,
     _require_numpy,
@@ -206,22 +207,28 @@ class SARProcessor:
         })
 
         logger.info("SAR despeckle (%s, window=%d) → %s", filter, window, out_path.name)
-        return ProcessingResult(
-            success=True,
-            operation=f"despeckle:{filter}",
-            input_path=inp,
-            output_path=out_path,
-            metadata={
-                "filter": filter,
-                "window": window,
-                "num_looks": num_looks,
-                "damping": damping,
-                "legacy_formulas": legacy,
-                "input_scale": scale,
-                "input_scale_source": scale_source,
-                "filtered_in": "linear power",
-                "nodata_pixels": int((~valid).sum()),
-            },
+        return _provenance.record(
+            ProcessingResult(
+                success=True,
+                operation=f"despeckle:{filter}",
+                input_path=inp,
+                output_path=out_path,
+                metadata={
+                    "filter": filter,
+                    "window": window,
+                    "num_looks": num_looks,
+                    "damping": damping,
+                    "legacy_formulas": legacy,
+                    "input_scale": scale,
+                    "input_scale_source": scale_source,
+                    "filtered_in": "linear power",
+                    "nodata_pixels": int((~valid).sum()),
+                },
+            ),
+            'sar.despeckle',
+            parameters={"filter": filter, "window": window, "num_looks": num_looks, "input_scale": scale, "input_scale_source": scale_source, "damping": damping, "legacy": legacy},
+            inputs=[("input", inp)],
+            ancillary=None,
         )
 
     # ── Multilook ────────────────────────────────────────────────────────
@@ -309,19 +316,25 @@ class SARProcessor:
             "UNITS": _SCALE_UNITS[scale],
             "MULTILOOK": f"{looks_azimuth}x{looks_range} (az x rg)",
         })
-        return ProcessingResult(
-            success=True,
-            operation="multilook",
-            input_path=inp,
-            output_path=out_path,
-            metadata={
-                "looks_range": looks_range,
-                "looks_azimuth": looks_azimuth,
-                "input_scale": scale,
-                "input_scale_source": scale_source,
-                "averaged_in": "linear power",
-                "shape": tuple(int(v) for v in out_vals.shape),
-            },
+        return _provenance.record(
+            ProcessingResult(
+                success=True,
+                operation="multilook",
+                input_path=inp,
+                output_path=out_path,
+                metadata={
+                    "looks_range": looks_range,
+                    "looks_azimuth": looks_azimuth,
+                    "input_scale": scale,
+                    "input_scale_source": scale_source,
+                    "averaged_in": "linear power",
+                    "shape": tuple(int(v) for v in out_vals.shape),
+                },
+            ),
+            'sar.multilook',
+            parameters={"looks_range": looks_range, "looks_azimuth": looks_azimuth, "input_scale": scale, "min_valid_fraction": min_valid_fraction},
+            inputs=[("input", inp)],
+            ancillary=None,
         )
 
     # ── Calibrate ────────────────────────────────────────────────────────
@@ -474,12 +487,18 @@ class SARProcessor:
         logger.info(
             "SAR calibration (%s, dB=%s) → %s", output_type, in_db, out_path.name
         )
-        return ProcessingResult(
-            success=True,
-            operation=f"calibrate:{output_type}",
-            input_path=inp,
-            output_path=out_path,
-            metadata=meta,
+        return _provenance.record(
+            ProcessingResult(
+                success=True,
+                operation=f"calibrate:{output_type}",
+                input_path=inp,
+                output_path=out_path,
+                metadata=meta,
+            ),
+            'sar.calibrate',
+            parameters={"output_type": output_type, "in_db": in_db, "calibration_constant": calibration_constant, "approximate": approximate},
+            inputs=[("input", inp)] + ([("incidence_angle", incidence_angle)] if isinstance(incidence_angle, (str, Path)) else []),
+            ancillary={"calibration": meta.get("calibration"), "incidence_angle_source": meta.get("incidence_angle_source"), "incidence_angle_deg": incidence_angle if isinstance(incidence_angle, (int, float)) else None},
         )
 
     def _incidence(self, inp, profile, shape, incidence_angle, approximate):
@@ -569,12 +588,18 @@ class SARProcessor:
             "radiometrically_calibrated": True,
         }
         logger.info("Sentinel-1 LUT calibration (%s) → %s", lut, out_path.name)
-        return ProcessingResult(
-            success=True,
-            operation=f"calibrate:{output_type}",
-            input_path=inp,
-            output_path=out_path,
-            metadata=meta,
+        return _provenance.record(
+            ProcessingResult(
+                success=True,
+                operation=f"calibrate:{output_type}",
+                input_path=inp,
+                output_path=out_path,
+                metadata=meta,
+            ),
+            'sar.calibrate',
+            parameters={"output_type": output_type, "in_db": in_db, "polarisation": polarisation, "remove_noise": remove_noise},
+            inputs=[("product", inp)],
+            ancillary={"calibration_lut": lut, "noise_removed": tags.get("NOISE_REMOVED"), "source_product": inp.name, "terrain_corrected": tags.get("TERRAIN_CORRECTED")},
         )
 
     # ── Flood Map ────────────────────────────────────────────────────────
@@ -752,12 +777,18 @@ class SARProcessor:
             metadata["decrease_pct"] = round(float(decrease_pct), 2)
             metadata["increase_pct"] = round(float(increase_pct), 2)
 
-        return ProcessingResult(
-            success=True,
-            operation="flood_map",
-            input_path=inp,
-            output_path=out_path,
-            metadata=metadata,
+        return _provenance.record(
+            ProcessingResult(
+                success=True,
+                operation="flood_map",
+                input_path=inp,
+                output_path=out_path,
+                metadata=metadata,
+            ),
+            'sar.flood_map',
+            parameters={"threshold_db": threshold, "detect_direction": detect_direction, "change_threshold_db": change_threshold_db, "align": align},
+            inputs=[("input", inp)] + ([("reference", Path(reference))] if reference is not None else []),
+            ancillary={"reference_alignment": metadata.get("reference_alignment")},
         )
 
     def _reference_on_grid(self, ref_path: Path, profile: dict, shape, align: str):
@@ -868,11 +899,17 @@ class SARProcessor:
         _safe_write_band(coh, profile, out_path, nodata=-1.0)
         mean_coh = float(coh[coh >= 0].mean()) if (coh >= 0).any() else 0.0
         logger.info("Coherence mean=%.3f → %s", mean_coh, out_path.name)
-        return ProcessingResult(
-            success=True,
-            operation="coherence",
-            output_path=out_path,
-            metadata={"mean_coherence": round(mean_coh, 4), "window": window},
+        return _provenance.record(
+            ProcessingResult(
+                success=True,
+                operation="coherence",
+                output_path=out_path,
+                metadata={"mean_coherence": round(mean_coh, 4), "window": window},
+            ),
+            'sar.coherence',
+            parameters={"window": window},
+            inputs=[("image1", inp1), ("image2", inp2)],
+            ancillary=None,
         )
 
 

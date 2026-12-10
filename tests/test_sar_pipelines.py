@@ -320,3 +320,18 @@ class TestBrightTargetDetectionPipeline:
         assert result.success
         assert len(result.stages) == 1
         assert result.stages[0].operation.startswith("calibrate")
+
+
+def test_pipeline_written_masks_get_sidecars(processor, tmp_path):
+    from pygeofetch.processing import provenance
+
+    data = np.abs(np.random.default_rng(3).normal(20, 3, (40, 40))).astype(np.float32)
+    data[20, 20] = 500.0
+    result = bright_target_detection_pipeline(
+        processor, _write_raster(tmp_path / "scene.tif", data), output_dir=tmp_path
+    )
+    assert result.success
+    doc = provenance.read_sidecar(result.metadata["detection_mask_path"])
+    assert doc["operation"] == "sar.bright_target.mask"
+    assert doc["parameters"]["k_factor"] is not None
+    assert doc["inputs"][0]["role"] == "calibrated"
