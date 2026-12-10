@@ -1616,6 +1616,7 @@ pygeofetch sar despeckle [OPTIONS] INPUT
 | `--window`, `-w` | integer | `5` |  |
 | `--looks` | float | `1.0` | Equivalent number of looks (ENL) of the input power image. |
 | `--input-scale` | one of: linear, amplitude, db |  | What the file holds. Default: read the UNITS tag. Filtering is always done in linear power. |
+| `--damping` | float | `1.0` | Damping factor K for enhanced_lee and frost. |
 | `--output`, `-o` | text |  |  |
 
 ### `sar calibrate`

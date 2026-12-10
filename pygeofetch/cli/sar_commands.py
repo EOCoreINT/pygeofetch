@@ -59,13 +59,15 @@ def sar() -> None:
     help="What the file holds. Default: read the UNITS tag. Filtering is always "
     "done in linear power.",
 )
+@click.option("--damping", default=1.0, show_default=True, type=float,
+              help="Damping factor K for enhanced_lee and frost.")
 @click.option("--output", "-o", default=None)
-def despeckle_cmd(input, filter_name, window, looks, input_scale, output):
+def despeckle_cmd(input, filter_name, window, looks, input_scale, damping, output):
     """SAR speckle filtering (Lee, Enhanced Lee, Frost, Gamma MAP, Boxcar)."""
     e = _engine()
     r = e.sar.despeckle(
         input, filter=filter_name, window=window, num_looks=looks, output=output,
-        input_scale=input_scale,
+        input_scale=input_scale, damping=damping,
     )
     _pr(r, f"despeckle ({filter_name}, {window}×{window})")
 

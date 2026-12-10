@@ -83,12 +83,35 @@ class SARProcessor:
         filter: str = "lee",
         window: int = 5,
         output: str | None = None,
-        num_looks: int = 1,
+        num_looks: float = 1,
         *,
         input_scale: str | None = None,
+        damping: float = 1.0,
+        legacy: bool = False,
     ) -> ProcessingResult:
         """
         SAR speckle filtering, always computed in linear power.
+
+        Filters (I pixel intensity, m and v local mean and variance,
+        ``Ci² = v/m²``, ``Cu² = 1/L``, ``Cmax² = 1 + 2/L``):
+
+        * ``boxcar``: ``m``.
+        * ``lee`` (Lee 1980/1981): ``m + W (I - m)``, ``W = 1 - Cu²/Ci²``
+          clipped to [0, 1], so homogeneous areas (Ci <= Cu) get the full
+          local mean.
+        * ``enhanced_lee`` (Lopes et al. 1990): ``m`` if Ci <= Cu, ``I`` if
+          Ci >= Cmax, otherwise ``m W + I (1 - W)`` with
+          ``W = exp(-K (Ci - Cu) / (Cmax - Ci))``.
+        * ``frost`` (Frost et al. 1982): weighted mean with per-pixel kernel
+          ``exp(-K Ci² |t|)``, |t| the distance in pixels from the centre.
+        * ``gamma`` (Gamma-MAP, Lopes et al. 1990): ``m`` if Ci <= Cu, ``I`` if
+          Ci >= Cmax, otherwise the MAP estimate with
+          ``alpha = (1 + Cu²) / (Ci² - Cu²)``.
+
+        K is ``damping`` (default 1). ``legacy=True`` restores the formulas
+        used before 2.8.0, which deviate from these references (Lee kept half
+        the speckle in homogeneous areas; Frost used a global smoothing scale;
+        "gamma" was not Gamma-MAP); it is deprecated.
 
         Speckle is multiplicative in power (intensity), and the Lee, enhanced
         Lee, Frost and Gamma filters model it that way, so the filter runs on
@@ -118,6 +141,8 @@ class SARProcessor:
                        by calibrate() and GRDExtractor.extract_sigma0); an
                        untagged raster is treated as linear power with a
                        DeprecationWarning (the old behaviour).
+            damping:   K for ``enhanced_lee`` and ``frost`` (default 1).
+            legacy:    Use the pre-2.8.0 filter formulas (deprecated).
 
         Example::
 
@@ -131,6 +156,16 @@ class SARProcessor:
             raise ValueError(f"window must be a positive odd integer, got {window}")
         if num_looks <= 0:
             raise ValueError(f"num_looks must be positive, got {num_looks}")
+        if damping <= 0:
+            raise ValueError(f"damping must be positive, got {damping}")
+        if legacy:
+            warnings.warn(
+                "despeckle(legacy=True) uses the pre-2.8.0 filter formulas, "
+                "which deviate from the published Lee/Frost/Gamma-MAP filters. "
+                "It will be removed.",
+                DeprecationWarning,
+                stacklevel=3,
+            )
 
         inp = Path(input)
         out_path = _resolve_output(inp, output, f"despeckle_{filter}")
@@ -147,7 +182,14 @@ class SARProcessor:
         elif scale == "amplitude":
             valid &= data >= 0
 
-        result = _speckle_filter(power, valid, filter, window, num_looks, ndimage, np)
+        if legacy:
+            result = _speckle_filter_legacy(
+                power, valid, filter, window, num_looks, ndimage, np
+            )
+        else:
+            result = _speckle_filter(
+                power, valid, filter, window, num_looks, damping, ndimage, np
+            )
         out_vals = _from_power(result, scale, np)
 
         nd_fill = float(nodata) if nodata is not None else -9999.0
@@ -157,7 +199,10 @@ class SARProcessor:
             **{k: v for k, v in tags.items() if k in ("CALIBRATION", "SENSOR",
                                                        "POLARISATION")},
             "UNITS": _SCALE_UNITS[scale],
-            "SPECKLE_FILTER": f"{filter} window={window} looks={num_looks}",
+            "SPECKLE_FILTER": (
+                f"{filter}{' (legacy)' if legacy else ''} window={window} "
+                f"looks={num_looks} damping={damping}"
+            ),
         })
 
         logger.info("SAR despeckle (%s, window=%d) → %s", filter, window, out_path.name)
@@ -170,6 +215,8 @@ class SARProcessor:
                 "filter": filter,
                 "window": window,
                 "num_looks": num_looks,
+                "damping": damping,
+                "legacy_formulas": legacy,
                 "input_scale": scale,
                 "input_scale_source": scale_source,
                 "filtered_in": "linear power",
@@ -900,8 +947,70 @@ def _local_moments(work, valid, size, ndimage, np):
     return mean, var
 
 
-def _speckle_filter(power, valid, name, window, num_looks, ndimage, np):
-    """Filter linear power. Formulas as in pygeofetch <= 2.7 (see P1.6)."""
+def _speckle_filter(power, valid, name, window, num_looks, damping, ndimage, np):
+    """Filter linear power with the published filter forms (see despeckle)."""
+    if name not in ("boxcar", "lee", "enhanced_lee", "frost", "gamma"):
+        raise ValueError(
+            f"Unknown SAR filter: {name!r}. "
+            "Choose from: lee, enhanced_lee, frost, gamma, boxcar"
+        )
+    work = np.where(valid, power, 0.0)
+    mean, var = _local_moments(work, valid, window, ndimage, np)
+    if name == "boxcar":
+        return mean
+
+    L = float(num_looks)
+    cu2 = 1.0 / L
+    cmax2 = 1.0 + 2.0 / L
+    pos = mean > 0
+    with np.errstate(divide="ignore", invalid="ignore"):
+        ci2 = np.where(pos, var / (mean * mean), 0.0)
+    homogeneous = ci2 <= cu2
+    heterogeneous = ci2 >= cmax2
+
+    if name == "lee":
+        with np.errstate(divide="ignore", invalid="ignore"):
+            w = np.where(ci2 > 0, 1.0 - cu2 / ci2, 0.0)
+        w = np.clip(w, 0.0, 1.0)
+        return mean + w * (work - mean)
+
+    if name == "enhanced_lee":
+        ci, cu, cmax = np.sqrt(ci2), np.sqrt(cu2), np.sqrt(cmax2)
+        with np.errstate(divide="ignore", invalid="ignore", over="ignore"):
+            w = np.exp(-damping * (ci - cu) / (cmax - ci))
+        mid = mean * w + work * (1.0 - w)
+        return np.where(homogeneous, mean, np.where(heterogeneous, work, mid))
+
+    if name == "gamma":
+        with np.errstate(divide="ignore", invalid="ignore"):
+            alpha = (1.0 + cu2) / (ci2 - cu2)
+            b = alpha - L - 1.0
+            mid = (b * mean + np.sqrt(mean * mean * b * b + 4.0 * alpha * L * work * mean)) / (
+                2.0 * alpha
+            )
+        return np.where(homogeneous, mean, np.where(heterogeneous, work, mid))
+
+    # frost: per-pixel exponential kernel exp(-K * Ci² * |t|), nodata-aware
+    half = window // 2
+    h, w_ = work.shape
+    pad_v = np.pad(valid, half, mode="constant", constant_values=False)
+    pad_x = np.pad(work, half, mode="constant", constant_values=0.0)
+    k = damping * ci2
+    num = np.zeros_like(work)
+    den = np.zeros_like(work)
+    for dy in range(-half, half + 1):
+        for dx in range(-half, half + 1):
+            shifted_v = pad_v[half + dy: half + dy + h, half + dx: half + dx + w_]
+            shifted_x = pad_x[half + dy: half + dy + h, half + dx: half + dx + w_]
+            wt = np.exp(-k * np.hypot(dy, dx)) * shifted_v
+            num += wt * shifted_x
+            den += wt
+    with np.errstate(divide="ignore", invalid="ignore"):
+        return num / den
+
+
+def _speckle_filter_legacy(power, valid, name, window, num_looks, ndimage, np):
+    """Pre-2.8.0 filter formulas (despeckle(legacy=True)), nodata-aware."""
     work = np.where(valid, power, 0.0)
     if name == "boxcar":
         mean, _ = _local_moments(work, valid, window, ndimage, np)

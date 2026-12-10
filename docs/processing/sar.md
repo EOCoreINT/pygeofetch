@@ -76,16 +76,32 @@ crashing on large files.
 ### Despeckling
 
 ```python
-client.sar.despeckle(input, filter="lee", window=5, output=None, num_looks=1, input_scale=None)
+client.sar.despeckle(
+    input, filter="lee", window=5, output=None, num_looks=1,
+    input_scale=None, damping=1.0, legacy=False,
+)
 ```
 
-| Filter | Real algorithm |
+| Filter | Algorithm (I pixel power, m and v local mean and variance, `Ci² = v/m²`, `Cu² = 1/L`, `Cmax² = 1 + 2/L`) |
 |---|---|
-| `"lee"` (default) | Classic adaptive Lee filter — local mean/variance weighting |
-| `"enhanced_lee"` | Coefficient-of-variation-thresholded Lee, sharper edge preservation |
-| `"frost"` | Exponentially-weighted local averaging, adaptive to local CV |
-| `"gamma"` | Gamma-MAP-style adaptive filter |
-| `"boxcar"` | Plain uniform-window averaging (fastest, least edge-preserving) |
+| `"lee"` (default) | Lee (1980, 1981): `m + W (I − m)`, `W = 1 − Cu²/Ci²` clipped to [0, 1]. Homogeneous areas get the full local mean. |
+| `"enhanced_lee"` | Lopes et al. (1990): `m` where `Ci ≤ Cu`, `I` where `Ci ≥ Cmax`, otherwise `m W + I (1 − W)` with `W = exp(−K (Ci − Cu)/(Cmax − Ci))`. |
+| `"frost"` | Frost et al. (1982): weighted mean with a per-pixel kernel `exp(−K Ci² \|t\|)`, \|t\| the distance in pixels from the centre. |
+| `"gamma"` | Gamma-MAP (Lopes et al. 1990): `m` where `Ci ≤ Cu`, `I` where `Ci ≥ Cmax`, otherwise the MAP estimate with `α = (1 + Cu²)/(Ci² − Cu²)`. Slightly biased low (about 1–2 % in homogeneous areas), as MAP estimates are. |
+| `"boxcar"` | Plain window mean (most smoothing, no edge preservation). |
+
+`damping` is K for enhanced Lee and Frost (default 1). On simulated 4-look speckle with a 7×7
+window, the equivalent number of looks rises from 4 to about 105 (Lee), 165 (enhanced Lee),
+115 (Gamma-MAP) and 185 (Frost), against a ceiling of 196 for plain averaging, while a
+20 dB edge and a point target are kept.
+
+:::{note}
+Before 2.8.0 these filters did not follow the published formulas: Lee used a weight of about
+0.5 in homogeneous areas and so kept most of the speckle, enhanced Lee used `Cmax = 3·Cu` and a
+linear ramp, Frost blurred with one scale derived from the whole scene's mean variation, and
+`"gamma"` was not Gamma-MAP. `despeckle(..., legacy=True)` restores those formulas and is
+deprecated.
+:::
 
 `window` must be odd (default 5).
 
