@@ -1843,3 +1843,96 @@ class Preprocessor:
             output_path=out_path,
             metadata={"n_inputs": len(inputs), "method": method},
         )
+
+    @_timed
+    def collocate(
+        self,
+        rasters: list[str | Path],
+        master: str | Path,
+        output_dir: str | Path | None = None,
+        resampling: str = "bilinear",
+        input_scale: str | list[str | None] | None = None,
+        suffix: str = "collocated",
+    ) -> ProcessingResult:
+        """
+        Snap rasters onto the grid (CRS, transform, shape) of ``master``.
+
+        Rasters already on the master grid are copied through unchanged
+        (``resampled: False``). The others are reprojected with
+        :func:`pygeofetch.processing.grid.read_on_grid`, which interpolates
+        dB data in linear power and uses nearest neighbour for categorical
+        data. Invalid and outside-footprint pixels are written as NaN.
+
+        Args:
+            rasters:     Rasters to align (all bands are aligned).
+            master:      Raster whose grid is the target.
+            output_dir:  Output directory (default: each input's folder).
+            resampling:  ``"bilinear"`` (default), ``"cubic"``, ``"average"``,
+                         ``"nearest"``, ... for continuous data.
+            input_scale: ``"db"``, ``"linear"`` or ``"categorical"``, one for
+                         all rasters or a list with one entry per raster.
+                         None reads the raster's UNITS tag; with no tag,
+                         non-nearest resampling refuses to guess.
+            suffix:      Output file name suffix.
+
+        Returns:
+            ProcessingResult with ``metadata["outputs"]`` (one path per input,
+            in order) and ``metadata["details"]`` (per-input resampling info).
+
+        Example::
+
+            res = client.preprocess.collocate(
+                ["post_vv_db.tif"], master="pre_vv_db.tif", input_scale="db")
+            aligned = res.metadata["outputs"][0]
+        """
+        rasterio = _require_rasterio()
+        np = _require_numpy()
+        from pygeofetch.processing.grid import grid_of, read_on_grid
+
+        src_paths = [Path(p) for p in rasters]
+        if not src_paths:
+            raise ValueError("collocate: no rasters given")
+        scales = (
+            list(input_scale)
+            if isinstance(input_scale, (list, tuple))
+            else [input_scale] * len(src_paths)
+        )
+        if len(scales) != len(src_paths):
+            raise ValueError("collocate: input_scale list must match rasters")
+
+        master_path = Path(master)
+        target = grid_of(master_path)
+        outputs, details = [], []
+        for path, scale in zip(src_paths, scales):
+            with rasterio.open(path) as src:
+                count, tags = src.count, src.tags()
+            bands, info = [], {}
+            for b in range(1, count + 1):
+                arr, info = read_on_grid(
+                    path, target, band=b, resampling=resampling, input_scale=scale
+                )
+                bands.append(arr.astype(np.float32))
+            out_dir = Path(output_dir) if output_dir else path.parent
+            out_dir.mkdir(parents=True, exist_ok=True)
+            out_path = out_dir / f"{path.stem}_{suffix}.tif"
+            profile = {
+                "driver": "GTiff", "dtype": "float32", "count": count,
+                "height": target.shape[0], "width": target.shape[1],
+                "crs": target.crs, "transform": target.transform,
+                "nodata": float("nan"), "compress": "deflate", "tiled": True,
+            }
+            with rasterio.open(out_path, "w", **profile) as dst:
+                dst.write(np.stack(bands))
+                dst.update_tags(**tags, COLLOCATED_TO=master_path.name)
+            outputs.append(out_path)
+            details.append({"input": str(path), **info})
+
+        logger.info("Collocated %d raster(s) onto %s", len(outputs), master_path.name)
+        return ProcessingResult(
+            success=True,
+            operation="collocate",
+            input_path=master_path,
+            output_path=outputs[0],
+            metadata={"outputs": outputs, "details": details,
+                      "master": str(master_path)},
+        )
