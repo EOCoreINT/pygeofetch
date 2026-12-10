@@ -140,14 +140,16 @@ pygeofetch post cog scene.tif --compress deflate
 ```bash
 pygeofetch sar despeckle sentinel1_vv.tif --filter enhanced_lee --window 5
 pygeofetch sar calibrate sentinel1_dn.tif --output-type sigma0 --db
-pygeofetch sar flood-map post_event.tif --reference pre_event.tif --threshold -15
+pygeofetch sar flood-map post_event.tif --reference pre_event.tif --change-threshold-db 3
 pygeofetch sar coherence slc_20260601.tif slc_20260613.tif --window 7
 ```
 
 `sar calibrate` writes decibels by default; pass `--linear` for linear power.
 `sar coherence` currently fails on complex SLC input (see [Known issues](known-issues.md#sar-coherence-fails-on-complex-input)).
-`sar flood-map` uses a fixed backscatter threshold (dB) on its own, and change
-detection against the pre-event image when `--reference` is given.
+`sar flood-map` uses a fixed backscatter threshold (`--threshold`, dB) on its own, and change
+detection against the pre-event image when `--reference` is given. In change mode, set the
+minimum change with `--change-threshold-db`; without it the deprecated rule `abs(threshold * 0.5)`
+applies.
 
 ## Optical offset tracking
 

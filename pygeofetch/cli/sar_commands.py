@@ -92,11 +92,24 @@ def calibrate_cmd(input, output_type, in_db, output):
     type=click.Path(exists=True),
     help="Pre-event reference image for change-based detection.",
 )
+@click.option(
+    "--change-threshold-db",
+    default=None,
+    type=float,
+    help="With --reference: minimum backscatter change (dB) that flags a pixel. "
+    "If omitted, the deprecated legacy rule abs(threshold * 0.5) is used.",
+)
 @click.option("--output", "-o", default=None)
-def flood_map_cmd(input, threshold, reference, output):
+def flood_map_cmd(input, threshold, reference, change_threshold_db, output):
     """Flood mapping from SAR backscatter (simple threshold or change-based)."""
     e = _engine()
-    r = e.sar.flood_map(input, threshold=threshold, reference=reference, output=output)
+    r = e.sar.flood_map(
+        input,
+        threshold=threshold,
+        reference=reference,
+        output=output,
+        change_threshold_db=change_threshold_db,
+    )
     _pr(r, "flood-map")
 
 

@@ -6,6 +6,7 @@ Speckle filtering, radiometric calibration, flood mapping, coherence.
 from __future__ import annotations
 
 import logging
+import warnings
 from pathlib import Path
 from typing import Any, Dict
 
@@ -225,17 +226,27 @@ class SARProcessor:
         output: str | None = None,
         reference: str | Path | None = None,
         detect_direction: str = "decrease",
+        change_threshold_db: float | None = None,
     ) -> ProcessingResult:
         """
         Flood mapping from SAR backscatter via simple threshold or change detection.
 
         Args:
             input:     SAR raster in dB (VV or VH polarisation).
-            threshold: Backscatter below this = water (typical -15 to -20 dB).
-                     Also sets the change-detection sensitivity (see
-                     detect_direction) as abs(threshold * 0.5).
+            threshold: Absolute mode (no ``reference``): backscatter below
+                     this many dB = water (typical -15 to -20 dB).
             output:    Output binary mask (1=water, 0=land, 255=nodata).
-            reference: Optional pre-event reference for change-based detection.
+            reference: Optional pre-event reference (dB) for change-based
+                     detection. The change is ``reference - input`` in dB,
+                     i.e. ``-10*log10(post/pre)`` in linear power.
+            change_threshold_db: Change mode only. Minimum backscatter
+                     change, in dB, for a pixel to be flagged (a positive
+                     number; the direction comes from ``detect_direction``).
+                     Example: ``change_threshold_db=3`` flags a 3 dB drop.
+                     If omitted in change mode, the legacy rule
+                     ``abs(threshold * 0.5)`` is used and a
+                     DeprecationWarning is raised (with the default
+                     ``threshold=-15`` that is 7.5 dB).
             detect_direction: For change detection only. "decrease" (default)
                      flags pixels where backscatter DROPPED — the correct
                      signature for open water (smooth surfaces are
@@ -246,7 +257,7 @@ class SARProcessor:
                      (ground-wall-sensor) stronger than dry ground alone.
                      "both" flags either direction — the most robust
                      choice when an AOI mixes open water and dense urban
-                     flooding (e.g. Accra), since a one-directional
+                     flooding, since a one-directional
                      threshold structurally cannot detect the other
                      pattern at all, not just detect it poorly.
 
@@ -254,6 +265,7 @@ class SARProcessor:
 
             result = client.sar.flood_map("post_event.tif",
                                            reference="pre_event.tif",
+                                           change_threshold_db=3.0,
                                            detect_direction="both")
         """
         np = _require_numpy()
@@ -264,6 +276,14 @@ class SARProcessor:
                 f"detect_direction must be 'decrease', 'increase', or "
                 f"'both', got {detect_direction!r}"
             )
+
+        if change_threshold_db is not None:
+            change_threshold_db = float(change_threshold_db)
+            if not np.isfinite(change_threshold_db) or change_threshold_db < 0:
+                raise ValueError(
+                    "change_threshold_db must be a finite, non-negative number "
+                    f"of dB, got {change_threshold_db!r}"
+                )
 
         inp = Path(input)
         out_path = _resolve_output(inp, output, "flood_map")
@@ -276,7 +296,20 @@ class SARProcessor:
         if reference is not None:
             ref_d, _, _ = self._read(Path(reference), ref_shape=data.shape)
             change = ref_d - data  # positive = backscatter dropped (open water)
-            change_threshold = abs(threshold * 0.5)
+            if change_threshold_db is None:
+                change_threshold = abs(threshold * 0.5)
+                warnings.warn(
+                    "flood_map: change mode without change_threshold_db uses the "
+                    f"legacy rule abs(threshold * 0.5) = {change_threshold:g} dB "
+                    f"(threshold={threshold:g}). Pass change_threshold_db "
+                    "explicitly; the legacy coupling will be removed.",
+                    DeprecationWarning,
+                    stacklevel=3,
+                )
+                threshold_source = "legacy:abs(threshold*0.5)"
+            else:
+                change_threshold = change_threshold_db
+                threshold_source = "change_threshold_db"
             if detect_direction == "decrease":
                 water_mask = (change > change_threshold) & valid
             elif detect_direction == "increase":
@@ -312,6 +345,8 @@ class SARProcessor:
         }
         if reference is not None:
             metadata["detect_direction"] = detect_direction
+            metadata["change_threshold_db"] = float(change_threshold)
+            metadata["change_threshold_source"] = threshold_source
             decrease_pct = (
                 100
                 * np.sum((change > change_threshold) & valid)

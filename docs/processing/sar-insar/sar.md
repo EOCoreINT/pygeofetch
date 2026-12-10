@@ -98,6 +98,7 @@ radiometric work. That would need the Sentinel-1 calibration vectors and a terra
 client.sar.flood_map(
     input, threshold=-15.0, output=None,
     reference=None, detect_direction="decrease",
+    change_threshold_db=None,
 )
 ```
 
@@ -105,8 +106,18 @@ Two modes:
 - **Simple threshold** (no `reference`): backscatter below `threshold`
  dB flags water (open water is a near-specular reflector at typical
  incidence angles, so it returns very little energy to the sensor).
-- **Change detection** (`reference` given): compares pre/post-event
- backscatter, sensitivity `abs(threshold * 0.5)`.
+- **Change detection** (`reference` given): the change is
+ `reference_dB - input_dB` (that is, `-10·log10(post/pre)` in linear power).
+ A pixel is flagged when the change exceeds `change_threshold_db`, in the
+ direction set by `detect_direction`. `change_threshold_db=3` flags a 3 dB drop.
+
+:::{admonition} Deprecated: change mode without `change_threshold_db`
+:class: warning
+If `change_threshold_db` is omitted in change mode, the legacy rule
+`abs(threshold * 0.5)` is used and a `DeprecationWarning` is raised. With the
+default `threshold=-15` that means a 7.5 dB change, and flagging a 3 dB drop
+needed `threshold=-6`. Pass `change_threshold_db` explicitly.
+:::
 
 `detect_direction` matters more than it might look:
 
