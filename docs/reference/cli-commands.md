@@ -1870,6 +1870,11 @@ pygeofetch sar flood-classify [OPTIONS] POST
 | `--layover-shadow-mask` | text |  |  |
 | `--min-area` | float |  | Drop flood patches below this many m². |
 | `--ratio-output` | text |  | Also write 10 log10(post/pre), dB. |
+| `--hand` | text |  | HAND raster (m); flood above --hand-max is dropped. |
+| `--hand-max` | float | `15.0` |  |
+| `--reference-water` | text |  | Water occurrence raster (%). |
+| `--reference-water-min` | float | `80.0` |  |
+| `--exclusion-mask` | text |  | Non-zero pixels are not classified. |
 
 ## `dem`
 
@@ -1879,6 +1884,7 @@ DEMs for terrain correction: Copernicus GLO-30 tiles and the EGM2008 geoid.
 |---|---|
 | [`dem get`](#dem-get) | Copernicus DEM GLO-30 over a bbox, as a GeoTIFF (EPSG:4326). |
 | [`dem geoid`](#dem-geoid) | Locate (or download once) the EGM2008 geoid grid and print its path. |
+| [`dem ancillary`](#dem-ancillary) | Read a public ancillary layer (GSW, WorldCover, HAND) onto LIKE's grid. |
 
 ### `dem get`
 
@@ -1911,6 +1917,24 @@ pygeofetch dem geoid [OPTIONS]
 |---|---|---|---|
 | `--geoid-path` | text |  | Use this grid instead of searching. |
 | `--no-download` | flag |  | Only report; never download. |
+
+### `dem ancillary`
+
+Read a public ancillary layer (GSW, WorldCover, HAND) onto LIKE's grid.
+
+```text
+pygeofetch dem ancillary [OPTIONS] {gsw_occurrence|worldcover|hand} LIKE
+```
+
+| Argument | |
+|---|---|
+| `LAYER` | required |
+| `LIKE` | required |
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| `--output`, `-o` | text | required |  |
+| `--tile-url` | text |  | Template with {name}, or a local tile folder. |
 
 ## `optical`
 

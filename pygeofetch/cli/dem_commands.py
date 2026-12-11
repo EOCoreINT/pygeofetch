@@ -57,3 +57,17 @@ def geoid_cmd(geoid_path, no_download):
         click.echo(str(get_geoid_grid(geoid_path, download=not no_download)))
     except (GeoidUnavailableError, FileNotFoundError) as exc:
         raise click.ClickException(str(exc)) from exc
+
+
+@dem.command("ancillary")
+@click.argument("layer", type=click.Choice(["gsw_occurrence", "worldcover", "hand"]))
+@click.argument("like")
+@click.option("--output", "-o", required=True)
+@click.option("--tile-url", default=None, help="Template with {name}, or a local tile folder.")
+def ancillary_cmd(layer, like, output, tile_url):
+    """Read a public ancillary layer (GSW, WorldCover, HAND) onto LIKE's grid."""
+    from pygeofetch.processing.ancillary import AncillaryService
+
+    r = AncillaryService().get(layer, like, output, tile_url=tile_url)
+    click.echo(f"{layer} -> {r.output_path} (tiles {', '.join(r.metadata['tiles'])}; "
+               f"valid {r.metadata['valid_fraction']:.0%})")

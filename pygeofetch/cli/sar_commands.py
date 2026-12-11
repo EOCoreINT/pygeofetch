@@ -329,15 +329,23 @@ def _thr(v):
 @click.option("--min-area", "min_area_m2", type=float, default=None,
               help="Drop flood patches below this many m².")
 @click.option("--ratio-output", default=None, help="Also write 10 log10(post/pre), dB.")
+@click.option("--hand", default=None, help="HAND raster (m); flood above --hand-max is dropped.")
+@click.option("--hand-max", "hand_max_m", default=15.0, show_default=True, type=float)
+@click.option("--reference-water", default=None, help="Water occurrence raster (%).")
+@click.option("--reference-water-min", default=80.0, show_default=True, type=float)
+@click.option("--exclusion-mask", default=None, help="Non-zero pixels are not classified.")
 def flood_classify_cmd(post, output, pre, post_vh, pre_vh, threshold, threshold_vh, change,
                        change_vh, combine, increase_db, layover_shadow_mask, min_area_m2,
-                       ratio_output):
+                       ratio_output, hand, hand_max_m, reference_water, reference_water_min,
+                       exclusion_mask):
     """Flood classes from post- (and pre-) event backscatter, automatic thresholds."""
     kw = dict(pre=pre, post_vh=post_vh, pre_vh=pre_vh, threshold_db=_thr(threshold),
               threshold_vh_db=_thr(threshold_vh), change_db=_thr(change),
               change_vh_db=_thr(change_vh), combine=combine,
               layover_shadow_mask=layover_shadow_mask, min_area_m2=min_area_m2,
-              ratio_output=ratio_output)
+              ratio_output=ratio_output, hand=hand, hand_max_m=hand_max_m,
+              reference_water=reference_water, reference_water_min=reference_water_min,
+              exclusion_mask=exclusion_mask)
     if increase_db is not None:
         kw.update(detect_increase=True, increase_db=increase_db)
     r = _engine().sar.flood_classify(post, output, **kw)

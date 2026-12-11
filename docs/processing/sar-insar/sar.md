@@ -248,6 +248,41 @@ Command line:
 pygeofetch sar flood-classify post_vv.tif -o classes.tif --pre pre_vv.tif --layover-shadow-mask mask.tif --min-area 2000
 ```
 
+### Ancillary layers and flood masks
+
+`client.ancillary.get(layer, like, output)` reads a public layer onto the grid of `like`. It reads
+only the needed windows of cloud-optimised tiles, with no login.
+
+| `layer` | Source | Values |
+|---|---|---|
+| `gsw_occurrence` | JRC Global Surface Water 1984–2021, v1.4 | % of months with water |
+| `worldcover` | ESA WorldCover 10 m 2021, v200 | land-cover class (10 tree cover … 50 built-up … 80 water) |
+| `hand` | Height Above Nearest Drainage from Copernicus GLO-30 (ASF) | metres |
+
+- WorldCover and GSW are resampled by nearest neighbour; HAND bilinearly.
+- Tiles that do not exist, such as open ocean, are left as no data and listed in
+  `metadata["missing_tiles"]`.
+- **Offline use:** pass `tile_url=` to read a local copy. It can be a folder of tiles under their
+  upstream names, or a template containing `{name}`. The environment variable
+  `PYGEOFETCH_<LAYER>_URL` (for example `PYGEOFETCH_HAND_URL`) does the same.
+
+These layers feed `flood_classify`:
+
+```python
+client.ancillary.get("hand", "post_vv.tif", "hand.tif")
+client.ancillary.get("gsw_occurrence", "post_vv.tif", "gsw.tif")
+client.sar.flood_classify("post_vv.tif", "classes.tif", pre="pre_vv.tif",
+                          hand="hand.tif", hand_max_m=15,               # flood higher above drainage → 0
+                          reference_water="gsw.tif", reference_water_min=80,  # → permanent water (2)
+                          exclusion_mask="exclude.tif")                 # non-zero → no data
+```
+
+`reference_water` is the only way to separate permanent water when there is no pre-event image.
+`hand_max_m=15` is a common starting value, not a universal one; set it for the terrain.
+
+Command line: `pygeofetch dem ancillary hand post_vv.tif -o hand.tif`, then `--hand`,
+`--reference-water` and `--exclusion-mask` on `sar flood-classify`.
+
 ### Flood mapping
 
 ```python

@@ -42,6 +42,7 @@ from pygeofetch.processing.classification import Classifier
 from pygeofetch.processing.indices import SpectralIndices
 from pygeofetch.processing.postprocessor import PostProcessor
 from pygeofetch.processing.preprocessor import Preprocessor
+from pygeofetch.processing.ancillary import AncillaryService
 from pygeofetch.processing.dem import DEMService
 from pygeofetch.processing.sar import SARProcessor
 from pygeofetch.utils.geo_utils import _normalise_satellite_name
@@ -161,6 +162,7 @@ class PyGeoFetch:
         self.classify = Classifier()
         self.sar = SARProcessor()
         self.dem = DEMService()
+        self.ancillary = AncillaryService()
         self.batch = BatchProcessor(engine=self)
 
         # Optical preflight validation is opt-in and its dependency
