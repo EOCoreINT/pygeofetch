@@ -1393,6 +1393,7 @@ pygeofetch post vectorize [OPTIONS] INPUT
 | `--threshold`, `-t` | float |  | Binary threshold before vectorizing. |
 | `--format`, `-f` | one of: geojson, gpkg, shp | `geojson` |  |
 | `--min-area` | float |  | Minimum polygon area to keep (CRS units²). |
+| `--values` | text |  | Keep only these raster values, comma-separated (e.g. 1 for open flood). |
 
 ### `post smooth`
 

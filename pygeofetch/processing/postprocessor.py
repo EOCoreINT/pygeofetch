@@ -45,6 +45,7 @@ class PostProcessor:
         threshold: float | None = None,
         format: str = "geojson",
         min_area: float | None = None,
+        values: list | None = None,
     ) -> ProcessingResult:
         """
         Convert a raster (e.g. classification or binary mask) to vector polygons.
@@ -57,6 +58,12 @@ class PostProcessor:
             output:    Output vector file path.
             format:    ``"geojson"``, ``"gpkg"``, ``"shp"``.
             min_area:  Discard polygons smaller than this area (CRS units²).
+            values:    Keep only these raster values (e.g. ``[1]`` for open
+                       flood water in a flood_classify map).
+
+        No-data pixels are never vectorized, with or without ``threshold``
+        (a 1/0/255 mask thresholded at 0.5 used to vectorize the 255 no-data
+        pixels as part of the mask).
 
         Example::
 
@@ -82,9 +89,17 @@ class PostProcessor:
             crs = src.crs
             transform = src.transform
 
+        valid = np.isfinite(data)
+        if nodata is not None and np.isfinite(nodata):
+            valid &= data != nodata
+        if values is not None:
+            valid &= np.isin(data, list(values))
         if threshold is not None:
-            data = (data >= threshold).astype(np.uint8)
+            data = ((data >= threshold) & valid).astype(np.uint8)
             mask = data > 0
+        elif values is not None:
+            mask = valid
+            data = np.where(valid, data, 0).astype(np.int32)
         else:
             mask = (
                 (data != nodata)
@@ -123,7 +138,8 @@ class PostProcessor:
             operation="vectorize",
             input_path=inp,
             output_path=out_path,
-            metadata={"n_features": len(gdf), "threshold": threshold, "format": format},
+            metadata={"n_features": len(gdf), "threshold": threshold, "format": format,
+                      "values": values},
         )
 
     # ── Raster mask cleanup ──────────────────────────────────────────────

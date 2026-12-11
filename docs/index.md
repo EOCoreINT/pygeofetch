@@ -187,6 +187,7 @@ processing/multisensor
 :caption: Workflows
 
 workflows/pipelines
+workflows/s1-flood-cli
 workflows/case-studies
 :::
 
