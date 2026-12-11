@@ -73,6 +73,28 @@ query = SearchQuery(bbox=aoi, start_date="2024-01-01", end_date="2024-03-31",
 - **STAC providers** (Planetary Computer, Element 84) offer Sentinel-1 RTC through their own
   collections and do not apply these filters.
 
+Each date often arrives as **two complementary slices**, each covering part of the area. Keeping
+"the product that covers most" keeps half a scene. `select_stack` groups the results into
+acquisitions with all their slices, and measures coverage on the union footprint, in true area:
+
+```python
+from pygeofetch.sar.grd_stack import select_stack, check_pair
+
+sel = select_stack(results, aoi_bbox, track=102, direction="ascending", min_coverage=0.99)
+sel.table()          # date, time, platform, track, pass, slices, size, union and best-slice coverage, kept/why
+pre, post = sel.acquisitions["2023-08-26"], sel.acquisitions["2023-09-07"]
+check_pair(pre, post)   # refuses different tracks, passes or modes
+```
+
+- **Without `track`/`direction`,** the geometry with the most fully covered dates is chosen.
+- **Every acquisition left out** is listed with the reason: another geometry, low union coverage,
+  or another platform covering more on the same date. A slice listed twice under a reprocessed
+  product id is kept once.
+- **Each slice is terrain-corrected on its own** and the slices of one date are then mosaicked in
+  linear power (`client.preprocess.mosaic(..., method="mean")`).
+- **Never form a ratio between tracks or pass directions.** It measures the incidence geometry, not
+  the change.
+
 Command line:
 
 ```bash
@@ -213,6 +235,17 @@ heavier dark tail). Cleanup and masks (3.3, 3.6) reduce it further.
 
 Command line: `pygeofetch sar threshold sigma0_vv_tc_db.tif --method split`.
 
+Two more tools decide whether a single global threshold is defensible:
+
+- **Bimodality.** `thresholds.bimodality(values)` returns Ashman's D of a fitted two-Gaussian
+  mixture, the smaller class's weight and Sarle's bimodality coefficient. `admissible` is true
+  when D > 2 and the minor class is at least 10%. `sar.threshold` reports this for every global
+  method.
+- **`method="otsu_kstd"`.** This is Otsu minus `k` standard deviations, which counters Otsu's
+  over-calling of water in mostly dry scenes. By default the spread is that of the class below
+  Otsu (`spread="low"`); `spread="image"` uses the whole image. Papers differ on which spread they
+  mean, so record the choice.
+
 ### Flood classification (v2)
 
 `client.sar.flood_classify` separates new flooding from permanent water and finds its thresholds
@@ -255,6 +288,31 @@ How the thresholds are set:
 
 To score the result and count what it affects, see
 [Validation and exposure](../optical/postprocessing.md#validation-and-exposure).
+
+**VV/VH disagreement.** With both polarisations, `disagreement=True` adds class 4 where exactly
+one of them calls the pixel flooded. That marks genuine uncertainty instead of hiding it.
+`ratio_vh_output` writes the VH change raster next to the VV one.
+
+**Threshold sensitivity.** `flood_sensitivity` shows how much the flooded area depends on the
+threshold. Each row changes one rule:
+
+```python
+from pygeofetch.sar.flood import flood_sensitivity
+
+r = flood_sensitivity("post_vv.tif", "pre_vv.tif", change_db=(-2, -3, -4), absolute_db=(-15, -17, -20),
+                      auto=("otsu", "otsu_kstd", "ki", "split"), exclude=["post_mask.tif"],
+                      output_csv="sensitivity.csv")
+r.metadata["rows"], r.metadata["spread_km2"], r.metadata["bimodality"]
+```
+
+The families of rows:
+
+- **change:** `10·log10(post/pre) < c`.
+- **absolute:** new water, `post < t` and `pre ≥ t`.
+- **auto:** the same rule with `t` found from the post image.
+
+Every row reports the flooded km² (true area), its share of the grid and of the observable part,
+and the unobservable share. A method that finds no threshold says so in its row.
 
 **Pass the layover/shadow mask.** Radar shadow is dark on every date, so without the mask it is
 classified as permanent water (the tests check exactly this).
@@ -405,6 +463,12 @@ Command line: `pygeofetch sar composite`, `sar quegan-yu`, `sar max-extent`, `sa
 
 Flood masks can then be cleaned (minimum mapping unit, morphology) with
 [`client.post.clean_mask`](../optical/postprocessing.md#raster-mask-cleanup).
+
+`persistence` also writes band 3, the number of **observed** wet acquisitions, and band 4,
+re-flooded (wet, then dry, then wet again, in date order). Band 3 is not a duration: water can
+come and go between overpasses. `area_series(masks, labels=dates)` gives the water area per date,
+with the unobserved area of each date. Read it against the weather, because a second storm makes
+the series rise again.
 
 ### Interferometric coherence
 

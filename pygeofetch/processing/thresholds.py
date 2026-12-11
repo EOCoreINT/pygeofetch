@@ -37,7 +37,7 @@ from typing import Optional
 
 import numpy as np
 
-METHODS = ("otsu", "ki", "split")
+METHODS = ("otsu", "ki", "split", "otsu_kstd")
 
 
 class NotBimodalError(ValueError):
@@ -204,11 +204,72 @@ def _apply(method, v, bins):
     raise ValueError(f"method must be one of {METHODS}, got {method!r}")
 
 
-def threshold(values, method: str = "ki", bins: int = 256, **split_kw) -> ThresholdResult:
-    """Threshold of an array (NaN ignored) by ``"otsu"``, ``"ki"`` or ``"split"``."""
+def otsu_kstd(values, k: float = 1.0, *, spread: str = "low", bins: int = 256) -> float:
+    """
+    Otsu's threshold moved down by ``k`` standard deviations:
+    ``T = T_otsu - k * sigma``.
+
+    In rural scenes with little water Otsu's split lands too high and
+    over-calls water; lowering it by a multiple of the spread is a common
+    correction (e.g. Falaras et al. 2025, Remote Sensing 17:1750). Which
+    spread is meant varies between papers, so it is a choice here:
+
+    * ``spread="low"`` (default): std of the values below ``T_otsu`` (the
+      water class);
+    * ``spread="image"``: std of all values.
+
+    Record the choice with the result.
+    """
+    v = _clean(values)
+    t = otsu(v, bins=bins)
+    if spread == "low":
+        low = v[v < t]
+        sigma = float(low.std()) if low.size > 1 else 0.0
+    elif spread == "image":
+        sigma = float(v.std())
+    else:
+        raise ValueError("spread must be 'low' or 'image'")
+    return float(t - k * sigma)
+
+
+def bimodality(values, bins: int = 256) -> dict:
+    """
+    Is a global threshold admissible? Diagnostics of a two-class histogram:
+
+    * ``ashman_d`` of a fitted two-Gaussian mixture (> 2: clearly separated);
+    * ``minor_weight``: weight of the smaller component (a class of a few
+      per cent is swamped and a global threshold is unreliable);
+    * ``bimodality_coefficient`` (Sarle): > 5/9 ≈ 0.555 suggests bimodality;
+    * ``admissible``: Ashman's D > 2 and minor weight ≥ 0.1.
+    """
+    from math import isfinite
+
+    v = _clean(values)
+    n = v.size
+    if n < 4:
+        raise ValueError("need at least 4 values")
+    mix = gaussian_mixture(v, bins=bins)
+    m, sd = v.mean(), v.std()
+    skew = float(((v - m) ** 3).mean() / sd ** 3) if sd > 0 else 0.0
+    kurt = float(((v - m) ** 4).mean() / sd ** 4 - 3) if sd > 0 else 0.0
+    bc = (skew ** 2 + 1) / (kurt + 3 * (n - 1) ** 2 / ((n - 2) * (n - 3)))
+    minor = float(min(mix["weight_low"], 1 - mix["weight_low"]))
+    d = float(mix["ashman_d"])
+    return {"ashman_d": d, "minor_weight": minor, "bimodality_coefficient": float(bc),
+            "admissible": bool(isfinite(d) and d > 2 and minor >= 0.1), "mixture": mix}
+
+
+def threshold(values, method: str = "ki", bins: int = 256, *, k: float = 1.0,
+              spread: str = "low", **split_kw) -> ThresholdResult:
+    """Threshold of an array (NaN ignored) by ``"otsu"``, ``"ki"``,
+    ``"otsu_kstd"`` (``k``, ``spread``) or ``"split"``."""
     if method == "split":
         return split_based(values, bins=bins, **split_kw)
     v = _clean(values)
+    if method == "otsu_kstd":
+        t = otsu_kstd(v, k, spread=spread, bins=bins)
+        stats = dict(class_statistics(v, t), k=k, spread=spread)
+        return ThresholdResult(t, method, int(v.size), stats)
     t = _apply(method, v, bins)
     return ThresholdResult(t, method, int(v.size), class_statistics(v, t))
 

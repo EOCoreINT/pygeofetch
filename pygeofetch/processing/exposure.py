@@ -200,3 +200,77 @@ def exposure(hazard, output=None, *, hazard_classes: Sequence = (1,), zones=None
                                           ("population", population),
                                           ("landcover", landcover))
                 if isinstance(p, (str, Path))])
+
+
+def vector_exposure(hazard, features, *, hazard_classes: Sequence = (1,), nodata=NODATA,
+                    name: Optional[str] = None):
+    """
+    Exposure of vector features (buildings, roads, rail, facilities) to a
+    hazard class raster.
+
+    * points: number inside the exposed area;
+    * lines: length inside the exposed area (km, in the local UTM zone);
+    * polygons: number touching the exposed area, and the exposed part of
+      their area (km², equal-area).
+
+    Features over no-data pixels of the hazard map are counted separately
+    as ``unobserved``: the map cannot say whether they were exposed.
+    Exposure is not damage: inside the mapped water at overpass time.
+    """
+    import geopandas as gpd
+    import rasterio
+    from rasterio.features import shapes
+    from shapely.geometry import shape
+    from shapely.ops import unary_union
+
+    from pygeofetch.processing.grid import grid_of
+    from pygeofetch.processing.rasterize import _frame
+
+    hazard = Path(hazard)
+    grid = grid_of(hazard)
+    with rasterio.open(hazard) as s:
+        haz = s.read(1)
+        nd = s.nodata if s.nodata is not None else nodata
+
+    def polys(mask):
+        geoms = [shape(g) for g, v in shapes(mask.astype(np.uint8), mask=mask,
+                                             transform=grid.transform) if v == 1]
+        return unary_union(geoms) if geoms else None
+
+    exposed = polys(np.isin(haz, list(hazard_classes)) & (haz != nd))
+    unobserved = polys(haz == nd)
+    gdf = _frame(features, grid.crs)
+    kinds = set(gdf.geom_type.str.replace("Multi", ""))
+    if len(kinds) != 1:
+        raise ValueError(f"mixed geometry types {sorted(kinds)}; pass one type at a time")
+    kind = kinds.pop()
+    zone = gpd.GeoSeries([exposed], crs=grid.crs) if exposed is not None else None
+    out = {"layer": name or (Path(features).stem if isinstance(features, (str, Path))
+                             else "features"),
+           "geometry": kind.lower(), "n_features": int(len(gdf))}
+
+    def hits(region):
+        if region is None:
+            return np.zeros(len(gdf), bool)
+        return gdf.intersects(region).to_numpy()
+
+    hit = hits(exposed)
+    in_unobs = hits(unobserved) & ~hit
+    out["n_exposed"] = int(hit.sum())
+    out["n_unobserved"] = int(in_unobs.sum())
+    if kind == "LineString":
+        utm = gdf.estimate_utm_crs()
+        lines = gdf.to_crs(utm)
+        total_km = float(lines.length.sum() / 1e3)
+        inside_km = float(lines.intersection(zone.to_crs(utm).iloc[0]).length.sum() / 1e3) \
+            if zone is not None else 0.0
+        out.update(length_km=total_km, exposed_length_km=inside_km)
+    elif kind == "Polygon":
+        c = gdf.to_crs(4326).union_all().centroid if hasattr(gdf, "union_all") else \
+            gdf.to_crs(4326).unary_union.centroid
+        laea = f"+proj=laea +lat_0={c.y} +lon_0={c.x} +datum=WGS84 +units=m"
+        g = gdf.to_crs(laea)
+        out["area_km2"] = float(g.area.sum() / 1e6)
+        out["exposed_area_km2"] = float(g.intersection(zone.to_crs(laea).iloc[0]).area.sum()
+                                        / 1e6) if zone is not None else 0.0
+    return out

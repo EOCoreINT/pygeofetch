@@ -101,7 +101,7 @@ def _labels_of(arr, classes, nodata):
 
 def assess(prediction, reference, *, prediction_classes: Optional[dict] = None,
            reference_classes: Optional[dict] = None, exclude=None, nodata=NODATA,
-           output=None):
+           output=None, agreement_output=None, positive: Optional[str] = None):
     """
     Compare ``prediction`` with ``reference`` (put on the prediction grid,
     nearest neighbour).
@@ -118,6 +118,10 @@ def assess(prediction, reference, *, prediction_classes: Optional[dict] = None,
         exclude:  Raster whose non-zero pixels are left out (e.g. permanent
                   water when scoring only new flooding).
         output:   Write the report as JSON.
+        agreement_output, positive: Write a map of where the two agree for
+                  class ``positive`` (default: the second of two classes):
+                  1 both, 2 map only (commission), 3 reference only
+                  (omission), 0 neither, 255 not compared.
 
     Returns a ProcessingResult whose metadata holds the matrix (km² and
     pixels), the measures (:func:`metrics`, area-weighted) and the counts
@@ -159,6 +163,31 @@ def assess(prediction, reference, *, prediction_classes: Optional[dict] = None,
     cm_km2 = (np.bincount(flat, weights=area[use], minlength=k * k).reshape(k, k)
               if area is not None else cm_px.astype(float))
     m = metrics(cm_km2, p_names)
+    agree_path = None
+    if agreement_output is not None:
+        import rasterio as _rio
+
+        if positive is None:
+            if k != 2:
+                raise ValueError("agreement_output needs positive= with more than two classes")
+            positive = p_names[1]
+        if positive not in p_names:
+            raise ValueError(f"positive {positive!r} is not one of {p_names}")
+        pi = p_names.index(positive)
+        mp, rp = p_idx == pi, r_idx == pi
+        ag = np.full(grid.shape, NODATA, np.uint8)
+        ag[use] = 0
+        ag[use & mp & rp] = 1
+        ag[use & mp & ~rp] = 2
+        ag[use & ~mp & rp] = 3
+        agree_path = Path(agreement_output)
+        agree_path.parent.mkdir(parents=True, exist_ok=True)
+        with _rio.open(agree_path, "w", driver="GTiff", height=grid.shape[0],
+                       width=grid.shape[1], count=1, dtype="uint8", crs=grid.crs,
+                       transform=grid.transform, nodata=NODATA, compress="deflate") as dst:
+            dst.write(ag, 1)
+            dst.update_tags(CLASSES="0 neither, 1 both, 2 map only, 3 reference only, "
+                                    "255 not compared", POSITIVE=positive)
     meta = {
         "labels": p_names, "matrix_km2": cm_km2.tolist(), "matrix_pixels": cm_px.tolist(),
         "convention": "rows map, columns reference", **m,
@@ -167,6 +196,7 @@ def assess(prediction, reference, *, prediction_classes: Optional[dict] = None,
         "pixels_no_data_reference": int(((r_idx < 0) & (p_idx >= 0)).sum()),
         "pixels_excluded": excluded,
         "reference_alignment": "resampled" if info.get("resampled") else "same grid",
+        "agreement_output": str(agree_path) if agree_path else None,
     }
     if output is not None:
         out = Path(output)

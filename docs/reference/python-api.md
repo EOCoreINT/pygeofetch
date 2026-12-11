@@ -250,6 +250,13 @@ Reference maps, accuracy (with `validation.accuracy.stratified_sample` / `area_e
 sample-based area estimates) and exposure. See
 [Post-processing](../processing/optical/postprocessing.md#validation-and-exposure).
 
+**Case-study helpers** (module functions): `sar.grd_stack.select_stack` / `group_acquisitions` /
+`check_pair` (slice-aware GRD stacks), `processing.thresholds.otsu_kstd` / `bimodality`,
+`sar.flood.flood_sensitivity`, `sar.multitemporal.area_series`, `processing.masks.slope` /
+`from_layer` / `sea` / `mask_report`, `sar.quality.enl`, `processing.exposure.vector_exposure`.
+See [SAR processing](../processing/sar-insar/sar.md) and
+[Post-processing](../processing/optical/postprocessing.md#masks-and-what-they-remove).
+
 **`ancillary.get(layer, like, output, tile_url=None)`**
 Public layers (`gsw_occurrence`, `worldcover`, `hand`) on the grid of `like`. See
 [SAR processing](../processing/sar-insar/sar.md#ancillary-layers-and-flood-masks).
