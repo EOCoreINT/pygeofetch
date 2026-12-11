@@ -60,6 +60,41 @@ def pixel_areas(transform, crs, shape) -> np.ndarray:
     return np.full((rows, 1), abs(transform.a * transform.e))
 
 
+def ground_areas(transform, crs, shape, step: int = 16) -> np.ndarray:
+    """
+    True ground area (m², ellipsoidal) of every pixel, shape ``shape``.
+
+    Geographic grids: exact per row (:func:`pixel_areas`). Projected grids:
+    nominal pixel area divided by the projection's areal scale factor, which
+    pyproj evaluates on every ``step``-th pixel centre and is interpolated
+    between (the factor varies slowly). On UTM this changes areas by <0.1 %;
+    on Web Mercator at 60° latitude by a factor of 4.
+    """
+    rows, cols = shape
+    if crs is None or getattr(crs, "is_geographic", False):
+        return np.broadcast_to(pixel_areas(transform, crs, shape), shape).copy()
+    nominal = pixel_areas(transform, crs, shape)[0, 0]
+    from pyproj import CRS, Proj, Transformer
+    from scipy.ndimage import map_coordinates
+
+    pc = CRS.from_user_input(crs.to_wkt() if hasattr(crs, "to_wkt") else crs)
+    if pc.coordinate_operation is None:  # not a simple projection: keep nominal
+        return np.full(shape, nominal)
+    rs = np.unique(np.r_[np.arange(0, rows, step), rows - 1])
+    cs = np.unique(np.r_[np.arange(0, cols, step), cols - 1])
+    cc, rr = np.meshgrid(cs + 0.5, rs + 0.5)
+    x = transform.c + cc * transform.a + rr * transform.b
+    y = transform.f + cc * transform.d + rr * transform.e
+    lon, lat = Transformer.from_crs(pc, pc.geodetic_crs, always_xy=True).transform(x, y)
+    scale = np.asarray(Proj(pc).get_factors(lon, lat).areal_scale, float)
+    if not np.isfinite(scale).all():
+        raise ValueError("areal scale undefined on part of the grid")
+    ri = np.interp(np.arange(rows), rs, np.arange(rs.size))
+    ci = np.interp(np.arange(cols), cs, np.arange(cs.size))
+    R, C = np.meshgrid(ri, ci, indexing="ij")
+    return nominal / map_coordinates(scale, [R, C], order=1, mode="nearest")
+
+
 def _patches(mask, structure):
     from scipy import ndimage
 

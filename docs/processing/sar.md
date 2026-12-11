@@ -247,6 +247,9 @@ How the thresholds are set:
 - **Grid.** Inputs are put on the post-event image's grid (reprojected in linear power). They may
   be dB, linear or amplitude.
 
+To score the result and count what it affects, see
+[Validation and exposure](optical/postprocessing.md#validation-and-exposure).
+
 **Pass the layover/shadow mask.** Radar shadow is dark on every date, so without the mask it is
 classified as permanent water (the tests check exactly this).
 
@@ -395,7 +398,7 @@ dates, and each date's level stayed within 2%.
 Command line: `pygeofetch sar composite`, `sar quegan-yu`, `sar max-extent`, `sar persistence`.
 
 Flood masks can then be cleaned (minimum mapping unit, morphology) with
-[`client.post.clean_mask`](postprocessing.md#raster-mask-cleanup).
+[`client.post.clean_mask`](optical/postprocessing.md#raster-mask-cleanup).
 
 ### Interferometric coherence
 

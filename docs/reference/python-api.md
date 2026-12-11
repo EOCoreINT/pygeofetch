@@ -239,6 +239,14 @@ Downloads a Sentinel-1 precise/restituted orbit file, extracts the `.EOF` automa
 SAR time series: composites in linear power, the Quegan–Yu multitemporal filter, flood extent
 over time. See [SAR processing](../processing/sar-insar/sar.md#time-series-composites-quegan-yu-flood-extent-over-time).
 
+**`post.rasterize(vector, like, output, attribute=None, value=1, all_touched=False, extent=None)`**,
+**`post.accuracy(prediction, reference, prediction_classes=None, reference_classes=None, exclude=None, output=None)`**,
+**`post.exposure(hazard, output=None, hazard_classes=(1,), zones=None, zone_field=None, population=None, landcover=None)`**,
+**`post.water_reference(green, other, output, index="mndwi", threshold="auto", scl=None, offset=0)`**
+Reference maps, accuracy (with `validation.accuracy.stratified_sample` / `area_estimate` for
+sample-based area estimates) and exposure. See
+[Post-processing](../processing/optical/postprocessing.md#validation-and-exposure).
+
 **`ancillary.get(layer, like, output, tile_url=None)`**
 Public layers (`gsw_occurrence`, `worldcover`, `hand`) on the grid of `like`. See
 [SAR processing](../processing/sar-insar/sar.md#ancillary-layers-and-flood-masks).
