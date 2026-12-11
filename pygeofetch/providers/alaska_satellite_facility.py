@@ -122,7 +122,11 @@ class _EarthdataSession:
                 if "Authorization" in headers:
                     original = urlparse(response.request.url).hostname
                     redirect = urlparse(prepared_request.url).hostname
-                    if original != redirect and redirect != auth_host:
+                    # ASF redirects between its own hosts (datapool -> sentinel1)
+                    # before the login host: keep the login on those too, or it
+                    # is gone by the time the login host asks for it.
+                    trusted = redirect == auth_host or (redirect or "").endswith(".asf.alaska.edu")
+                    if original != redirect and not trusted:
                         del headers["Authorization"]
 
         return _Session()
