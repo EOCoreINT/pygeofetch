@@ -251,6 +251,10 @@ class TestGenericCalibration:
         dn = np.full((5, 5), 200.0)
         with warnings.catch_warnings():
             warnings.simplefilter("error")
+            # rasterio 1.4 with affine 3 warns inside rasterio itself; not ours
+            warnings.filterwarnings(
+                "ignore", message="Use `@` matmul", category=PendingDeprecationWarning
+            )
             r = SARProcessor().calibrate(
                 _generic(tmp_path, dn),
                 in_db=True,
