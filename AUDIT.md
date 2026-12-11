@@ -226,6 +226,9 @@ backend not wired in; P1.5 test fallout resolved by declaring the synthetic data
 | 4.2 Accuracy: km² confusion matrix, OA/kappa/F1/IoU; Olofsson 2014 sample-based area estimates | DONE | `0338260` | reproduces Olofsson et al. worked example |
 | 4.3 Exposure: ground areas, population (counts not interpolated), land cover, zones | DONE | `0338260` | population conserved at finer and coarser grids; Web Mercator /4 at 60° |
 | 4.4 Sentinel-2 water reference (MNDWI/NDWI, SCL, BOA offset) | BUILT | `0338260` | synthetic only; real L2A scene deferred |
+| 5.1 `relative_orbit`, `instrument_mode` filters (Copernicus, ASF); ASF GRD/polarisation/direction fixes | DONE | `f9a4e35` | `tests/test_search_mosaic.py`; parameter names checked on the live catalogues |
+| 5.3 Mosaic: reprojection, mean, power domain, nodata | DONE | `f9a4e35` | `tests/test_search_mosaic.py` |
+| 5.2 GRD slice-aware stack | OPEN | — | waits for your uncommitted `insar/stack_selection.py` |
 
 Suite after P1: 986 passed, 2 skipped, the same 5 pre-existing failures (§0).
 Suite after 2.1: 1016 passed, 2 skipped, the same 5 pre-existing failures.
@@ -234,6 +237,7 @@ Suite after 2.5: 1061 passed, 6 skipped, the same 5 pre-existing failures.
 Suite after 3.1: 1127 passed, 6 skipped, the same 5 pre-existing failures.
 Suite after 3.4: 1134 passed, 7 skipped, the same 5 pre-existing failures.
 Suite after P4: 1148 passed, 7 skipped, the same 5 pre-existing failures.
+Suite after P5.1/5.3: 1165 passed, 7 skipped, the same 5 pre-existing failures.
 
 ### Behaviour changes users will see
 
@@ -274,6 +278,10 @@ Suite after P4: 1148 passed, 7 skipped, the same 5 pre-existing failures.
 - **Deferred real-data checks (P3):** flood_classify on a real event against a reference map;
   the live ancillary tiles (only headers checked, `PYGEOFETCH_LIVE_TESTS=1`); `hand_max_m` and
   `reference_water_min` defaults (15 m, 80 %) are common starting values, not tuned.
+- **ASF search behaviour change (5.1):** `product_type="GRD"` now returns GRD scenes (it returned
+  none), and `polarisation`/`pass_direction` now filter ASF results (they were ignored).
+- **Mosaic behaviour change (5.3):** inputs in another CRS are reprojected (were misplaced); the
+  output declares nodata; dB inputs combine in power.
 - **Deferred real-data checks (P4):** `water_reference` on a real L2A scene (band files, SCL,
   offset from `BOA_ADD_OFFSET`); `exposure` with a real population raster (WorldPop/GHS-POP) and
   admin zones; an end-to-end flood map scored against a reference (e.g. a Copernicus EMS outline).
