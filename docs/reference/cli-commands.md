@@ -265,6 +265,9 @@ pygeofetch search run [OPTIONS]
 | `--satellites` | text |  | Comma-separated satellite names e.g. Sentinel-2,Landsat-8. |
 | `--product-type` | text |  | SAR product type e.g. GRD, SLC, GRD-COG. Currently only meaningfully filters Copernicus (OData-based, not STAC) — STAC providers like planetary_computer/element84 offer only pre-processed Sentinel-1 RTC via their collection mapping, not raw GRD/SLC, so this has no effect there regardless of value. |
 | `--polarisation` | text |  | SAR polarisation e.g. VV, VH, HH, HV. Same Copernicus-only caveat as --product-type. |
+| `--pass-direction` | one of: ascending, descending |  | SAR orbit direction (Copernicus, ASF). |
+| `--relative-orbit` | text |  | SAR track(s), comma-separated e.g. 37,139 (Copernicus, ASF). |
+| `--mode` | text |  | SAR acquisition mode: IW, EW, SM, WV (Copernicus, ASF). |
 | `--max-results`, `-n` | integer | `100` |  |
 | `--sort-by` | one of: datetime, cloud_cover, score, satellite | `datetime` | Sort field. |
 | `--sort-order` | one of: asc, desc | `desc` |  |
@@ -812,8 +815,12 @@ pygeofetch preprocess mosaic [OPTIONS] [INPUTS]...
 
 | Option | Type | Default | Description |
 |---|---|---|---|
-| `--method`, `-m` | one of: first, last, min, max | `first` |  |
+| `--method`, `-m` | one of: first, last, min, max, mean, sum | `first` |  |
 | `--output`, `-o` | text |  |  |
+| `--input-scale` | one of: db, amplitude, linear, categorical |  | Default: the inputs' UNITS tag. dB/amplitude combine in power. |
+| `--resampling` | text | `nearest` | For inputs off the output grid. |
+| `--src-nodata` | float |  | No-data value for inputs that declare none (e.g. 0 for GRD borders). |
+| `--strict` | flag |  | Refuse inputs in another CRS or pixel grid. |
 
 ### `preprocess composite`
 

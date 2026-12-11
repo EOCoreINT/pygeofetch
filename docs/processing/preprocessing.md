@@ -35,7 +35,7 @@ whose `.output_path` is the new raster on disk.
 | `tile()` | — | Split a large raster into overlapping tiles |
 | `collocate()` | bilinear, cubic, average, nearest; dB / linear / categorical | Snap several rasters onto one master grid (CRS, transform and shape), interpolating dB in linear power |
 | `pansharpen()` | brovey, ihs, gram-schmidt | Sharpen multispectral bands using a higher-resolution panchromatic band |
-| `mosaic()` | first, last, min, max, sum | Merge scenes covering **different, adjacent areas** into one seamless image |
+| `mosaic()` | first, last, min, max, mean, sum | Merge scenes covering **different, adjacent areas** into one seamless image |
 | `composite()` | median, mean, max, min, best_pixel | Merge scenes covering the **same area on different dates** into one cloud-free image |
 
 :::{tip}

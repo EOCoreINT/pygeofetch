@@ -41,7 +41,7 @@ A sensible order is to correct first, then mask, then cut and combine. Atmospher
 | `tile()` | — | Split a large raster into overlapping tiles |
 | `collocate()` | bilinear, cubic, average, nearest; dB / linear / categorical | Snap several rasters onto one master grid (CRS, transform and shape), interpolating dB in linear power |
 | `pansharpen()` | brovey, ihs, gram-schmidt | Sharpen multispectral bands using a higher-resolution panchromatic band |
-| `mosaic()` | first, last, min, max, sum | Merge scenes covering **different, adjacent areas** into one seamless image |
+| `mosaic()` | first, last, min, max, mean, sum | Merge scenes covering **different, adjacent areas** into one seamless image |
 | `composite()` | median, mean, max, min, best_pixel | Merge scenes covering the **same area on different dates** into one cloud-free image |
 
 :::{tip}
@@ -274,11 +274,25 @@ result = client.preprocess.composite(
 )
 ```
 
-`mosaic()` is a direct wrapper over `rasterio.merge` — a
-well-tested library function, not a homegrown reimplementation.
-`method` controls how overlapping pixels between adjacent tiles are
-resolved: `"first"` (first input with valid data wins — fast, default),
-`"last"`, `"min"`, `"max"`, `"sum"`.
+`mosaic()` puts every input on one output grid: the first input's CRS, pixel size and grid
+origin, extended to the union of all footprints. It then resolves overlaps per pixel with
+`method`:
+
+- `"first"` (default): the first input with valid data wins.
+- `"last"`, `"min"`, `"max"`.
+- `"mean"`: overlaps are averaged.
+- `"sum"`.
+
+Further behaviour:
+
+- **Other CRSs.** Inputs in another CRS or on another pixel grid are reprojected onto the output
+  grid (`resampling="nearest"` by default; `align="strict"` refuses them). Before 2.8 they were
+  placed as if their coordinates were in the first input's CRS.
+- **SAR backscatter** tagged dB or amplitude (or given `input_scale=`) is combined in linear
+  power and written back in its scale. Averaging −10 and −20 dB gives −12.6 dB.
+- **No data.** The output declares a nodata value. Inputs that declare none can be given one with
+  `src_nodata=`, for example 0 for the zero borders of Sentinel-1 GRD, which would otherwise
+  overwrite real data in the overlaps.
 
 `composite()` stacks every input date, then reduces per-pixel across
 the time dimension: `"median"` (the standard choice — robust against

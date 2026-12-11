@@ -88,7 +88,9 @@ Describes what to search for. Every field is optional. Without an area (`bbox`, 
 | `timeout_seconds` | `int` | Per-provider timeout in seconds. Default 60. |
 | `ids` | `list[str]` | Retrieve specific item IDs. |
 | `geometry_geojson` | `dict \| None` | GeoJSON geometry dict (alternative to `bbox`). |
-| `pass_direction` | `str \| None` | SAR orbit pass, `"ASCENDING"` or `"DESCENDING"`. |
+| `pass_direction` | `str \| None` | SAR orbit pass, `"ascending"` or `"descending"` (any case; `asc`/`desc` accepted). Copernicus and ASF. |
+| `relative_orbit` | `int \| list[int] \| None` | Sentinel-1 track(s), e.g. `37` or `[37, 139]`. Copernicus and ASF. |
+| `instrument_mode` | `str \| None` | SAR acquisition mode: `"IW"`, `"EW"`, `"SM"`, `"WV"`. Copernicus and ASF. |
 | `page` / `page_size` | `int` | Pagination, default `1` / `100` (`page_size` 1-1000). |
 | `provider_filters` | `dict[str, dict]` | Extra filters per provider, keyed by provider ID. |
 
@@ -169,6 +171,7 @@ One scene returned by a search.
 | `processing_level`, `data_format` | enums | `UNKNOWN` when the provider does not say. |
 | `assets` | `dict[str, SatelliteAsset]` | Downloadable files, keyed by asset name. Each asset has `href`, `title`, `media_type`, `roles`, `size_bytes`, `checksum_md5` and `checksum_sha256`. |
 | `product_type`, `polarisation`, `pass_direction`, `relative_orbit`, `orbit_number`, `incidence_angle` | various | SAR metadata. |
+| `instrument_mode`, `slice_number`, `frame_number` | `str`, `int`, `int` | SAR acquisition mode; slice within the datatake (Copernicus); ASF frame. |
 | `resolution_m`, `gsd_m`, `off_nadir_angle` | `float \| None` | Resolution and viewing geometry. |
 | `score` | `float` | Relevance score assigned by the searcher. See [Searching](../data-access/search.md). |
 | `properties`, `links`, `stac_extensions` | | Raw provider metadata. |
