@@ -156,7 +156,7 @@ Mining detection from spectral change is an indicator, not evidence of activity.
 
 ## Flood extent after a storm
 
-**Goal.** Map flooding quickly, including under cloud. Search Sentinel-1 GRD before and after the event ([SAR](../processing/sar-insar/sar.md)), run the flood-mapping SAR pipeline for a radar-only extent, and, if cloud-free optical data exists, use the SAR plus optical flood pipeline to refine it ([Multi-sensor pipelines](../processing/multisensor.md)). Export the flood mask and compute the affected area.
+**Goal.** Map flooding quickly, including under cloud. Search Sentinel-1 GRD before and after the event ([SAR](../processing/sar-insar/sar.md)), run the flood-mapping SAR pipeline for a radar-only extent, and, if cloud-free optical data exists, use the SAR plus optical flood pipeline to refine it ([Multi-sensor pipelines](../processing/multisensor.md)). Export the flood mask and compute the affected area. The [command-line walkthrough](s1-flood-cli.md) runs every step from search to exposure.
 
 ## Ground deformation with InSAR
 

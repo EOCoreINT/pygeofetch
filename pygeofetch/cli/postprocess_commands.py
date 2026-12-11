@@ -59,7 +59,9 @@ def post() -> None:
     type=float,
     help="Minimum polygon area to keep (CRS units²).",
 )
-def vectorize_cmd(input, output, band, threshold, format, min_area):
+@click.option("--values", default=None,
+              help="Keep only these raster values, comma-separated (e.g. 1 for open flood).")
+def vectorize_cmd(input, output, band, threshold, format, min_area, values):
     """Convert raster to vector polygons (polygonize)."""
     e = _engine()
     r = e.post.vectorize(
@@ -69,6 +71,7 @@ def vectorize_cmd(input, output, band, threshold, format, min_area):
         threshold=threshold,
         format=format,
         min_area=min_area,
+        values=[float(v) for v in values.split(",")] if values else None,
     )
     _pr(r, "vectorize")
 

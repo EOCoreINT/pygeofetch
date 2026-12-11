@@ -192,8 +192,33 @@ as a pipeline step, grouped by where it's documented in full:
 |---|---|
 | Preprocessing ([Preprocessing Engine](../processing/optical/preprocessing.md)) | `clip`, `reproject`, `resample`, `cloud_mask`, `cloud_fill`, `atmos`, `composite`, `mosaic`, `topo_correct`, `pansharpen`, `tile` |
 | Spectral indices ([Spectral Indices](../processing/optical/spectral-indices.md)) | `ndvi`, `evi`, `ndwi`, `ndbi`, `ndsi`, `ndmi`, `nbr`, `dnbr`, `savi`, `mndwi`, `tct`, `pca`, `lst`, `albedo`, `band_math`, `stack`, `texture` |
-| Postprocessing ([Postprocessing](../processing/optical/postprocessing.md)) | `vectorize`, `smooth`, `regularize`, `zonal_stats`, `buffer`, `centroids`, `add_geometry_metrics`, `compress`, `cog` |
-| SAR ([SAR Processing](../processing/sar-insar/sar.md)) | `despeckle`, `calibrate`, `flood_map`, `coherence` |
+| Postprocessing ([Postprocessing](../processing/optical/postprocessing.md)) | `vectorize`, `smooth`, `regularize`, `zonal_stats`, `buffer`, `centroids`, `add_geometry_metrics`, `compress`, `cog`, `clean_mask`, `rasterize`, `accuracy`, `exposure` |
+| SAR ([SAR Processing](../processing/sar-insar/sar.md)) | `terrain_correct`, `calibrate`, `despeckle`, `threshold`, `flood_classify`, `flood_map`, `coherence` |
+
+The pipeline input goes to each step's main argument: `post` for `flood_classify`, `prediction`
+for `accuracy`, `hazard` for `exposure` and `image1` for `coherence`. Other inputs, such as the
+pre-event image, are given in the step's configuration.
+
+- **Mask hand-off.** In `flood_classify`, `layover_shadow_mask: auto` uses the mask written by the
+  last `terrain_correct` step with `mask: true`.
+- **Output names.** Steps that do not write a raster get the right extension: `.geojson` for
+  vectors, `.csv` for `zonal_stats` and `exposure`, `.json` for `accuracy`.
+- **Checks before running.** `ProcessingPipeline.check()`, and `pygeofetch proc-pipeline validate`,
+  report unknown step types, which fail validation. They also report SAR steps in the wrong order:
+  despeckling before calibration or terrain correction, or calibrating an already terrain-corrected
+  product. Those are warnings, repeated when the pipeline runs.
+
+The `flood_map` template (`pygeofetch proc-pipeline template flood_map`) used to despeckle
+before calibrating and apply a fixed −15 dB threshold. It now runs:
+
+1. `terrain_correct`: calibration, terrain flattening and the layover/shadow mask;
+2. `despeckle`;
+3. `flood_classify`, with automatic thresholds and the mask;
+4. `vectorize`, keeping only the open-flood polygons.
+
+`vectorize` never turns no-data pixels into polygons. Before, a 1/0/255 mask thresholded at 0.5
+came out with its no-data areas as part of the mask. See also the
+[command-line walkthrough](s1-flood-cli.md).
 
 Each step method accepts the exact same keyword arguments as its
 corresponding `client.preprocess`/`client.indices`/`client.post`/
