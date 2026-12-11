@@ -1696,15 +1696,37 @@ class Preprocessor:
         inputs: list[str | Path],
         output: str | None = None,
         method: str = "first",
+        *,
+        input_scale: str | None = None,
+        resampling: str = "nearest",
+        crs=None,
+        resolution=None,
+        src_nodata=None,
+        align: str = "reproject",
     ) -> ProcessingResult:
         """
-        Merge multiple rasters into a single seamless mosaic.
+        Merge rasters covering different areas into one mosaic.
 
         Args:
-            inputs: List of raster paths (must share CRS and band count).
-            output: Output path.
-            method: ``"first"`` (first valid pixel wins), ``"last"``,
-                    ``"min"``, ``"max"``, ``"sum"``.
+            inputs:      Raster paths (same band count).
+            output:      Output path.
+            method:      ``"first"`` (first valid pixel wins), ``"last"``,
+                         ``"min"``, ``"max"``, ``"mean"``, ``"sum"``.
+            input_scale: ``"db"``, ``"amplitude"``, ``"linear"`` or
+                         ``"categorical"``; default the UNITS tag. dB and
+                         amplitude are combined (and resampled) in linear
+                         power.
+            resampling:  For inputs off the output grid (default nearest).
+            crs, resolution: Output grid (default the first input's).
+            src_nodata:  No-data value for inputs that declare none (e.g. 0
+                         for Sentinel-1 GRD borders).
+            align:       ``"reproject"`` (default): inputs in another CRS or
+                         on another pixel grid are warped onto the output
+                         grid. ``"strict"``: refuse them.
+
+        Inputs in another CRS used to be placed as if they were in the first
+        input's CRS; they are now reprojected. See
+        :mod:`pygeofetch.processing.mosaic`.
 
         Example::
 
@@ -1713,37 +1735,15 @@ class Preprocessor:
                 method="first"
             )
         """
-        rasterio = _require_rasterio()
-        from rasterio.merge import merge
+        from pygeofetch.processing.mosaic import mosaic_rasters
 
         src_paths = [Path(p) for p in inputs]
+        if not src_paths:
+            raise ValueError("no inputs")
         out_path = _resolve_output(src_paths[0], output, "mosaic")
-        out_path.parent.mkdir(parents=True, exist_ok=True)
-
-        src_files = [rasterio.open(p) for p in src_paths]
-        try:
-            mosaic_data, mosaic_transform = merge(
-                src_files, method=method if method != "sum" else "sum"
-            )
-            profile = src_files[0].profile.copy()
-            profile.update(
-                height=mosaic_data.shape[1],
-                width=mosaic_data.shape[2],
-                transform=mosaic_transform,
-            )
-            with rasterio.open(out_path, "w", **profile) as dst:
-                dst.write(mosaic_data)
-        finally:
-            for s in src_files:
-                s.close()
-
-        logger.info(f"Mosaicked {len(inputs)} rasters → {out_path}")
-        return ProcessingResult(
-            success=True,
-            operation=f"mosaic:{method}",
-            output_path=out_path,
-            metadata={"n_inputs": len(inputs), "method": method},
-        )
+        return mosaic_rasters(src_paths, out_path, method, input_scale=input_scale,
+                              resampling=resampling, crs=crs, resolution=resolution,
+                              src_nodata=src_nodata, align=align)
 
     @_timed
     def composite(

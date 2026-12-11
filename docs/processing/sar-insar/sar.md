@@ -54,6 +54,31 @@ All four methods read via a block-by-block fallback, so they work
 directly on tiled/COG/compressed GeoTIFFs without a full-scene decode
 crashing on large files.
 
+### Searching for a Sentinel-1 stack
+
+A change-detection stack needs images from **one track**: the same relative orbit, direction and
+mode, so the geometry repeats. Copernicus and ASF both filter on these server-side:
+
+```python
+query = SearchQuery(bbox=aoi, start_date="2024-01-01", end_date="2024-03-31",
+                    satellites=["Sentinel-1A"], product_type="GRD", polarisation="VV",
+                    pass_direction="ascending", relative_orbit=37, instrument_mode="IW")
+```
+
+- **Product type and polarisation are translated** to each catalogue's terms. Asking for `"GRD"`
+  matches ASF's `GRD_HD`… levels; before, it matched nothing at ASF. Asking for `"VV"` also
+  matches dual-pol `VV+VH` scenes.
+- **Results** carry `relative_orbit`, `pass_direction`, `instrument_mode` and `polarisation`, plus
+  `slice_number` (Copernicus) or `frame_number` (ASF).
+- **STAC providers** (Planetary Computer, Element 84) offer Sentinel-1 RTC through their own
+  collections and do not apply these filters.
+
+Command line:
+
+```bash
+pygeofetch search run --bbox ... --product-type GRD --pass-direction ascending --relative-orbit 37 --mode IW
+```
+
 ### Despeckling
 
 ```python
