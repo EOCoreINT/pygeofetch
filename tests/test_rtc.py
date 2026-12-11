@@ -47,8 +47,10 @@ def range_axis(geom, table):
     """Horizontal distance (m) along ground range, away from the track, from
     the scene centre; and the incidence angle there (degrees)."""
     tm = 0.5 * syn.H * syn.DT
-    pts = [syn.forward(tm, float(geom.slant_range(s * syn.DR, tm)), 0.0)[:2]
-           for s in (syn.W / 2 - 50, syn.W / 2 + 50)]
+    pts = [
+        syn.forward(tm, float(geom.slant_range(s * syn.DR, tm)), 0.0)[:2]
+        for s in (syn.W / 2 - 50, syn.W / 2 + 50)
+    ]
     crs = geo.utm_crs_for(*pts[0])
     tr = Transformer.from_crs("EPSG:4326", crs, always_xy=True)
     (x0, y0), (x1, y1) = [tr.transform(*p) for p in pts]
@@ -61,7 +63,9 @@ def range_axis(geom, table):
         return (np.asarray(x) - xc) * ux + (np.asarray(y) - yc) * uy
 
     lonc, latc = 0.5 * (pts[0][0] + pts[1][0]), 0.5 * (pts[0][1] + pts[1][1])
-    rc = geo.radar_coordinates(np.array([lonc]), np.array([latc]), np.zeros(1), geom, table)
+    rc = geo.radar_coordinates(
+        np.array([lonc]), np.array([latc]), np.zeros(1), geom, table
+    )
     up = geo.ecef_from_geodetic(latc, lonc, 0.0)
     inc = math.degrees(math.acos(float(-rc["look"][0] @ (up / np.linalg.norm(up)))))
     return dist, inc
@@ -77,17 +81,28 @@ def _beta_raster(path):
 def _run(tmp_path, geom, orbit, fn, name, **kw):
     dem = _write_dem(tmp_path / f"{name}_dem.tif", geom, fn=fn)
     out = tmp_path / f"{name}.tif"
-    paths = {"mask": tmp_path / f"{name}_mask.tif", "lia": tmp_path / f"{name}_lia.tif",
-             "anf": tmp_path / f"{name}_anf.tif"}
-    meta = rtc.geocode_rtc(_beta_raster(tmp_path / f"{name}_beta.tif"), geom, orbit, dem, out,
-                           mask_output=paths["mask"], lia_output=paths["lia"],
-                           anf_output=paths["anf"], **kw)
+    paths = {
+        "mask": tmp_path / f"{name}_mask.tif",
+        "lia": tmp_path / f"{name}_lia.tif",
+        "anf": tmp_path / f"{name}_anf.tif",
+    }
+    meta = rtc.geocode_rtc(
+        _beta_raster(tmp_path / f"{name}_beta.tif"),
+        geom,
+        orbit,
+        dem,
+        out,
+        mask_output=paths["mask"],
+        lia_output=paths["lia"],
+        anf_output=paths["anf"],
+        **kw,
+    )
     arrays = {}
     for k, p in [("gamma", out)] + list(paths.items()):
         with rasterio.open(p) as s:
             arrays[k] = s.read(1)
             transform, crs = s.transform, s.crs
-    rr, cc = np.mgrid[0:arrays["gamma"].shape[0], 0:arrays["gamma"].shape[1]]
+    rr, cc = np.mgrid[0 : arrays["gamma"].shape[0], 0 : arrays["gamma"].shape[1]]
     x = transform.c + (cc + 0.5) * transform.a
     y = transform.f + (rr + 0.5) * transform.e
     lon, lat = Transformer.from_crs(crs, "EPSG:4326", always_xy=True).transform(x, y)
@@ -98,10 +113,12 @@ def _run(tmp_path, geom, orbit, fn, name, **kw):
 def _interior(a, geom, table, height, margin=2.0):
     """Output pixels at least `margin` radar pixels inside the radar raster."""
     ok = np.isfinite(a["gamma"])
-    rc = geo.radar_coordinates(a["lon"][ok], a["lat"][ok], height(a["lon"][ok], a["lat"][ok]),
-                               geom, table)
-    edge = np.minimum.reduce([rc["line"], syn.H - 1 - rc["line"],
-                              rc["sample"], syn.W - 1 - rc["sample"]])
+    rc = geo.radar_coordinates(
+        a["lon"][ok], a["lat"][ok], height(a["lon"][ok], a["lat"][ok]), geom, table
+    )
+    edge = np.minimum.reduce(
+        [rc["line"], syn.H - 1 - rc["line"], rc["sample"], syn.W - 1 - rc["sample"]]
+    )
     sel = np.zeros_like(ok)
     sel[ok] = edge > margin
     return sel
@@ -111,7 +128,12 @@ def _interior(a, geom, table, height, margin=2.0):
 
 
 def test_ground_point_matches_scene_forward_model(geom, table):
-    for line, sample, h in [(0, 0, 0.0), (50, 40, 0.0), (350, 260, 1200.0), (399, 299, -50.0)]:
+    for line, sample, h in [
+        (0, 0, 0.0),
+        (50, 40, 0.0),
+        (350, 260, 1200.0),
+        (399, 299, -50.0),
+    ]:
         t = line * syn.DT
         R = float(geom.slant_range(sample * syn.DR, t))
         P = rtc.ground_point(np.array([t]), R, h, table)[0]
@@ -120,8 +142,11 @@ def test_ground_point_matches_scene_forward_model(geom, table):
 
 
 def test_geodetic_from_ecef_round_trip():
-    lat, lon, h = np.array([0.0, 45.3, -71.2, 89.9]), np.array([0.0, -3.7, 120.0, 10.0]), \
-        np.array([0.0, 1200.0, -30.0, 5000.0])
+    lat, lon, h = (
+        np.array([0.0, 45.3, -71.2, 89.9]),
+        np.array([0.0, -3.7, 120.0, 10.0]),
+        np.array([0.0, 1200.0, -30.0, 5000.0]),
+    )
     la, lo, hh = rtc.geodetic_from_ecef(geo.ecef_from_geodetic(lat, lon, h))
     np.testing.assert_allclose(la, lat, atol=1e-9)
     np.testing.assert_allclose(lo, lon, atol=1e-9)
@@ -133,14 +158,20 @@ def test_beta_area_is_slant_pixel_area(geom, table):
     # azimuth ground spacing ~ satellite ground speed x line interval (~10 m),
     # slant spacing = ground spacing x sin(incidence)
     a = ba(np.array([200.0]), np.array([150.0]))[0]
-    assert 10.0 * syn.DR * math.sin(math.radians(25)) < a < 10.5 * syn.DR * math.sin(math.radians(35))
+    assert (
+        10.0 * syn.DR * math.sin(math.radians(25))
+        < a
+        < 10.5 * syn.DR * math.sin(math.radians(35))
+    )
 
 
 # ── flattening ───────────────────────────────────────────────────────────
 
 
 @pytest.mark.parametrize("oversample", [1, 2])
-def test_flat_ground_gamma0T_is_beta0_tan_incidence(tmp_path, geom, orbit, table, oversample):
+def test_flat_ground_gamma0T_is_beta0_tan_incidence(
+    tmp_path, geom, orbit, table, oversample
+):
     flat = lambda lo, la, g=None: np.full(np.shape(lo), 200.0)  # noqa: E731
     meta, a = _run(tmp_path, geom, orbit, flat, "flat", oversample=oversample)
     assert meta["flattening_oversample"] == oversample
@@ -158,7 +189,9 @@ def test_flat_ground_gamma0T_is_beta0_tan_incidence(tmp_path, geom, orbit, table
 
 
 @pytest.mark.parametrize("slope_deg", [15.0, -15.0])
-def test_range_slope_local_incidence_and_area(tmp_path, geom, orbit, table, range_axis, slope_deg):
+def test_range_slope_local_incidence_and_area(
+    tmp_path, geom, orbit, table, range_axis, slope_deg
+):
     """Positive slope faces the sensor (height rises away from the track)."""
     dist, inc = range_axis
     k = math.tan(math.radians(slope_deg))
@@ -189,8 +222,15 @@ def test_ridge_layover_and_shadow_extents(tmp_path, geom, orbit, table, range_ax
 
     def ridge(lo, la, g=None):
         d = dist(lo, la)
-        return 100.0 + np.where(d < d_foot, 0.0, np.where(
-            d < 0, H * (d - d_foot) / -d_foot, np.where(d < d_back, H * (1 - d / d_back), 0.0)))
+        return 100.0 + np.where(
+            d < d_foot,
+            0.0,
+            np.where(
+                d < 0,
+                H * (d - d_foot) / -d_foot,
+                np.where(d < d_back, H * (1 - d / d_back), 0.0),
+            ),
+        )
 
     meta, a = _run(tmp_path, geom, orbit, ridge, "ridge")
     sel = a["mask"] != rtc.MASK_NODATA
@@ -219,7 +259,9 @@ def test_ridge_layover_and_shadow_extents(tmp_path, geom, orbit, table, range_ax
     lia = a["lia"][sel]
     # (more than a DEM cell, ~30 m at 1", from the slope breaks, which the
     # DEM's bilinear interpolation rounds off)
-    np.testing.assert_allclose(lia[(d > d_foot + 40) & (d < -40)], 60.0 - inc, atol=0.25)
+    np.testing.assert_allclose(
+        lia[(d > d_foot + 40) & (d < -40)], 60.0 - inc, atol=0.25
+    )
     assert np.all(lia[(d > 10) & (d < d_back - 10)] > 90.0)
 
 
@@ -231,8 +273,15 @@ def test_flatten_needs_beta0(tmp_path, geom, orbit):
     with pytest.raises(ValueError, match="beta0"):
         rtc.geocode_rtc(sig, geom, orbit, dem, tmp_path / "o.tif")
     # without flattening any calibration is geocoded, with the geometry layers
-    meta = rtc.geocode_rtc(sig, geom, orbit, dem, tmp_path / "o.tif", flatten=False,
-                           mask_output=tmp_path / "m.tif")
+    meta = rtc.geocode_rtc(
+        sig,
+        geom,
+        orbit,
+        dem,
+        tmp_path / "o.tif",
+        flatten=False,
+        mask_output=tmp_path / "m.tif",
+    )
     assert meta["terrain_flattened"] is False
     with rasterio.open(tmp_path / "o.tif") as s:
         assert s.tags()["CALIBRATION"] == "sigma0"
@@ -276,9 +325,17 @@ def test_product_gamma0T_with_layers(product, tmp_path):
 
     z, dem = product
     out = tmp_path / "g.tif"
-    r = SARProcessor().terrain_correct(z, out, output_type="gamma0_T", in_db=False, dem=dem,
-                                       orbit="annotation", remove_noise=False,
-                                       mask=True, incidence_angle=True)
+    r = SARProcessor().terrain_correct(
+        z,
+        out,
+        output_type="gamma0_T",
+        in_db=False,
+        dem=dem,
+        orbit="annotation",
+        remove_noise=False,
+        mask=True,
+        incidence_angle=True,
+    )
     assert r.success and r.metadata["terrain_flattened"]
     mask, lia = tmp_path / "g_mask.tif", tmp_path / "g_lia.tif"
     assert r.metadata["mask"] == str(mask) and r.metadata["incidence_angle"] == str(lia)
@@ -301,8 +358,9 @@ def test_plain_product_route_unchanged(product, tmp_path):
     from pygeofetch.processing.sar import SARProcessor
 
     z, dem = product
-    r = SARProcessor().terrain_correct(z, tmp_path / "s.tif", dem=dem, orbit="annotation",
-                                       remove_noise=False)
+    r = SARProcessor().terrain_correct(
+        z, tmp_path / "s.tif", dem=dem, orbit="annotation", remove_noise=False
+    )
     assert "terrain_flattened" not in r.metadata and r.metadata["mask"] is None
 
 
@@ -312,9 +370,25 @@ def test_cli_gamma0T(product, tmp_path):
     from pygeofetch.cli.sar_commands import sar
 
     z, dem = product
-    res = CliRunner().invoke(sar, ["terrain-correct", str(z), "-o", str(tmp_path / "c.tif"),
-                                   "--dem", str(dem), "--orbit", "annotation",
-                                   "--no-noise-removal", "--output-type", "gamma0_T",
-                                   "--mask", "--lia", "--resolution", "20"])
+    res = CliRunner().invoke(
+        sar,
+        [
+            "terrain-correct",
+            str(z),
+            "-o",
+            str(tmp_path / "c.tif"),
+            "--dem",
+            str(dem),
+            "--orbit",
+            "annotation",
+            "--no-noise-removal",
+            "--output-type",
+            "gamma0_T",
+            "--mask",
+            "--lia",
+            "--resolution",
+            "20",
+        ],
+    )
     assert res.exit_code == 0, res.output
     assert (tmp_path / "c_mask.tif").exists() and (tmp_path / "c_lia.tif").exists()

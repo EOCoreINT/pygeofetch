@@ -232,7 +232,9 @@ def standard_grd_preprocessing_pipeline(
 
     final = despeck_result.output_path
     if units == "linear power":
-        final = _linear_to_db(final, out_dir / f"{input_path.stem}_cal_despeckled_db.tif")
+        final = _linear_to_db(
+            final, out_dir / f"{input_path.stem}_cal_despeckled_db.tif"
+        )
 
     return PipelineResult(
         success=True,
@@ -300,7 +302,10 @@ def flood_mapping_pipeline(
     out_dir = Path(output_dir) if output_dir else input_path.parent
 
     prep = standard_grd_preprocessing_pipeline(
-        processor, input_path, output_type="sigma0", output_dir=out_dir,
+        processor,
+        input_path,
+        output_type="sigma0",
+        output_dir=out_dir,
         input_is_calibrated=input_is_calibrated,
         despeckle_num_looks=despeckle_num_looks,
     )
@@ -311,7 +316,10 @@ def flood_mapping_pipeline(
     reference_prepared = None
     if reference_path is not None:
         ref_prep = standard_grd_preprocessing_pipeline(
-            processor, Path(reference_path), output_type="sigma0", output_dir=out_dir,
+            processor,
+            Path(reference_path),
+            output_type="sigma0",
+            output_dir=out_dir,
             input_is_calibrated=input_is_calibrated,
             despeckle_num_looks=despeckle_num_looks,
         )
@@ -406,14 +414,18 @@ def change_detection_pipeline(
     out_dir = Path(output_dir) if output_dir else pre_path.parent
 
     pre_prep = standard_grd_preprocessing_pipeline(
-        processor, pre_path, output_dir=out_dir,
+        processor,
+        pre_path,
+        output_dir=out_dir,
         input_is_calibrated=input_is_calibrated,
         despeckle_num_looks=despeckle_num_looks,
     )
     if not pre_prep.success:
         return pre_prep
     post_prep = standard_grd_preprocessing_pipeline(
-        processor, post_path, output_dir=out_dir,
+        processor,
+        post_path,
+        output_dir=out_dir,
         input_is_calibrated=input_is_calibrated,
         despeckle_num_looks=despeckle_num_looks,
     )
@@ -453,10 +465,17 @@ def change_detection_pipeline(
     mask_profile.update(dtype="uint8", nodata=255)
     with rasterio.open(mask_path, "w", **mask_profile) as dst:
         dst.write(change_mask, 1)
-    _inputs = [("pre", Path(pre_prep.final_output)), ("post", Path(post_prep.final_output))]
+    _inputs = [
+        ("pre", Path(pre_prep.final_output)),  # type: ignore[arg-type]
+        ("post", Path(post_prep.final_output)),  # type: ignore[arg-type]
+    ]
     _sidecar(change_path, "sar.change_detection.change_db", {}, _inputs)
-    _sidecar(mask_path, "sar.change_detection.mask",
-             {"change_threshold_db": change_threshold_db}, _inputs)
+    _sidecar(
+        mask_path,
+        "sar.change_detection.mask",
+        {"change_threshold_db": change_threshold_db},
+        _inputs,
+    )
 
     n_changed = int((change_mask == 1).sum())
     logger.info(
@@ -552,9 +571,12 @@ def coherence_disturbance_pipeline(
     mask_profile.update(dtype="uint8", nodata=255)
     with rasterio.open(mask_path, "w", **mask_profile) as dst:
         dst.write(disturbance_mask, 1)
-    _sidecar(mask_path, "sar.coherence_disturbance.mask",
-             {"coherence_threshold": coherence_threshold},
-             [("coherence", Path(coh_result.output_path))])
+    _sidecar(
+        mask_path,
+        "sar.coherence_disturbance.mask",
+        {"coherence_threshold": coherence_threshold},
+        [("coherence", Path(coh_result.output_path))],
+    )
 
     n_disturbed = int((disturbance_mask == 1).sum())
     logger.info(
@@ -702,10 +724,16 @@ def bright_target_detection_pipeline(
     mask_profile.update(dtype="uint8", nodata=255)
     with rasterio.open(mask_path, "w", **mask_profile) as dst:
         dst.write(detection_mask, 1)
-    _sidecar(mask_path, "sar.bright_target.mask",
-             {"guard_window": guard_window, "background_window": background_window,
-              "k_factor": k_factor},
-             [("calibrated", Path(cal_result.output_path))])
+    _sidecar(
+        mask_path,
+        "sar.bright_target.mask",
+        {
+            "guard_window": guard_window,
+            "background_window": background_window,
+            "k_factor": k_factor,
+        },
+        [("calibrated", Path(cal_result.output_path))],
+    )
 
     n_targets = int((detection_mask == 1).sum())
     logger.info(

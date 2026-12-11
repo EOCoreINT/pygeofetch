@@ -16,8 +16,15 @@ from typing import Optional
 import numpy as np
 
 
-def enl(raster, *, window: Optional[tuple] = None, bbox: Optional[tuple] = None, mask=None,
-        band: int = 1, input_scale: Optional[str] = None) -> dict:
+def enl(
+    raster,
+    *,
+    window: Optional[tuple] = None,
+    bbox: Optional[tuple] = None,
+    mask=None,
+    band: int = 1,
+    input_scale: Optional[str] = None,
+) -> dict:
     """
     ENL of ``raster`` over a region.
 
@@ -37,7 +44,11 @@ def enl(raster, *, window: Optional[tuple] = None, bbox: Optional[tuple] = None,
 
     with rasterio.open(raster) as s:
         if bbox is not None:
-            win = from_bounds(*bbox, transform=s.transform).round_offsets().round_lengths()
+            win = (
+                from_bounds(*bbox, transform=s.transform)
+                .round_offsets()
+                .round_lengths()
+            )
             r0, c0 = int(win.row_off), int(win.col_off)
             window = (r0, r0 + int(win.height), c0, c0 + int(win.width))
         data = s.read(band).astype(np.float64)
@@ -48,7 +59,7 @@ def enl(raster, *, window: Optional[tuple] = None, bbox: Optional[tuple] = None,
     if window is not None:
         r0, r1, c0, c1 = window
         region[:] = False
-        region[max(r0, 0):r1, max(c0, 0):c1] = True
+        region[max(r0, 0) : r1, max(c0, 0) : c1] = True
     if mask is not None:
         m, _ = read_on_grid(Path(mask), Path(raster), input_scale="categorical")
         region &= np.isfinite(m) & (m != 0)
@@ -57,12 +68,16 @@ def enl(raster, *, window: Optional[tuple] = None, bbox: Optional[tuple] = None,
     if scale == "db":
         v = 10 ** (v / 10)
     elif scale == "amplitude":
-        v = v ** 2
+        v = v**2
     elif scale not in ("linear", "power"):
         raise ValueError(f"input_scale must be db, linear or amplitude, got {scale!r}")
     if v.size < 10:
         raise ValueError(f"only {v.size} valid pixels in the region")
     mean, var = float(v.mean()), float(v.var(ddof=1))
-    return {"enl": mean ** 2 / var if var > 0 else float("inf"), "mean_power": mean,
-            "cv": float(np.sqrt(var) / mean) if mean > 0 else float("nan"),
-            "n_pixels": int(v.size), "input_scale": scale}
+    return {
+        "enl": mean**2 / var if var > 0 else float("inf"),
+        "mean_power": mean,
+        "cv": float(np.sqrt(var) / mean) if mean > 0 else float("nan"),
+        "n_pixels": int(v.size),
+        "input_scale": scale,
+    }

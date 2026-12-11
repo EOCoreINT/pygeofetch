@@ -63,7 +63,9 @@ class MapGrid:
     def __post_init__(self):
         b = tuple(float(v) for v in self.bbox)
         if not (b[0] < b[2] and b[1] < b[3]):
-            raise ValueError(f"bbox must be (min_lon, min_lat, max_lon, max_lat), got {self.bbox}")
+            raise ValueError(
+                f"bbox must be (min_lon, min_lat, max_lon, max_lat), got {self.bbox}"
+            )
         if self.spacing_m <= 0:
             raise ValueError("spacing_m must be positive")
         self.bbox = b
@@ -72,8 +74,12 @@ class MapGrid:
         self.dlon = self.spacing_m / (_M_PER_DEG * np.cos(np.radians(lat0)))
         self.nx = int(np.ceil((b[2] - b[0]) / self.dlon))
         self.ny = int(np.ceil((b[3] - b[1]) / self.dlat))
-        self.lon = b[0] + (np.arange(self.nx) + 0.5) * self.dlon  # cell centres, west to east
-        self.lat = b[3] - (np.arange(self.ny) + 0.5) * self.dlat  # north to south (row 0 = north)
+        self.lon = (
+            b[0] + (np.arange(self.nx) + 0.5) * self.dlon
+        )  # cell centres, west to east
+        self.lat = (
+            b[3] - (np.arange(self.ny) + 0.5) * self.dlat
+        )  # north to south (row 0 = north)
 
     @property
     def shape(self) -> Tuple[int, int]:
@@ -91,8 +97,12 @@ class MapGrid:
 
     def index(self, lon, lat) -> Tuple[np.ndarray, np.ndarray]:
         """Row and column of the cell containing each lon/lat (may be outside ``0..ny-1`` / ``0..nx-1``)."""
-        col = np.floor((np.asarray(lon, dtype=np.float64) - self.bbox[0]) / self.dlon).astype(np.int64)
-        row = np.floor((self.bbox[3] - np.asarray(lat, dtype=np.float64)) / self.dlat).astype(np.int64)
+        col = np.floor(
+            (np.asarray(lon, dtype=np.float64) - self.bbox[0]) / self.dlon
+        ).astype(np.int64)
+        row = np.floor(
+            (self.bbox[3] - np.asarray(lat, dtype=np.float64)) / self.dlat
+        ).astype(np.int64)
         return row, col
 
     def bin(self, pixels: Any, sign: float = 1.0) -> Dict[str, np.ndarray]:
@@ -114,8 +124,10 @@ class MapGrid:
         lon = np.asarray(_field(pixels, "lon"), dtype=np.float64)
         lat = np.asarray(_field(pixels, "lat"), dtype=np.float64)
         if not (phase.shape == coh.shape == lon.shape == lat.shape):
-            raise ValueError(f"phase, coherence, lon and lat must have one shape, got "
-                             f"{phase.shape}, {coh.shape}, {lon.shape}, {lat.shape}")
+            raise ValueError(
+                f"phase, coherence, lon and lat must have one shape, got "
+                f"{phase.shape}, {coh.shape}, {lon.shape}, {lat.shape}"
+            )
         ok = np.isfinite(phase) & np.isfinite(coh) & np.isfinite(lon) & np.isfinite(lat)
         row, col = self.index(lon[ok], lat[ok])
         inside = (row >= 0) & (row < self.ny) & (col >= 0) & (col < self.nx)
@@ -148,7 +160,9 @@ class MapGrid:
 
 
 def _bin_values_impl(grid: "MapGrid", lon, lat, values):
-    lon, lat, values = (np.asarray(a, dtype=np.float64).ravel() for a in (lon, lat, values))
+    lon, lat, values = (
+        np.asarray(a, dtype=np.float64).ravel() for a in (lon, lat, values)
+    )
     ok = np.isfinite(lon) & np.isfinite(lat) & np.isfinite(values)
     row, col = grid.index(lon[ok], lat[ok])
     inside = (row >= 0) & (row < grid.ny) & (col >= 0) & (col < grid.nx)
@@ -161,7 +175,9 @@ def _bin_values_impl(grid: "MapGrid", lon, lat, values):
     return mean.reshape(grid.shape), n.reshape(grid.shape)
 
 
-def interferogram_pixels(result: Any, dem: PathLike, trust_pickle: bool = False) -> Dict[str, Any]:
+def interferogram_pixels(
+    result: Any, dem: PathLike, trust_pickle: bool = False
+) -> Dict[str, Any]:
     """Wrapped phase, coherence and terrain lon/lat of every pixel of a pygeofetch interferogram.
 
     Args:
@@ -179,12 +195,21 @@ def interferogram_pixels(result: Any, dem: PathLike, trust_pickle: bool = False)
     """
     from pygeofetch.insar.interferogram import InterferogramResult
 
-    res = result if isinstance(result, InterferogramResult) else InterferogramResult.load(result, trust_pickle=trust_pickle)
+    res = (
+        result
+        if isinstance(result, InterferogramResult)
+        else InterferogramResult.load(result, trust_pickle=trust_pickle)
+    )
     lon, lat = res.terrain_lonlat(dem)
     phase = np.angle(np.asarray(res.interferogram)).astype(np.float64)
     phase[~np.isfinite(phase) | (np.abs(np.asarray(res.interferogram)) == 0)] = np.nan
-    return {"phase": phase, "coherence": np.asarray(res.coherence, dtype=np.float64), "lon": lon, "lat": lat,
-            "wavelength_m": float(res.geometry.wavelength_m)}
+    return {
+        "phase": phase,
+        "coherence": np.asarray(res.coherence, dtype=np.float64),
+        "lon": lon,
+        "lat": lat,
+        "wavelength_m": float(res.geometry.wavelength_m),
+    }
 
 
 def aliasing_limit_m_per_yr(wavelength_m: float, days: float) -> float:

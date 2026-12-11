@@ -1741,9 +1741,17 @@ class Preprocessor:
         if not src_paths:
             raise ValueError("no inputs")
         out_path = _resolve_output(src_paths[0], output, "mosaic")
-        return mosaic_rasters(src_paths, out_path, method, input_scale=input_scale,
-                              resampling=resampling, crs=crs, resolution=resolution,
-                              src_nodata=src_nodata, align=align)
+        return mosaic_rasters(
+            src_paths,
+            out_path,
+            method,
+            input_scale=input_scale,
+            resampling=resampling,
+            crs=crs,
+            resolution=resolution,
+            src_nodata=src_nodata,
+            align=align,
+        )
 
     @_timed
     def composite(
@@ -1803,7 +1811,9 @@ class Preprocessor:
         np = _require_numpy()
 
         if align not in ("reproject", "strict", "shape"):
-            raise ValueError(f"align must be 'reproject', 'strict' or 'shape', got {align!r}")
+            raise ValueError(
+                f"align must be 'reproject', 'strict' or 'shape', got {align!r}"
+            )
         src_paths = [Path(p) for p in inputs]
         out_path = _resolve_output(src_paths[0], output, f"composite_{method}")
         out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -1823,21 +1833,33 @@ class Preprocessor:
             else:
                 with rasterio.open(p) as src:
                     units = (src.tags().get("UNITS") or "").strip().lower()
-                scales.append({"db": "db", "linear power": "linear", "linear": "linear",
-                               "amplitude": "amplitude"}.get(units))
+                scales.append(
+                    {  # type: ignore[arg-type]
+                        "db": "db",
+                        "linear power": "linear",
+                        "linear": "linear",
+                        "amplitude": "amplitude",
+                    }.get(units)
+                )
         known = [sc for sc in scales if sc is not None]
         if known and len(known) != len(scales):
-            raise ValueError("composite: some inputs carry a UNITS tag and some do not; "
-                             "pass input_scale")
+            raise ValueError(
+                "composite: some inputs carry a UNITS tag and some do not; "
+                "pass input_scale"
+            )
         if known and len(set(known)) > 1 and legacy:
             raise ValueError("composite(legacy=True) needs inputs of one scale")
-        scale = known[0] if known and len(set(known)) == 1 else ("mixed" if known else None)
+        scale = (
+            known[0] if known and len(set(known)) == 1 else ("mixed" if known else None)
+        )
         power_domain = scale not in (None, "linear") and not legacy
         if scale == "db" and legacy and method in ("mean", "median"):
             warnings.warn(
                 "composite(legacy=True) averages dB values as dB (the dB of a "
                 "geometric mean, biased low). This will be removed; drop legacy=True.",
-                DeprecationWarning, stacklevel=3)
+                DeprecationWarning,
+                stacklevel=3,
+            )
 
         alignment = []
         for p, sc in zip(src_paths, scales):
@@ -1852,18 +1874,28 @@ class Preprocessor:
             elif align == "strict":
                 raise GridMismatchError(
                     f"composite: {p.name} is not on the grid of {src_paths[0].name} "
-                    f"({grid_of(p).describe()} vs {target.describe()})")
-            elif align == "shape" or not (grid_of(p).georeferenced and target.georeferenced):
+                    f"({grid_of(p).describe()} vs {target.describe()})"
+                )
+            elif align == "shape" or not (
+                grid_of(p).georeferenced and target.georeferenced
+            ):
                 warnings.warn(
                     f"composite: {p.name} is resampled to the first input's shape "
-                    + ("as asked (align='shape')" if align == "shape" else
-                       "because it is not georeferenced")
+                    + (
+                        "as asked (align='shape')"
+                        if align == "shape"
+                        else "because it is not georeferenced"
+                    )
                     + ", with no check of where its pixels are; georeference and "
-                    "collocate the inputs instead.", DeprecationWarning, stacklevel=3)
+                    "collocate the inputs instead.",
+                    DeprecationWarning,
+                    stacklevel=3,
+                )
                 with rasterio.open(p) as src:
-                    data = src.read(out_shape=ref_shape,
-                                    resampling=rasterio.enums.Resampling.bilinear
-                                    ).astype(np.float64)
+                    data = src.read(
+                        out_shape=ref_shape,
+                        resampling=rasterio.enums.Resampling.bilinear,
+                    ).astype(np.float64)
                 if nodata is not None:
                     data = np.where(data == nodata, np.nan, data)
                 alignment.append("shape (unchecked)")
@@ -1871,16 +1903,21 @@ class Preprocessor:
                 rs = "db" if sc == "db" else ("linear" if sc else None)
                 if rs is None:
                     rs = "linear"  # untagged continuous data: plain bilinear
-                data = np.stack([read_on_grid(p, target, band=b + 1, resampling="bilinear",
-                                              input_scale=rs)[0]
-                                 for b in range(ref_shape[0])])
+                data = np.stack(
+                    [
+                        read_on_grid(
+                            p, target, band=b + 1, resampling="bilinear", input_scale=rs
+                        )[0]
+                        for b in range(ref_shape[0])
+                    ]
+                )
                 alignment.append("reprojected")
             if power_domain:
                 if sc == "db":
                     with np.errstate(over="ignore", invalid="ignore"):
                         data = np.power(10.0, data / 10.0)
                 elif sc == "amplitude":
-                    data = data ** 2
+                    data = data**2
             stack.append(data.astype(np.float64))
 
         arr = np.stack(stack, axis=0)  # (n_dates, bands, h, w)
@@ -1890,7 +1927,11 @@ class Preprocessor:
             for i, cm_path in enumerate(cloud_masks):
                 if cm_path and i < len(stack):
                     cmp = Path(cm_path)
-                    if same_grid(cmp, target) or align == "shape" or not grid_of(cmp).georeferenced:
+                    if (
+                        same_grid(cmp, target)
+                        or align == "shape"
+                        or not grid_of(cmp).georeferenced
+                    ):
                         with rasterio.open(cmp) as cm_src:
                             cm = cm_src.read(
                                 1,
@@ -1899,10 +1940,13 @@ class Preprocessor:
                             ).astype(float)
                     elif align == "strict":
                         raise GridMismatchError(
-                            f"composite: cloud mask {cmp.name} is not on the input grid")
+                            f"composite: cloud mask {cmp.name} is not on the input grid"
+                        )
                     else:
                         cm, _ = read_on_grid(cmp, target, input_scale="categorical")
-                        cm = np.nan_to_num(cm, nan=1.0)  # outside the mask: treat as cloud
+                        cm = np.nan_to_num(
+                            cm, nan=1.0
+                        )  # outside the mask: treat as cloud
                     cm = np.where(cm > 0, np.nan, 1.0)
                     arr[i] = arr[i] * cm[np.newaxis, :, :]
 
@@ -1941,21 +1985,36 @@ class Preprocessor:
         with rasterio.open(out_path, "w", **profile) as dst:
             dst.write(composite_data.astype(np.float32))
             if out_scale:
-                dst.update_tags(UNITS={"db": "dB", "linear": "linear power",
-                                       "amplitude": "amplitude"}[out_scale],
-                                COMPOSITE=method,
-                                COMPOSITE_DOMAIN="linear power" if power_domain or
-                                out_scale == "linear" else out_scale)
+                dst.update_tags(
+                    UNITS={
+                        "db": "dB",
+                        "linear": "linear power",
+                        "amplitude": "amplitude",
+                    }[out_scale],
+                    COMPOSITE=method,
+                    COMPOSITE_DOMAIN=(
+                        "linear power"
+                        if power_domain or out_scale == "linear"
+                        else out_scale
+                    ),
+                )
 
         logger.info(f"Composite ({method}) from {len(inputs)} scenes → {out_path}")
         return ProcessingResult(
             success=True,
             operation=f"composite:{method}",
             output_path=out_path,
-            metadata={"n_inputs": len(inputs), "method": method, "alignment": alignment,
-                      "input_scale": scale,
-                      "domain": "linear power" if power_domain or scale == "linear"
-                      else (scale or "as given")},
+            metadata={
+                "n_inputs": len(inputs),
+                "method": method,
+                "alignment": alignment,
+                "input_scale": scale,
+                "domain": (
+                    "linear power"
+                    if power_domain or scale == "linear"
+                    else (scale or "as given")
+                ),
+            },
         )
 
     @_timed
@@ -2020,7 +2079,8 @@ class Preprocessor:
         for path, scale in zip(src_paths, scales):
             with rasterio.open(path) as src:
                 count, tags = src.count, src.tags()
-            bands, info = [], {}
+            bands: list[Any] = []
+            info: dict[str, Any] = {}
             for b in range(1, count + 1):
                 arr, info = read_on_grid(
                     path, target, band=b, resampling=resampling, input_scale=scale
@@ -2030,10 +2090,16 @@ class Preprocessor:
             out_dir.mkdir(parents=True, exist_ok=True)
             out_path = out_dir / f"{path.stem}_{suffix}.tif"
             profile = {
-                "driver": "GTiff", "dtype": "float32", "count": count,
-                "height": target.shape[0], "width": target.shape[1],
-                "crs": target.crs, "transform": target.transform,
-                "nodata": float("nan"), "compress": "deflate", "tiled": True,
+                "driver": "GTiff",
+                "dtype": "float32",
+                "count": count,
+                "height": target.shape[0],
+                "width": target.shape[1],
+                "crs": target.crs,
+                "transform": target.transform,
+                "nodata": float("nan"),
+                "compress": "deflate",
+                "tiled": True,
             }
             with rasterio.open(out_path, "w", **profile) as dst:
                 dst.write(np.stack(bands))
@@ -2048,11 +2114,18 @@ class Preprocessor:
                 operation="collocate",
                 input_path=master_path,
                 output_path=outputs[0],
-                metadata={"outputs": outputs, "details": details,
-                          "master": str(master_path)},
+                metadata={
+                    "outputs": outputs,
+                    "details": details,
+                    "master": str(master_path),
+                },
             ),
-            'preprocess.collocate',
-            parameters={"resampling": resampling, "input_scale": input_scale, "suffix": suffix},
+            "preprocess.collocate",
+            parameters={
+                "resampling": resampling,
+                "input_scale": input_scale,
+                "suffix": suffix,
+            },
             inputs=[("master", master_path)] + [("input", p_) for p_ in src_paths],
             ancillary={"details": details},
             extra_outputs=outputs[1:],

@@ -39,11 +39,18 @@ def set_verbosity(level: str = "normal") -> str:
     """Apply a verbosity level to the pygeofetch.insar and pygeofetch.viz loggers. Returns the level applied."""
     if level not in LEVELS:
         raise ValueError(f"verbosity must be one of {LEVELS}, got {level!r}")
-    base = {"quiet": logging.WARNING, "normal": logging.INFO, "full": logging.INFO, "debug": logging.DEBUG}[level]
+    base = {
+        "quiet": logging.WARNING,
+        "normal": logging.INFO,
+        "full": logging.INFO,
+        "debug": logging.DEBUG,
+    }[level]
     for root in _ROOTS:
         logging.getLogger(root).setLevel(base)
         for name in _children(root):
-            logging.getLogger(name).setLevel(logging.NOTSET)       # inherit: undo any earlier setting
+            logging.getLogger(name).setLevel(
+                logging.NOTSET
+            )  # inherit: undo any earlier setting
     if level == "normal":
         for name in _REPEATING:
             logging.getLogger(name).setLevel(logging.WARNING)
@@ -58,5 +65,9 @@ def current_verbosity() -> Optional[str]:
     if lv == logging.DEBUG:
         return "debug"
     if lv == logging.INFO:
-        return "normal" if logging.getLogger("pygeofetch.insar.annotation").level == logging.WARNING else "full"
+        return (
+            "normal"
+            if logging.getLogger("pygeofetch.insar.annotation").level == logging.WARNING
+            else "full"
+        )
     return None

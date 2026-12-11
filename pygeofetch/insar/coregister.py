@@ -194,7 +194,11 @@ def read_crop_offset(path: Union[str, Path]) -> Tuple[float, float]:
         logger.info(
             "%s: fractional crop offset (%.3f, %.3f) in the tags; the data starts at whole pixel (%d, %d) "
             "(rasterio rounds window offsets), which is what the geometry now uses",
-            Path(str(path)).name, row, col, int(snapped[0]), int(snapped[1]),
+            Path(str(path)).name,
+            row,
+            col,
+            int(snapped[0]),
+            int(snapped[1]),
         )
     return snapped
 
@@ -697,8 +701,15 @@ def compute_offset_field(
     return grid_rows, grid_cols, offset_rows, offset_cols
 
 
-def _sample_complex_imagette(data, center_row: float, center_col: float, size: int,
-                             phase_ramp=None, row_offset: float = 0.0, col_offset: float = 0.0):
+def _sample_complex_imagette(
+    data,
+    center_row: float,
+    center_col: float,
+    size: int,
+    phase_ramp=None,
+    row_offset: float = 0.0,
+    col_offset: float = 0.0,
+):
     """
     With ``phase_ramp`` (a TOPS ramp, see resample_with_offset_field), the
     neighbourhood is deramped before the bilinear interpolation and the
@@ -735,9 +746,9 @@ def _sample_complex_imagette(data, center_row: float, center_col: float, size: i
         cols_g = np.arange(c0, c1, dtype=np.float64)[None, :] + col_offset
         block = block * np.exp(-1j * phase_ramp(rows_g, cols_g))
         coords = [row_idx - r0, col_idx - c0]
-        out = map_coordinates(block.real, coords, order=1, mode="constant", cval=0.0) + 1j * map_coordinates(
-            block.imag, coords, order=1, mode="constant", cval=0.0
-        )
+        out = map_coordinates(
+            block.real, coords, order=1, mode="constant", cval=0.0
+        ) + 1j * map_coordinates(block.imag, coords, order=1, mode="constant", cval=0.0)
         out = out * np.exp(1j * phase_ramp(row_idx + row_offset, col_idx + col_offset))
         return out.astype(np.complex64)
 
@@ -903,8 +914,13 @@ def refine_offsets_by_coherence(
             continue
 
         ref_imagette = _sample_complex_imagette(
-            ref_complex, ref_local_row, ref_local_col, window,
-            phase_ramp=ref_phase_ramp, row_offset=ref_row_offset, col_offset=ref_col_offset,
+            ref_complex,
+            ref_local_row,
+            ref_local_col,
+            window,
+            phase_ramp=ref_phase_ramp,
+            row_offset=ref_row_offset,
+            col_offset=ref_col_offset,
         )
 
         # --- Coarse stage: integer-pixel cross-correlation search ---
@@ -912,8 +928,13 @@ def refine_offsets_by_coherence(
         for dr in range(-coarse_search_radius, coarse_search_radius + 1):
             for dc in range(-coarse_search_radius, coarse_search_radius + 1):
                 sec_imagette = _sample_complex_imagette(
-                    sec_complex, sec_local_row + dr, sec_local_col + dc, window,
-                    phase_ramp=sec_phase_ramp, row_offset=sec_row_offset, col_offset=sec_col_offset,
+                    sec_complex,
+                    sec_local_row + dr,
+                    sec_local_col + dc,
+                    window,
+                    phase_ramp=sec_phase_ramp,
+                    row_offset=sec_row_offset,
+                    col_offset=sec_col_offset,
                 )
                 coh = _imagette_coherence(ref_imagette, sec_imagette)
                 if coh > best_coh:
@@ -924,8 +945,13 @@ def refine_offsets_by_coherence(
             shift, _row0=sec_local_row + best_dr, _col0=sec_local_col + best_dc
         ):
             sec_imagette = _sample_complex_imagette(
-                sec_complex, _row0 + shift[0], _col0 + shift[1], window,
-                phase_ramp=sec_phase_ramp, row_offset=sec_row_offset, col_offset=sec_col_offset,
+                sec_complex,
+                _row0 + shift[0],
+                _col0 + shift[1],
+                window,
+                phase_ramp=sec_phase_ramp,
+                row_offset=sec_row_offset,
+                col_offset=sec_col_offset,
             )
             return -_imagette_coherence(ref_imagette, sec_imagette)
 
@@ -1177,7 +1203,9 @@ def fit_offset_polynomial_robust(
                 cand[worst] = True
                 is_outlier = cand & is_outlier
         else:
-            raise ValueError(f"outlier_rule must be 'mad' or 'mean', got {outlier_rule!r}")
+            raise ValueError(
+                f"outlier_rule must be 'mad' or 'mean', got {outlier_rule!r}"
+            )
         if not np.any(is_outlier):
             break  # converged -- nothing left to reject
 
@@ -1229,7 +1257,9 @@ def fit_offset_polynomial_robust(
         iterations_used=iterations_used,
         degree=degree,
     )
-    quality.log_summary(logging.DEBUG)   # the caller logs the one summary line that includes the coherence
+    quality.log_summary(
+        logging.DEBUG
+    )  # the caller logs the one summary line that includes the coherence
     return row_fn, col_fn, quality
 
 
@@ -1323,7 +1353,9 @@ def fit_geometry_first_offsets(
     n_support = int(idx.size)
 
     def _zero(r, c):
-        return np.zeros_like(np.asarray(r, dtype=np.float64) + np.asarray(c, dtype=np.float64))
+        return np.zeros_like(
+            np.asarray(r, dtype=np.float64) + np.asarray(c, dtype=np.float64)
+        )
 
     corr_row = corr_col = _zero
     mode = "geometry_only"
@@ -1338,10 +1370,14 @@ def fit_geometry_first_offsets(
         cr, cc_ = float(np.median(dr[idx])), float(np.median(dc[idx]))
 
         def corr_row(r, c, _v=cr):
-            return np.full_like(np.asarray(r, dtype=np.float64) + np.asarray(c, dtype=np.float64), _v)
+            return np.full_like(
+                np.asarray(r, dtype=np.float64) + np.asarray(c, dtype=np.float64), _v
+            )
 
         def corr_col(r, c, _v=cc_):
-            return np.full_like(np.asarray(r, dtype=np.float64) + np.asarray(c, dtype=np.float64), _v)
+            return np.full_like(
+                np.asarray(r, dtype=np.float64) + np.asarray(c, dtype=np.float64), _v
+            )
 
         mode = "geometry+constant"
 
@@ -1356,24 +1392,52 @@ def fit_geometry_first_offsets(
         ec = col_fn(xr[idx], xcl[idx]) - xoc[idx]
         rms = np.sqrt(er**2 + ec**2)
         quality = CoregistrationQuality(
-            n_gcps_initial=n_xc, n_gcps_final=n_support, n_gcps_rejected=n_xc - n_support,
-            rms_mean=float(np.mean(rms)), rms_std=float(np.std(rms)),
-            row_residual_mean=float(np.mean(er)), row_residual_std=float(np.std(er)),
-            col_residual_mean=float(np.mean(ec)), col_residual_std=float(np.std(ec)),
-            per_point_rms=rms.tolist(), iterations_used=iterations_used, degree=deg,
-            mode=mode, n_geometry_points=int(gr.size))
+            n_gcps_initial=n_xc,
+            n_gcps_final=n_support,
+            n_gcps_rejected=n_xc - n_support,
+            rms_mean=float(np.mean(rms)),
+            rms_std=float(np.std(rms)),
+            row_residual_mean=float(np.mean(er)),
+            row_residual_std=float(np.std(er)),
+            col_residual_mean=float(np.mean(ec)),
+            col_residual_std=float(np.std(ec)),
+            per_point_rms=rms.tolist(),
+            iterations_used=iterations_used,
+            degree=deg,
+            mode=mode,
+            n_geometry_points=int(gr.size),
+        )
     else:
         quality = CoregistrationQuality(
-            n_gcps_initial=n_xc, n_gcps_final=0, n_gcps_rejected=n_xc,
-            rms_mean=0.0, rms_std=0.0, row_residual_mean=0.0, row_residual_std=0.0,
-            col_residual_mean=0.0, col_residual_std=0.0, per_point_rms=[],
-            iterations_used=iterations_used, degree=deg, mode=mode,
-            n_geometry_points=int(gr.size))
+            n_gcps_initial=n_xc,
+            n_gcps_final=0,
+            n_gcps_rejected=n_xc,
+            rms_mean=0.0,
+            rms_std=0.0,
+            row_residual_mean=0.0,
+            row_residual_std=0.0,
+            col_residual_mean=0.0,
+            col_residual_std=0.0,
+            per_point_rms=[],
+            iterations_used=iterations_used,
+            degree=deg,
+            mode=mode,
+            n_geometry_points=int(gr.size),
+        )
     logger.info(
         "Geometry-first coregistration: %s from %d orbit/DEM points (degree-%d); %d/%d "
         "cross-correlation points support the correction%s",
-        mode, gr.size, deg, n_support, n_xc,
-        f", residual RMS {quality.rms_mean:.3f} px" if n_support else " (image content did not constrain it)")
+        mode,
+        gr.size,
+        deg,
+        n_support,
+        n_xc,
+        (
+            f", residual RMS {quality.rms_mean:.3f} px"
+            if n_support
+            else " (image content did not constrain it)"
+        ),
+    )
     return row_fn, col_fn, quality
 
 
@@ -1460,18 +1524,26 @@ def resample_with_offset_field(
     # halves the footprint on its own; chunking bounds peak memory to
     # one row-block regardless of total crop size.
 
-    h, w = (int(output_shape[0]), int(output_shape[1])) if output_shape is not None else data.shape
+    h, w = (
+        (int(output_shape[0]), int(output_shape[1]))
+        if output_shape is not None
+        else data.shape
+    )
     # One complex64 output filled tile by tile. The previous version built two float32 planes and then
     # (out_real + 1j * out_imag).astype(complex64), which held about four extra full-size arrays at the end.
     out = np.empty((h, w), dtype=np.complex64)
     if phase_ramp is not None:
         # Deramp a copy of the secondary on its own grid (baseband), in row chunks.
         work = np.array(data, dtype=np.complex64, copy=True)
-        sec_cols_global = np.arange(work.shape[1], dtype=np.float64)[None, :] + sec_col_offset
+        sec_cols_global = (
+            np.arange(work.shape[1], dtype=np.float64)[None, :] + sec_col_offset
+        )
         for r0 in range(0, work.shape[0], 512):
             r1 = min(work.shape[0], r0 + 512)
             rows_global = np.arange(r0, r1, dtype=np.float64)[:, None] + sec_row_offset
-            work[r0:r1] *= np.exp(-1j * phase_ramp(rows_global, sec_cols_global)).astype(np.complex64)
+            work[r0:r1] *= np.exp(
+                -1j * phase_ramp(rows_global, sec_cols_global)
+            ).astype(np.complex64)
         data = work
     data_real = data.real
     data_imag = data.imag
@@ -1523,7 +1595,10 @@ def resample_with_offset_field(
             )
             if phase_ramp is not None:
                 tile *= np.exp(
-                    1j * phase_ramp(sample_rows_2d + sec_row_offset, sample_cols_2d + sec_col_offset)
+                    1j
+                    * phase_ramp(
+                        sample_rows_2d + sec_row_offset, sample_cols_2d + sec_col_offset
+                    )
                 ).astype(np.complex64)
 
             del sample_rows_2d, sample_cols_2d, offset_row, offset_col
@@ -1582,6 +1657,7 @@ def _linspace(start, stop, n):
     step = (stop - start) / (n - 1)
     return [start + i * step for i in range(n)]
 
+
 class BurstTimingMap:
     """Exact azimuth row mapping between two TOPS SLCs in their bursted (TIFF) layout.
 
@@ -1606,9 +1682,15 @@ class BurstTimingMap:
                 raise ValueError("burst timing not available")
         self._np = np
         t0 = ref_geometry.burst_azimuth_times[0]
-        self.ref_t = np.array([(t - t0).total_seconds() for t in ref_geometry.burst_azimuth_times])
-        self.sec_t = np.array([(t - t0).total_seconds() for t in sec_geometry.burst_azimuth_times])
-        self.ref_lpb, self.sec_lpb = int(ref_geometry.lines_per_burst), int(sec_geometry.lines_per_burst)
+        self.ref_t = np.array(
+            [(t - t0).total_seconds() for t in ref_geometry.burst_azimuth_times]
+        )
+        self.sec_t = np.array(
+            [(t - t0).total_seconds() for t in sec_geometry.burst_azimuth_times]
+        )
+        self.ref_lpb, self.sec_lpb = int(ref_geometry.lines_per_burst), int(
+            sec_geometry.lines_per_burst
+        )
         self.ref_dt = float(ref_geometry.azimuth_time_interval_s)
         self.sec_dt = float(sec_geometry.azimuth_time_interval_s)
         self.match = None
@@ -1633,7 +1715,9 @@ class BurstTimingMap:
     def set_matching(self, u_typical: float) -> None:
         """Pair every reference burst with the secondary burst covering the same ground (nearest centre time)."""
         np = self._np
-        ref_mid = self.ref_t + 0.5 * self.ref_lpb * self.ref_dt + u_typical * self.ref_dt
+        ref_mid = (
+            self.ref_t + 0.5 * self.ref_lpb * self.ref_dt + u_typical * self.ref_dt
+        )
         sec_mid = self.sec_t + 0.5 * self.sec_lpb * self.sec_dt
         self.match = np.array([int(np.argmin(np.abs(sec_mid - m))) for m in ref_mid])
 

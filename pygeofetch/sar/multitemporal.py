@@ -57,14 +57,30 @@ def _profile(path: Path, grid, dtype, nodata, count=1) -> dict:
 
     with rasterio.open(path) as src:
         crs = src.crs
-    return dict(driver="GTiff", height=grid.shape[0], width=grid.shape[1], count=count,
-                dtype=dtype, crs=grid.crs if grid.crs is not None else crs,
-                transform=grid.transform, nodata=nodata, tiled=True, blockxsize=256,
-                blockysize=256, compress="deflate")
+    return dict(
+        driver="GTiff",
+        height=grid.shape[0],
+        width=grid.shape[1],
+        count=count,
+        dtype=dtype,
+        crs=grid.crs if grid.crs is not None else crs,
+        transform=grid.transform,
+        nodata=nodata,
+        tiled=True,
+        blockxsize=256,
+        blockysize=256,
+        compress="deflate",
+    )
 
 
-def read_power_stack(paths: Sequence, *, input_scale: Optional[str] = None, like=None,
-                     align: str = "reproject", op: str = "stack") -> tuple:
+def read_power_stack(
+    paths: Sequence,
+    *,
+    input_scale: Optional[str] = None,
+    like=None,
+    align: str = "reproject",
+    op: str = "stack",
+) -> tuple:
     """
     (stack, grid, scales, alignment): float64 (n, h, w) in linear power with
     NaN for no data, on the grid of ``like`` or of the first input.
@@ -84,13 +100,17 @@ def read_power_stack(paths: Sequence, *, input_scale: Optional[str] = None, like
         on_grid = same_grid(p, grid)
         if not on_grid and align == "strict":
             raise GridMismatchError(f"{op}: {p.name} is not on the grid of the stack")
-        data, _info = read_on_grid(p, grid, resampling="bilinear",
-                                   input_scale="db" if scale == "db" else "linear")
+        data, _info = read_on_grid(
+            p,
+            grid,
+            resampling="bilinear",
+            input_scale="db" if scale == "db" else "linear",
+        )
         if scale == "db":
             with np.errstate(over="ignore", invalid="ignore"):
                 data = np.power(10.0, data / 10.0)
         elif scale == "amplitude":
-            data = data ** 2
+            data = data**2
         stack.append(data)
         alignment.append("same grid" if on_grid else "reprojected")
     return np.stack(stack), grid, scales, alignment
@@ -111,15 +131,31 @@ def _record(output, operation, parameters, inputs, metadata, extra_outputs=None)
     from pygeofetch.processing.base import ProcessingResult
 
     return _provenance.record(
-        ProcessingResult(success=True, operation=operation.split(".")[-1],
-                         input_path=Path(inputs[0][1]) if inputs else None,
-                         output_path=Path(output), metadata=metadata),
-        operation, parameters=parameters, inputs=inputs, extra_outputs=extra_outputs)
+        ProcessingResult(
+            success=True,
+            operation=operation.split(".")[-1],
+            input_path=Path(inputs[0][1]) if inputs else None,
+            output_path=Path(output),
+            metadata=metadata,
+        ),
+        operation,
+        parameters=parameters,
+        inputs=inputs,
+        extra_outputs=extra_outputs,
+    )
 
 
-def temporal_composite(paths: Sequence, output, method: str = "mean", *,
-                       input_scale: Optional[str] = None, out_scale: Optional[str] = None,
-                       like=None, align: str = "reproject", min_observations: int = 1):
+def temporal_composite(
+    paths: Sequence,
+    output,
+    method: str = "mean",
+    *,
+    input_scale: Optional[str] = None,
+    out_scale: Optional[str] = None,
+    like=None,
+    align: str = "reproject",
+    min_observations: int = 1,
+):
     """
     Per-pixel composite over time of backscatter rasters, in linear power.
 
@@ -136,29 +172,54 @@ def temporal_composite(paths: Sequence, output, method: str = "mean", *,
 
     if method not in COMPOSITE_METHODS:
         raise ValueError(f"method must be one of {COMPOSITE_METHODS}, got {method!r}")
-    stack, grid, scales, alignment = read_power_stack(paths, input_scale=input_scale,
-                                                      like=like, align=align,
-                                                      op="temporal_composite")
+    stack, grid, scales, alignment = read_power_stack(
+        paths, input_scale=input_scale, like=like, align=align, op="temporal_composite"
+    )
     out_scale = out_scale or scales[0]
     n_obs = np.isfinite(stack).sum(axis=0)
     with np.errstate(invalid="ignore"), _quiet_nan():
-        comp = {"mean": np.nanmean, "median": np.nanmedian, "min": np.nanmin,
-                "max": np.nanmax, "std": np.nanstd}[method](stack, axis=0)
+        comp = {  # type: ignore[operator]
+            "mean": np.nanmean,
+            "median": np.nanmedian,
+            "min": np.nanmin,
+            "max": np.nanmax,
+            "std": np.nanstd,
+        }[method](stack, axis=0)
     comp[n_obs < max(min_observations, 1)] = np.nan
     out = Path(output)
     out.parent.mkdir(parents=True, exist_ok=True)
-    with rasterio.open(out, "w", **_profile(Path(paths[0]), grid, "float32",
-                                            float("nan"))) as dst:
+    with rasterio.open(
+        out, "w", **_profile(Path(paths[0]), grid, "float32", float("nan"))
+    ) as dst:
         dst.write(_from_power(comp, out_scale).astype(np.float32), 1)
-        dst.update_tags(UNITS=_units(out_scale), COMPOSITE=method,
-                        COMPOSITE_DOMAIN="linear power", N_INPUTS=str(len(paths)))
-    meta = {"method": method, "domain": "linear power", "output_scale": out_scale,
-            "input_scales": scales, "alignment": alignment, "n_inputs": len(paths),
-            "observations_min": int(n_obs.min()), "observations_max": int(n_obs.max())}
-    return _record(out, "sar.temporal_composite",
-                   {"method": method, "out_scale": out_scale, "align": align,
-                    "min_observations": min_observations},
-                   [(f"date{i}", p) for i, p in enumerate(paths)], meta)
+        dst.update_tags(
+            UNITS=_units(out_scale),
+            COMPOSITE=method,
+            COMPOSITE_DOMAIN="linear power",
+            N_INPUTS=str(len(paths)),
+        )
+    meta = {
+        "method": method,
+        "domain": "linear power",
+        "output_scale": out_scale,
+        "input_scales": scales,
+        "alignment": alignment,
+        "n_inputs": len(paths),
+        "observations_min": int(n_obs.min()),
+        "observations_max": int(n_obs.max()),
+    }
+    return _record(
+        out,
+        "sar.temporal_composite",
+        {
+            "method": method,
+            "out_scale": out_scale,
+            "align": align,
+            "min_observations": min_observations,
+        },
+        [(f"date{i}", p) for i, p in enumerate(paths)],
+        meta,
+    )
 
 
 class _quiet_nan:
@@ -186,9 +247,17 @@ def _local_mean(img, window):
         return np.where(w > 1e-9, s / w, np.nan)
 
 
-def quegan_yu(paths: Sequence, output_dir, *, window: int = 7,
-              input_scale: Optional[str] = None, out_scale: Optional[str] = None,
-              like=None, align: str = "reproject", suffix: str = "_qy"):
+def quegan_yu(
+    paths: Sequence,
+    output_dir,
+    *,
+    window: int = 7,
+    input_scale: Optional[str] = None,
+    out_scale: Optional[str] = None,
+    like=None,
+    align: str = "reproject",
+    suffix: str = "_qy",
+):
     """
     Quegan-Yu multitemporal filter of a backscatter stack; one output per date.
 
@@ -208,8 +277,9 @@ def quegan_yu(paths: Sequence, output_dir, *, window: int = 7,
     paths = [Path(p) for p in paths]
     if len(paths) < 2:
         raise ValueError("quegan_yu needs at least two dates")
-    stack, grid, scales, alignment = read_power_stack(paths, input_scale=input_scale,
-                                                      like=like, align=align, op="quegan_yu")
+    stack, grid, scales, alignment = read_power_stack(
+        paths, input_scale=input_scale, like=like, align=align, op="quegan_yu"
+    )
     means = np.stack([_local_mean(s, window) for s in stack])
     with np.errstate(invalid="ignore", divide="ignore"):
         ratio = np.where(means > 0, stack / means, np.nan)
@@ -225,14 +295,28 @@ def quegan_yu(paths: Sequence, output_dir, *, window: int = 7,
         o = out_dir / f"{p.stem}{suffix}.tif"
         with rasterio.open(o, "w", **_profile(p, grid, "float32", float("nan"))) as dst:
             dst.write(_from_power(jk, sc).astype(np.float32), 1)
-            dst.update_tags(UNITS=_units(sc), SPECKLE_FILTER="Quegan-Yu 2001",
-                            QY_WINDOW=str(window), QY_DATES=str(len(paths)))
+            dst.update_tags(
+                UNITS=_units(sc),
+                SPECKLE_FILTER="Quegan-Yu 2001",
+                QY_WINDOW=str(window),
+                QY_DATES=str(len(paths)),
+            )
         outputs.append(o)
-    meta = {"outputs": [str(o) for o in outputs], "window": window, "n_dates": len(paths),
-            "alignment": alignment, "input_scales": scales}
-    return _record(outputs[0], "sar.quegan_yu", {"window": window, "align": align},
-                   [(f"date{i}", p) for i, p in enumerate(paths)], meta,
-                   extra_outputs=outputs[1:])
+    meta = {
+        "outputs": [str(o) for o in outputs],
+        "window": window,
+        "n_dates": len(paths),
+        "alignment": alignment,
+        "input_scales": scales,
+    }
+    return _record(
+        outputs[0],
+        "sar.quegan_yu",
+        {"window": window, "align": align},
+        [(f"date{i}", p) for i, p in enumerate(paths)],
+        meta,
+        extra_outputs=outputs[1:],
+    )
 
 
 def _mask_stack(paths, like, align, op):
@@ -251,8 +335,10 @@ def _mask_stack(paths, like, align, op):
         m = np.where(np.isfinite(m) & (m != MASK_NODATA), m, np.nan)
         bad = np.isfinite(m) & ~np.isin(m, (0, 1))
         if bad.any():
-            raise ValueError(f"{op}: {p.name} holds values other than 0, 1 and "
-                             f"{MASK_NODATA} (no data)")
+            raise ValueError(
+                f"{op}: {p.name} holds values other than 0, 1 and "
+                f"{MASK_NODATA} (no data)"
+            )
         out.append(m)
     return np.stack(out), grid, paths
 
@@ -268,14 +354,27 @@ def max_extent(masks: Sequence, output, *, like=None, align: str = "reproject"):
     res = np.where(seen, wet.astype(np.uint8), MASK_NODATA).astype(np.uint8)
     out = Path(output)
     out.parent.mkdir(parents=True, exist_ok=True)
-    with rasterio.open(out, "w", **_profile(paths[0], grid, "uint8", MASK_NODATA)) as dst:
+    with rasterio.open(
+        out, "w", **_profile(paths[0], grid, "uint8", MASK_NODATA)
+    ) as dst:
         dst.write(res, 1)
-        dst.update_tags(VALUES="1 water on any date, 0 dry on all observed dates, 255 no data",
-                        N_INPUTS=str(len(paths)))
-    meta = {"water_pixels": int((res == 1).sum()), "dry_pixels": int((res == 0).sum()),
-            "nodata_pixels": int((res == MASK_NODATA).sum()), "n_inputs": len(paths)}
-    return _record(out, "sar.max_extent", {"align": align},
-                   [(f"mask{i}", p) for i, p in enumerate(paths)], meta)
+        dst.update_tags(
+            VALUES="1 water on any date, 0 dry on all observed dates, 255 no data",
+            N_INPUTS=str(len(paths)),
+        )
+    meta = {
+        "water_pixels": int((res == 1).sum()),
+        "dry_pixels": int((res == 0).sum()),
+        "nodata_pixels": int((res == MASK_NODATA).sum()),
+        "n_inputs": len(paths),
+    }
+    return _record(
+        out,
+        "sar.max_extent",
+        {"align": align},
+        [(f"mask{i}", p) for i, p in enumerate(paths)],
+        meta,
+    )
 
 
 def persistence(masks: Sequence, output, *, like=None, align: str = "reproject"):
@@ -311,8 +410,9 @@ def persistence(masks: Sequence, output, *, like=None, align: str = "reproject")
     out = Path(output)
     out.parent.mkdir(parents=True, exist_ok=True)
     seen = n_obs > 0
-    with rasterio.open(out, "w", **_profile(paths[0], grid, "float32", float("nan"),
-                                            count=4)) as dst:
+    with rasterio.open(
+        out, "w", **_profile(paths[0], grid, "float32", float("nan"), count=4)
+    ) as dst:
         dst.write(freq.astype(np.float32), 1)
         dst.write(np.where(seen, n_obs, np.nan).astype(np.float32), 2)
         dst.write(np.where(seen, n_wet, np.nan).astype(np.float32), 3)
@@ -322,15 +422,29 @@ def persistence(masks: Sequence, output, *, like=None, align: str = "reproject")
         dst.set_band_description(3, "observed wet acquisitions")
         dst.set_band_description(4, "re-flooded (wet, dry, wet)")
         dst.update_tags(N_INPUTS=str(len(paths)))
-    meta = {"n_inputs": len(paths), "permanent_pixels": int((freq == 1).sum()),
-            "ever_wet_pixels": int((freq > 0).sum()),
-            "observed_pixels": int(seen.sum()), "reflooded_pixels": int(reflood.sum())}
-    return _record(out, "sar.persistence", {"align": align},
-                   [(f"mask{i}", p) for i, p in enumerate(paths)], meta)
+    meta = {
+        "n_inputs": len(paths),
+        "permanent_pixels": int((freq == 1).sum()),
+        "ever_wet_pixels": int((freq > 0).sum()),
+        "observed_pixels": int(seen.sum()),
+        "reflooded_pixels": int(reflood.sum()),
+    }
+    return _record(
+        out,
+        "sar.persistence",
+        {"align": align},
+        [(f"mask{i}", p) for i, p in enumerate(paths)],
+        meta,
+    )
 
 
-def area_series(masks: Sequence, *, labels: Optional[Sequence] = None, like=None,
-                align: str = "reproject"):
+def area_series(
+    masks: Sequence,
+    *,
+    labels: Optional[Sequence] = None,
+    like=None,
+    align: str = "reproject",
+):
     """
     Water (or flood) area per date of 1/0/255 masks, in true ground km², with
     the unobserved area of each date. Returns a list of dicts in input order:
@@ -353,6 +467,13 @@ def area_series(masks: Sequence, *, labels: Optional[Sequence] = None, like=None
         obs = np.isfinite(layer)
         wet = obs & (layer == 1)
         o = float(area[obs].sum())
-        rows.append({"label": lab, "water_km2": float(area[wet].sum()), "observed_km2": o,
-                     "unobserved_km2": total - o, "unobserved_pct": 100 * (1 - o / total)})
+        rows.append(
+            {
+                "label": lab,
+                "water_km2": float(area[wet].sum()),
+                "observed_km2": o,
+                "unobserved_km2": total - o,
+                "unobserved_pct": 100 * (1 - o / total),
+            }
+        )
     return rows

@@ -24,10 +24,16 @@ EOF_XML = (
 )
 
 POE = "S1A_OPER_AUX_POEORB_OPOD_20250809T070644_V20250719T225942_20250721T005942.EOF"
-RES_OLD = "S1A_OPER_AUX_RESORB_OPOD_20250721T020000_V20250720T234000_20250721T030000.EOF"
-RES_NEW = "S1A_OPER_AUX_RESORB_OPOD_20250721T040000_V20250720T234500_20250721T031500.EOF"
+RES_OLD = (
+    "S1A_OPER_AUX_RESORB_OPOD_20250721T020000_V20250720T234000_20250721T030000.EOF"
+)
+RES_NEW = (
+    "S1A_OPER_AUX_RESORB_OPOD_20250721T040000_V20250720T234500_20250721T031500.EOF"
+)
 # covers the scene start (00:48:37) but ends before its stop (00:49:04)
-RES_SHORT = "S1A_OPER_AUX_RESORB_OPOD_20250721T050000_V20250720T220000_20250721T004900.EOF"
+RES_SHORT = (
+    "S1A_OPER_AUX_RESORB_OPOD_20250721T050000_V20250720T220000_20250721T004900.EOF"
+)
 
 
 def _listing(*names):
@@ -79,7 +85,10 @@ def test_file_must_cover_the_scene_stop_time(tmp_path, net):
         orbits.get_orbit(SCENE, kind="restituted", cache_dir=tmp_path)
     net.res = [RES_SHORT, RES_OLD]
     orbits.clear_orbit_listing_cache()
-    assert orbits.get_orbit(SCENE, kind="restituted", cache_dir=tmp_path).path.name == RES_OLD
+    assert (
+        orbits.get_orbit(SCENE, kind="restituted", cache_dir=tmp_path).path.name
+        == RES_OLD
+    )
 
 
 def test_newest_covering_file_is_chosen(tmp_path, net):
@@ -121,11 +130,14 @@ def test_corrupt_cached_file_is_reported(tmp_path, net):
         orbits.get_orbit(SCENE, kind="precise", cache_dir=tmp_path)
 
 
-@pytest.mark.parametrize("product", [
-    SCENE,
-    Path("/data") / f"{SCENE}.zip",
-    SimpleNamespace(properties={"name": SCENE + ".SAFE"}),
-])
+@pytest.mark.parametrize(
+    "product",
+    [
+        SCENE,
+        Path("/data") / f"{SCENE}.zip",
+        SimpleNamespace(properties={"name": SCENE + ".SAFE"}),
+    ],
+)
 def test_product_forms(tmp_path, net, product):
     net.poe = [POE]
     assert orbits.get_orbit(product, cache_dir=tmp_path).path.name == POE
@@ -160,8 +172,10 @@ def test_stop_time_parsing():
     assert orbits._parse_acquisition_stop(SCENE) == datetime(2025, 7, 21, 0, 49, 4)
     assert orbits._parse_acquisition_stop("S1A_20250721T004837") is None
     # second token far away (not a stop time) is ignored
-    assert orbits._parse_acquisition_stop(
-        "S1A_IW_GRDH_20250721T004837_20250722T004904") is None
+    assert (
+        orbits._parse_acquisition_stop("S1A_IW_GRDH_20250721T004837_20250722T004904")
+        is None
+    )
 
 
 def test_client_sar_and_insar_shim(tmp_path, net):
@@ -184,6 +198,8 @@ def test_cli_orbit(tmp_path, net):
     assert res.output.startswith("restituted: ") and RES_OLD in res.output
     net.res = []
     orbits.clear_orbit_listing_cache()
-    res = CliRunner().invoke(sar, ["orbit", SCENE.replace("0721", "0921"),
-                                   "--cache-dir", str(tmp_path / "x")])
+    res = CliRunner().invoke(
+        sar,
+        ["orbit", SCENE.replace("0721", "0921"), "--cache-dir", str(tmp_path / "x")],
+    )
     assert res.exit_code != 0 and "No precise or restituted orbit" in res.output

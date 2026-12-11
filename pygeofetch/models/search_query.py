@@ -237,7 +237,9 @@ class SearchQuery(BaseModel):
         if info.field_name == "instrument_mode":
             return v.upper()
         if v.lower() not in ("ascending", "descending", "asc", "desc"):
-            raise ValueError(f"pass_direction must be ascending or descending, got {v!r}")
+            raise ValueError(
+                f"pass_direction must be ascending or descending, got {v!r}"
+            )
         return {"asc": "ascending", "desc": "descending"}.get(v.lower(), v.lower())
 
     @property

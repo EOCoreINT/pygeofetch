@@ -137,12 +137,21 @@ def proc_template_cmd(template_name, output):
                 "put its path under flood_classify: pre."
             ),
             "steps": [
-                {"terrain_correct": {"output_type": "gamma0_T", "mask": True,
-                                     "resolution": 20}},
+                {
+                    "terrain_correct": {
+                        "output_type": "gamma0_T",
+                        "mask": True,
+                        "resolution": 20,
+                    }
+                },
                 {"despeckle": {"filter": "lee", "window": 5}},
-                {"flood_classify": {"pre": "pre_event_gamma0_T_lee.tif",
-                                    "layover_shadow_mask": "auto",
-                                    "min_area_m2": 2000}},
+                {
+                    "flood_classify": {
+                        "pre": "pre_event_gamma0_T_lee.tif",
+                        "layover_shadow_mask": "auto",
+                        "min_area_m2": 2000,
+                    }
+                },
                 {"vectorize": {"values": [1], "format": "geojson"}},
             ],
         },
@@ -167,7 +176,12 @@ def proc_template_cmd(template_name, output):
                 "no despeckling or intensity calibration before it."
             ),
             "steps": [
-                {"coherence": {"image2": "secondary_coregistered_slc.tif", "window": 7}},
+                {
+                    "coherence": {
+                        "image2": "secondary_coregistered_slc.tif",
+                        "window": 7,
+                    }
+                },
                 {"cog": {"compress": "deflate"}},
             ],
         },

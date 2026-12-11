@@ -36,7 +36,8 @@ __all__ = ["GeocodedPair", "read_geocoded_pair"]
 class GeocodedPair:
     """A geocoded interferogram inside a box: ``unwrapped`` and wrapped ``phase`` (radians), ``coherence``, pixel ``lon``/``lat``,
     ``incidence_deg``/``azimuth_deg`` and the unit ground-to-satellite vector ``los_enu`` (east, north, up), all over
-    the valid pixels only (1-D). ``coherence_source`` says which file and band the coherence came from."""
+    the valid pixels only (1-D). ``coherence_source`` says which file and band the coherence came from.
+    """
 
     reference_date: str
     secondary_date: str
@@ -62,13 +63,21 @@ class GeocodedPair:
 
     @property
     def days(self) -> int:
-        return int((np.datetime64(self.secondary_date) - np.datetime64(self.reference_date)).astype(int))
+        return int(
+            (
+                np.datetime64(self.secondary_date) - np.datetime64(self.reference_date)
+            ).astype(int)
+        )
 
 
 def _first(folder: Path, patterns: Sequence[str]) -> Optional[Path]:
     for pat in patterns:
-        hits = sorted(p for p in folder.glob(pat)
-                      if not p.name.endswith((".xml", ".vrt", ".hdr", ".aux.xml")) and "_msk" not in p.name)
+        hits = sorted(
+            p
+            for p in folder.glob(pat)
+            if not p.name.endswith((".xml", ".vrt", ".hdr", ".aux.xml"))
+            and "_msk" not in p.name
+        )
         if hits:
             return hits[0]
     return None
@@ -84,14 +93,22 @@ def _read_box(path: Path, band: int, bbox: Sequence[float]):
     from rasterio.windows import from_bounds
 
     with rasterio.open(_open_path(path)) as src:
-        win = from_bounds(*bbox, transform=src.transform).round_offsets().round_lengths()
+        win = (
+            from_bounds(*bbox, transform=src.transform).round_offsets().round_lengths()
+        )
         b = min(band, src.count) if band > 0 else src.count
-        return src.read(b, window=win, boundless=True, fill_value=0).astype(float), src.window_transform(win)
+        return src.read(b, window=win, boundless=True, fill_value=0).astype(
+            float
+        ), src.window_transform(win)
 
 
 def _wavelength(folder: Path, default: Optional[float]) -> Optional[float]:
     for x in folder.glob("*.track.xml"):
-        m = re.search(r'name="radarwavelength">\s*<value>\s*([0-9.eE+-]+)', x.read_text(errors="replace"), re.I)
+        m = re.search(
+            r'name="radarwavelength">\s*<value>\s*([0-9.eE+-]+)',
+            x.read_text(errors="replace"),
+            re.I,
+        )
         if m:
             return float(m.group(1))
     return default
@@ -111,7 +128,11 @@ def _coherence(folder: Path, shape, bbox, fallback: Optional[float]):
     near 1 everywhere."""
     import rasterio
 
-    cands = sorted(p for p in folder.glob("insar/*cor*.geo") if not p.name.endswith((".xml", ".vrt", ".hdr")))
+    cands = sorted(
+        p
+        for p in folder.glob("insar/*cor*.geo")
+        if not p.name.endswith((".xml", ".vrt", ".hdr"))
+    )
     cands += [p for p in [folder / "coherence.tif"] if p.exists()]
     for f in cands:
         try:
@@ -128,13 +149,22 @@ def _coherence(folder: Path, shape, bbox, fallback: Optional[float]):
             if p5 >= 0 and p95 <= 1.0 + 1e-6 and med < 0.97:
                 return v, f"{f.name} band {b}"
     if fallback is None:
-        raise ValueError(f"{folder}: no file or band looks like coherence; pass coherence_fallback to use a constant")
-    logger.warning("%s: no coherence band found; using the constant %s", folder, fallback)
+        raise ValueError(
+            f"{folder}: no file or band looks like coherence; pass coherence_fallback to use a constant"
+        )
+    logger.warning(
+        "%s: no coherence band found; using the constant %s", folder, fallback
+    )
     return np.full(tuple(shape), float(fallback)), f"constant {fallback}"
 
 
-def read_geocoded_pair(folder: PathLike, bbox: Sequence[float], coherence_fallback: Optional[float] = None,
-                       wavelength_m: Optional[float] = None, min_pixels: int = 50) -> Optional[GeocodedPair]:
+def read_geocoded_pair(
+    folder: PathLike,
+    bbox: Sequence[float],
+    coherence_fallback: Optional[float] = None,
+    wavelength_m: Optional[float] = None,
+    min_pixels: int = 50,
+) -> Optional[GeocodedPair]:
     """Read one geocoded interferogram formed by another processor, over ``bbox``, from its folder ``<date1>_<date2>``.
 
     Two layouts are read:
@@ -173,6 +203,16 @@ def read_geocoded_pair(folder: PathLike, bbox: Sequence[float], coherence_fallba
         return None
     rows, cols = np.nonzero(ok)
     lon, lat = xy(tr, rows, cols, offset="center")
-    return GeocodedPair(reference_date=d1, secondary_date=d2, unwrapped=ph[ok], coherence=co[ok], lon=np.asarray(lon),
-                        lat=np.asarray(lat), incidence_deg=inc[ok], azimuth_deg=az[ok],
-                        wavelength_m=_wavelength(folder, wavelength_m), looks=_looks(folder), coherence_source=src)
+    return GeocodedPair(
+        reference_date=d1,
+        secondary_date=d2,
+        unwrapped=ph[ok],
+        coherence=co[ok],
+        lon=np.asarray(lon),
+        lat=np.asarray(lat),
+        incidence_deg=inc[ok],
+        azimuth_deg=az[ok],
+        wavelength_m=_wavelength(folder, wavelength_m),
+        looks=_looks(folder),
+        coherence_source=src,
+    )

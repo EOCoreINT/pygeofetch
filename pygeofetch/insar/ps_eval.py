@@ -38,8 +38,13 @@ def boost_coherence_with_ps(
     coherence = np.asarray(coherence, np.float32)
     frac = np.zeros(coherence.shape, np.float32)
     cover = np.zeros(coherence.shape, np.float32)
-    kw = dict(src_transform=ps_transform, src_crs=ps_crs, dst_transform=dst_transform, dst_crs=dst_crs,
-              resampling=Resampling.average)
+    kw = dict(
+        src_transform=ps_transform,
+        src_crs=ps_crs,
+        dst_transform=dst_transform,
+        dst_crs=dst_crs,
+        resampling=Resampling.average,
+    )
     reproject(np.asarray(ps_mask, np.float32), frac, **kw)
     reproject(np.ones(np.shape(ps_mask), np.float32), cover, **kw)
     region = (cover > 0.5) & np.isfinite(coherence)
@@ -90,8 +95,11 @@ def compare_velocity_maps(
     fb, fn = np.isfinite(base), np.isfinite(new)
     gained, lost, both = fn & ~fb, fb & ~fn, fb & fn
     out: Dict[str, Any] = {
-        "baseline_pixels": int(fb.sum()), "new_pixels": int(fn.sum()), "gained": int(gained.sum()),
-        "lost": int(lost.sum()), "coverage_gain_pct": round(100 * (fn.sum() / max(fb.sum(), 1) - 1), 1),
+        "baseline_pixels": int(fb.sum()),
+        "new_pixels": int(fn.sum()),
+        "gained": int(gained.sum()),
+        "lost": int(lost.sum()),
+        "coverage_gain_pct": round(100 * (fn.sum() / max(fb.sum(), 1) - 1), 1),
     }
     if both.any():
         d = new[both] - base[both]
@@ -105,16 +113,28 @@ def compare_velocity_maps(
     out["gained_with_neighbours"] = int(g.sum())
     if g.sum() >= 5 and b.sum() >= 5:
         sig = 1.4826 * float(np.median(dev_base[b]))
-        out["baseline_median_dev_from_neighbours"] = round(float(np.median(dev_base[b])), 3)
+        out["baseline_median_dev_from_neighbours"] = round(
+            float(np.median(dev_base[b])), 3
+        )
         out["gained_median_dev_from_neighbours"] = round(float(np.median(dev[g])), 3)
-        out["gained_vs_baseline_dev_ratio"] = round(float(np.median(dev[g]) / max(np.median(dev_base[b]), 1e-9)), 2)
-        out["gained_share_beyond_3sigma_pct"] = round(100 * float(np.mean(dev[g] > 3 * max(sig, 1e-9))), 1)
-        out["baseline_share_beyond_3sigma_pct"] = round(100 * float(np.mean(dev_base[b] > 3 * max(sig, 1e-9))), 1)
+        out["gained_vs_baseline_dev_ratio"] = round(
+            float(np.median(dev[g]) / max(np.median(dev_base[b]), 1e-9)), 2
+        )
+        out["gained_share_beyond_3sigma_pct"] = round(
+            100 * float(np.mean(dev[g] > 3 * max(sig, 1e-9))), 1
+        )
+        out["baseline_share_beyond_3sigma_pct"] = round(
+            100 * float(np.mean(dev_base[b] > 3 * max(sig, 1e-9))), 1
+        )
     if residual_base is not None and residual_new is not None:
         rb, rn = np.asarray(residual_base, float), np.asarray(residual_new, float)
         if (gained & np.isfinite(rn)).any() and (fb & np.isfinite(rb)).any():
-            out["baseline_median_residual"] = round(float(np.median(rb[fb & np.isfinite(rb)])), 3)
-            out["gained_median_residual"] = round(float(np.median(rn[gained & np.isfinite(rn)])), 3)
+            out["baseline_median_residual"] = round(
+                float(np.median(rb[fb & np.isfinite(rb)])), 3
+            )
+            out["gained_median_residual"] = round(
+                float(np.median(rn[gained & np.isfinite(rn)])), 3
+            )
     return out, gained
 
 

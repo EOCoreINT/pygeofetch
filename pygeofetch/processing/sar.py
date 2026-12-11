@@ -213,15 +213,21 @@ class SARProcessor:
         nd_fill = float(nodata) if nodata is not None else -9999.0
         out_vals = np.where(valid & np.isfinite(out_vals), out_vals, nd_fill)
         _safe_write_band(out_vals.astype(np.float32), profile, out_path, nodata=nd_fill)
-        _write_tags(out_path, {
-            **{k: v for k, v in tags.items() if k in ("CALIBRATION", "SENSOR",
-                                                       "POLARISATION")},
-            "UNITS": _SCALE_UNITS[scale],
-            "SPECKLE_FILTER": (
-                f"{filter}{' (legacy)' if legacy else ''} window={window} "
-                f"looks={num_looks} damping={damping}"
-            ),
-        })
+        _write_tags(
+            out_path,
+            {
+                **{
+                    k: v
+                    for k, v in tags.items()
+                    if k in ("CALIBRATION", "SENSOR", "POLARISATION")
+                },
+                "UNITS": _SCALE_UNITS[scale],
+                "SPECKLE_FILTER": (
+                    f"{filter}{' (legacy)' if legacy else ''} window={window} "
+                    f"looks={num_looks} damping={damping}"
+                ),
+            },
+        )
 
         logger.info("SAR despeckle (%s, window=%d) → %s", filter, window, out_path.name)
         return _provenance.record(
@@ -242,8 +248,16 @@ class SARProcessor:
                     "nodata_pixels": int((~valid).sum()),
                 },
             ),
-            'sar.despeckle',
-            parameters={"filter": filter, "window": window, "num_looks": num_looks, "input_scale": scale, "input_scale_source": scale_source, "damping": damping, "legacy": legacy},
+            "sar.despeckle",
+            parameters={
+                "filter": filter,
+                "window": window,
+                "num_looks": num_looks,
+                "input_scale": scale,
+                "input_scale_source": scale_source,
+                "damping": damping,
+                "legacy": legacy,
+            },
             inputs=[("input", inp)],
             ancillary=None,
         )
@@ -291,9 +305,7 @@ class SARProcessor:
             raise ValueError("min_valid_fraction must be in (0, 1]")
 
         inp = Path(input)
-        out_path = _resolve_output(
-            inp, output, f"ml{looks_azimuth}x{looks_range}"
-        )
+        out_path = _resolve_output(inp, output, f"ml{looks_azimuth}x{looks_range}")
         scale, scale_source, tags = _resolve_input_scale(inp, input_scale, "multilook")
         data, profile, nodata = self._read(inp)
         valid = np.isfinite(data)
@@ -322,17 +334,26 @@ class SARProcessor:
 
             t = t * Affine.scale(looks_range, looks_azimuth)
         out_profile = {
-            **profile, "height": out_vals.shape[0], "width": out_vals.shape[1],
+            **profile,
+            "height": out_vals.shape[0],
+            "width": out_vals.shape[1],
             "transform": t,
         }
-        _safe_write_band(out_vals.astype(np.float32), out_profile, out_path,
-                         nodata=nd_fill)
-        _write_tags(out_path, {
-            **{k: v for k, v in tags.items() if k in ("CALIBRATION", "SENSOR",
-                                                       "POLARISATION")},
-            "UNITS": _SCALE_UNITS[scale],
-            "MULTILOOK": f"{looks_azimuth}x{looks_range} (az x rg)",
-        })
+        _safe_write_band(
+            out_vals.astype(np.float32), out_profile, out_path, nodata=nd_fill
+        )
+        _write_tags(
+            out_path,
+            {
+                **{
+                    k: v
+                    for k, v in tags.items()
+                    if k in ("CALIBRATION", "SENSOR", "POLARISATION")
+                },
+                "UNITS": _SCALE_UNITS[scale],
+                "MULTILOOK": f"{looks_azimuth}x{looks_range} (az x rg)",
+            },
+        )
         return _provenance.record(
             ProcessingResult(
                 success=True,
@@ -348,8 +369,13 @@ class SARProcessor:
                     "shape": tuple(int(v) for v in out_vals.shape),
                 },
             ),
-            'sar.multilook',
-            parameters={"looks_range": looks_range, "looks_azimuth": looks_azimuth, "input_scale": scale, "min_valid_fraction": min_valid_fraction},
+            "sar.multilook",
+            parameters={
+                "looks_range": looks_range,
+                "looks_azimuth": looks_azimuth,
+                "input_scale": scale,
+                "min_valid_fraction": min_valid_fraction,
+            },
             inputs=[("input", inp)],
             ancillary=None,
         )
@@ -495,12 +521,15 @@ class SARProcessor:
         _safe_write_band(
             calibrated.astype(np.float32), profile, out_path, nodata=nd_fill
         )
-        _write_tags(out_path, {
-            "CALIBRATION": output_type,
-            "UNITS": "dB" if in_db else "linear power",
-            "CALIBRATION_METHOD": meta["calibration"],
-            "TERRAIN_CORRECTED": "no",
-        })
+        _write_tags(
+            out_path,
+            {
+                "CALIBRATION": output_type,
+                "UNITS": "dB" if in_db else "linear power",
+                "CALIBRATION_METHOD": meta["calibration"],
+                "TERRAIN_CORRECTED": "no",
+            },
+        )
         logger.info(
             "SAR calibration (%s, dB=%s) → %s", output_type, in_db, out_path.name
         )
@@ -512,10 +541,28 @@ class SARProcessor:
                 output_path=out_path,
                 metadata=meta,
             ),
-            'sar.calibrate',
-            parameters={"output_type": output_type, "in_db": in_db, "calibration_constant": calibration_constant, "approximate": approximate},
-            inputs=[("input", inp)] + ([("incidence_angle", incidence_angle)] if isinstance(incidence_angle, (str, Path)) else []),
-            ancillary={"calibration": meta.get("calibration"), "incidence_angle_source": meta.get("incidence_angle_source"), "incidence_angle_deg": incidence_angle if isinstance(incidence_angle, (int, float)) else None},
+            "sar.calibrate",
+            parameters={
+                "output_type": output_type,
+                "in_db": in_db,
+                "calibration_constant": calibration_constant,
+                "approximate": approximate,
+            },
+            inputs=[("input", inp)]
+            + (
+                [("incidence_angle", incidence_angle)]
+                if isinstance(incidence_angle, (str, Path))
+                else []
+            ),
+            ancillary={
+                "calibration": meta.get("calibration"),
+                "incidence_angle_source": meta.get("incidence_angle_source"),
+                "incidence_angle_deg": (
+                    incidence_angle
+                    if isinstance(incidence_angle, (int, float))
+                    else None
+                ),
+            },
         )
 
     def _incidence(self, inp, profile, shape, incidence_angle, approximate):
@@ -530,9 +577,7 @@ class SARProcessor:
             from pygeofetch.processing.grid import grid_of, read_on_grid
 
             target = grid_of({**profile, "height": shape[0], "width": shape[1]})
-            theta, _ = read_on_grid(
-                Path(incidence_angle), target, input_scale="linear"
-            )
+            theta, _ = read_on_grid(Path(incidence_angle), target, input_scale="linear")
             theta = np.where((theta > 0) & (theta < 90), theta, np.nan)
             return theta, f"raster {Path(incidence_angle).name}"
 
@@ -599,7 +644,8 @@ class SARProcessor:
             "noise_removed": tags.get("NOISE_REMOVED"),
             "incidence_angle_source": (
                 "per-pixel (annotation LUT, ellipsoid)"
-                if output_type != "sigma0" else None
+                if output_type != "sigma0"
+                else None
             ),
             "approximate": False,
             "radiometrically_calibrated": True,
@@ -613,10 +659,20 @@ class SARProcessor:
                 output_path=out_path,
                 metadata=meta,
             ),
-            'sar.calibrate',
-            parameters={"output_type": output_type, "in_db": in_db, "polarisation": polarisation, "remove_noise": remove_noise},
+            "sar.calibrate",
+            parameters={
+                "output_type": output_type,
+                "in_db": in_db,
+                "polarisation": polarisation,
+                "remove_noise": remove_noise,
+            },
             inputs=[("product", inp)],
-            ancillary={"calibration_lut": lut, "noise_removed": tags.get("NOISE_REMOVED"), "source_product": inp.name, "terrain_corrected": tags.get("TERRAIN_CORRECTED")},
+            ancillary={
+                "calibration_lut": lut,
+                "noise_removed": tags.get("NOISE_REMOVED"),
+                "source_product": inp.name,
+                "terrain_corrected": tags.get("TERRAIN_CORRECTED"),
+            },
         )
 
     # ── Terrain correction ───────────────────────────────────────────────
@@ -703,14 +759,18 @@ class SARProcessor:
         from pygeofetch.sar.extraction import GRDExtractor
 
         if output_type not in ("sigma0", "beta0", "gamma0", "gamma0_T"):
-            raise ValueError("output_type must be 'sigma0', 'beta0', 'gamma0' or "
-                             f"'gamma0_T', got {output_type!r}")
+            raise ValueError(
+                "output_type must be 'sigma0', 'beta0', 'gamma0' or "
+                f"'gamma0_T', got {output_type!r}"
+            )
         flatten = output_type == "gamma0_T"
         quantity = "beta0" if flatten else output_type
         inp = Path(input)
         if not (inp.is_file() and zipfile.is_zipfile(inp)):
             raise ValueError(f"{inp} is not a Sentinel-1 GRD .SAFE.zip")
-        lut = {"sigma0": "sigmaNought", "beta0": "betaNought", "gamma0": "gamma"}[quantity]
+        lut = {"sigma0": "sigmaNought", "beta0": "betaNought", "gamma0": "gamma"}[
+            quantity
+        ]
         pol = polarisation.upper()
         geometry = geo.parse_grd_geometry(inp, pol)
 
@@ -731,14 +791,22 @@ class SARProcessor:
             orbit_info = {"orbit_id": orbit_file.stem}
 
         stem = inp.name.replace(".zip", "").replace(".SAFE", "")
-        out_path = Path(output) if output else inp.parent / (
-            f"{stem}_{pol.lower()}_{output_type.lower()}_tc{'_db' if in_db else ''}.tif")
+        out_path = (
+            Path(output)
+            if output
+            else inp.parent
+            / (
+                f"{stem}_{pol.lower()}_{output_type.lower()}_tc{'_db' if in_db else ''}.tif"
+            )
+        )
         out_path.parent.mkdir(parents=True, exist_ok=True)
 
         def _side(opt, suffix):
             if not opt:
                 return None
-            return out_path.with_name(out_path.stem + suffix) if opt is True else Path(opt)
+            return (
+                out_path.with_name(out_path.stem + suffix) if opt is True else Path(opt)
+            )
 
         mask_path = _side(mask, "_mask.tif")
         lia_path = _side(incidence_angle, "_lia.tif")
@@ -747,8 +815,17 @@ class SARProcessor:
             radar, raw = work / "radar.tif", work / "raw.tif"
             with zipfile.ZipFile(inp) as zf:
                 tags, _ = GRDExtractor(polarisation=pol)._calibrate_to_radar_tif(
-                    zf, raw, radar, lut, quantity, remove_noise, False, noise_floor_db, 512,
-                    aoi_bbox)
+                    zf,
+                    raw,
+                    radar,
+                    lut,
+                    quantity,
+                    remove_noise,
+                    False,
+                    noise_floor_db,
+                    512,
+                    aoi_bbox,
+                )
             if tags is None:
                 raise RuntimeError(f"Calibration of {inp.name} failed (see the log)")
             import warnings as _w
@@ -759,67 +836,115 @@ class SARProcessor:
                     ds.update_tags(**tags)
                 nrows, ncols = ds.height, ds.width
             r_off, c_off = int(tags["RADAR_ROW_OFFSET"]), int(tags["RADAR_COL_OFFSET"])
-            bounds = tuple(aoi_bbox) if aoi_bbox is not None else geo.footprint_lonlat(
-                geometry, r_off, c_off, nrows, ncols)
+            bounds = (
+                tuple(aoi_bbox)
+                if aoi_bbox is not None
+                else geo.footprint_lonlat(geometry, r_off, c_off, nrows, ncols)
+            )
 
             if dem is None:
                 from pygeofetch.processing.dem import DEMService
 
                 dem_path = out_path.with_name(out_path.stem + "_dem.tif")
-                got = DEMService().get(bounds, dem_path, buffer_deg=0.05,
-                                       geoid_path=geoid_path)
+                got = DEMService().get(
+                    bounds, dem_path, buffer_deg=0.05, geoid_path=geoid_path
+                )
                 if not got.success:
                     raise RuntimeError(f"DEM: {got.error}")
             else:
                 dem_path = Path(dem)
 
-            common = dict(
-                row_offset=r_off, col_offset=c_off, resolution=resolution, crs=crs,
-                bounds=bounds, dem_height=dem_height, input_scale="linear",
-                out_scale="db" if in_db else "linear", geoid_path=geoid_path,
+            common: Dict[str, Any] = dict(
+                row_offset=r_off,
+                col_offset=c_off,
+                resolution=resolution,
+                crs=crs,
+                bounds=bounds,
+                dem_height=dem_height,
+                input_scale="linear",
+                out_scale="db" if in_db else "linear",
+                geoid_path=geoid_path,
                 extra_tags={"SOURCE_PRODUCT": inp.name, "POLARISATION": pol},
             )
             if flatten or mask_path or lia_path:
                 from pygeofetch.sar.rtc import geocode_rtc
 
-                meta = geocode_rtc(radar, geometry, orb, dem_path, out_path,
-                                   flatten=flatten, mask_output=mask_path,
-                                   lia_output=lia_path, oversample=oversample, **common)
+                meta = geocode_rtc(
+                    radar,
+                    geometry,
+                    orb,
+                    dem_path,
+                    out_path,
+                    flatten=flatten,
+                    mask_output=mask_path,
+                    lia_output=lia_path,
+                    oversample=oversample,
+                    **common,
+                )
             else:
-                meta = geo.geocode_grd(radar, geometry, orb, dem_path, out_path, **common)
+                meta = geo.geocode_grd(
+                    radar, geometry, orb, dem_path, out_path, **common
+                )
         finally:
             shutil.rmtree(work, ignore_errors=True)
 
         meta.update(orbit_info)
         extras = [p for p in (mask_path, lia_path) if p]
-        meta.update({"mask": str(mask_path) if mask_path else None,
-                     "incidence_angle": str(lia_path) if lia_path else None})
-        meta.update({"dem": str(dem_path), "calibration_lut": lut,
-                     "output_type": output_type, "in_db": in_db,
-                     "noise_removed": tags.get("NOISE_REMOVED")})
+        meta.update(
+            {
+                "mask": str(mask_path) if mask_path else None,
+                "incidence_angle": str(lia_path) if lia_path else None,
+            }
+        )
+        meta.update(
+            {
+                "dem": str(dem_path),
+                "calibration_lut": lut,
+                "output_type": output_type,
+                "in_db": in_db,
+                "noise_removed": tags.get("NOISE_REMOVED"),
+            }
+        )
         inputs = [("product", inp), ("dem", dem_path)]
         if orbit_file is not None:
             inputs.append(("orbit", orbit_file))
         return _provenance.record(
-            ProcessingResult(success=True, operation="terrain_correct",
-                             input_path=inp, output_path=out_path, metadata=meta),
+            ProcessingResult(
+                success=True,
+                operation="terrain_correct",
+                input_path=inp,
+                output_path=out_path,
+                metadata=meta,
+            ),
             "sar.terrain_correct",
-            parameters={"polarisation": pol, "output_type": output_type, "in_db": in_db,
-                        "resolution": resolution, "crs": meta["crs"],
-                        "aoi_bbox": aoi_bbox, "remove_noise": remove_noise,
-                        "orbit": str(orbit), "dem_height": meta["dem_height"],
-                        "oversample": oversample if (flatten or extras) else None},
+            parameters={
+                "polarisation": pol,
+                "output_type": output_type,
+                "in_db": in_db,
+                "resolution": resolution,
+                "crs": meta["crs"],
+                "aoi_bbox": aoi_bbox,
+                "remove_noise": remove_noise,
+                "orbit": str(orbit),
+                "dem_height": meta["dem_height"],
+                "oversample": oversample if (flatten or extras) else None,
+            },
             inputs=inputs,
             extra_outputs=extras,
-            ancillary={**orbit_info, "calibration_lut": lut,
-                       "geolocation_grid_check": meta["geolocation_grid_check"],
-                       "conversion_check_m": meta["conversion_check_m"]},
+            ancillary={
+                **orbit_info,
+                "calibration_lut": lut,
+                "geolocation_grid_check": meta["geolocation_grid_check"],
+                "conversion_check_m": meta["conversion_check_m"],
+            },
         )
 
     # ── Multitemporal ────────────────────────────────────────────────────
 
     @_timed
-    def temporal_composite(self, inputs, output, method: str = "mean", **kw) -> ProcessingResult:
+    def temporal_composite(
+        self, inputs, output, method: str = "mean", **kw
+    ) -> ProcessingResult:
         """Per-pixel composite over time, in linear power; see
         :func:`pygeofetch.sar.multitemporal.temporal_composite`."""
         from pygeofetch.sar.multitemporal import temporal_composite
@@ -921,21 +1046,31 @@ class SARProcessor:
         valid = np.isfinite(data)
         if nodata is not None and not np.isnan(nodata):
             valid &= data != nodata
-        db = data if scale == "db" else _from_power(_to_power(data, scale, valid, np), "db", np)
+        db = (
+            data
+            if scale == "db"
+            else _from_power(_to_power(data, scale, valid, np), "db", np)
+        )
         db = np.where(valid, db, np.nan)
         if method == "split":
             res = _thr.split_based(db, tile=tile, prior=prior, bins=bins)
         else:
             res = _thr.threshold(db, method, bins=bins, k=k, spread=spread)
-        meta = {"threshold_db": res.threshold, "method": method,
-                "input_scale": scale, "input_scale_source": scale_source,
-                "n_samples": res.n_samples, **res.diagnostics}
+        meta = {
+            "threshold_db": res.threshold,
+            "method": method,
+            "input_scale": scale,
+            "input_scale_source": scale_source,
+            "n_samples": res.n_samples,
+            **res.diagnostics,
+        }
         if method != "split":
             b = _thr.bimodality(db, bins=bins)
             meta["bimodality"] = {k_: v for k_, v in b.items() if k_ != "mixture"}
         logger.info("Threshold (%s) of %s: %.2f dB", method, inp.name, res.threshold)
-        return ProcessingResult(success=True, operation="threshold", input_path=inp,
-                                metadata=meta)
+        return ProcessingResult(
+            success=True, operation="threshold", input_path=inp, metadata=meta
+        )
 
     # ── Flood Map ────────────────────────────────────────────────────────
 
@@ -1120,9 +1255,15 @@ class SARProcessor:
                 output_path=out_path,
                 metadata=metadata,
             ),
-            'sar.flood_map',
-            parameters={"threshold_db": threshold, "detect_direction": detect_direction, "change_threshold_db": change_threshold_db, "align": align},
-            inputs=[("input", inp)] + ([("reference", Path(reference))] if reference is not None else []),
+            "sar.flood_map",
+            parameters={
+                "threshold_db": threshold,
+                "detect_direction": detect_direction,
+                "change_threshold_db": change_threshold_db,
+                "align": align,
+            },
+            inputs=[("input", inp)]
+            + ([("reference", Path(reference))] if reference is not None else []),
             ancillary={"reference_alignment": metadata.get("reference_alignment")},
         )
 
@@ -1241,7 +1382,7 @@ class SARProcessor:
                 output_path=out_path,
                 metadata={"mean_coherence": round(mean_coh, 4), "window": window},
             ),
-            'sar.coherence',
+            "sar.coherence",
             parameters={"window": window},
             inputs=[("image1", inp1), ("image2", inp2)],
             ancillary=None,
@@ -1252,8 +1393,12 @@ class SARProcessor:
 
 _SCALES = ("linear", "amplitude", "db")
 _SCALE_UNITS = {"linear": "linear power", "amplitude": "amplitude", "db": "dB"}
-_UNITS_TO_SCALE = {"db": "db", "linear power": "linear", "linear": "linear",
-                   "amplitude": "amplitude"}
+_UNITS_TO_SCALE = {
+    "db": "db",
+    "linear power": "linear",
+    "linear": "linear",
+    "amplitude": "amplitude",
+}
 
 
 def _resolve_input_scale(path: Path, input_scale, op: str):
@@ -1261,7 +1406,9 @@ def _resolve_input_scale(path: Path, input_scale, op: str):
     tags = _raster_tags(path)
     if input_scale is not None:
         if input_scale not in _SCALES:
-            raise ValueError(f"input_scale must be one of {_SCALES}, got {input_scale!r}")
+            raise ValueError(
+                f"input_scale must be one of {_SCALES}, got {input_scale!r}"
+            )
         return input_scale, "argument", tags
     units = (tags.get("UNITS") or "").strip().lower()
     if units in _UNITS_TO_SCALE:
@@ -1357,9 +1504,9 @@ def _speckle_filter(power, valid, name, window, num_looks, damping, ndimage, np)
         with np.errstate(divide="ignore", invalid="ignore"):
             alpha = (1.0 + cu2) / (ci2 - cu2)
             b = alpha - L - 1.0
-            mid = (b * mean + np.sqrt(mean * mean * b * b + 4.0 * alpha * L * work * mean)) / (
-                2.0 * alpha
-            )
+            mid = (
+                b * mean + np.sqrt(mean * mean * b * b + 4.0 * alpha * L * work * mean)
+            ) / (2.0 * alpha)
         return np.where(homogeneous, mean, np.where(heterogeneous, work, mid))
 
     # frost: per-pixel exponential kernel exp(-K * Ci² * |t|), nodata-aware
@@ -1372,8 +1519,8 @@ def _speckle_filter(power, valid, name, window, num_looks, damping, ndimage, np)
     den = np.zeros_like(work)
     for dy in range(-half, half + 1):
         for dx in range(-half, half + 1):
-            shifted_v = pad_v[half + dy: half + dy + h, half + dx: half + dx + w_]
-            shifted_x = pad_x[half + dy: half + dy + h, half + dx: half + dx + w_]
+            shifted_v = pad_v[half + dy : half + dy + h, half + dx : half + dx + w_]
+            shifted_x = pad_x[half + dy : half + dy + h, half + dx : half + dx + w_]
             wt = np.exp(-k * np.hypot(dy, dx)) * shifted_v
             num += wt * shifted_x
             den += wt

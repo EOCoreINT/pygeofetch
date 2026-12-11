@@ -58,7 +58,9 @@ class TestChangeThresholdDb:
         with warnings.catch_warnings():
             warnings.simplefilter("error", DeprecationWarning)
             r = SARProcessor().flood_map(
-                post, reference=ref, change_threshold_db=3.0,
+                post,
+                reference=ref,
+                change_threshold_db=3.0,
                 output=str(tmp_path / "m3.tif"),
             )
         assert r.success, r.error
@@ -70,7 +72,9 @@ class TestChangeThresholdDb:
     def test_drop_smaller_than_threshold_is_not_flagged(self, pair, tmp_path):
         ref, post = pair
         r = SARProcessor().flood_map(
-            post, reference=ref, change_threshold_db=5.0,
+            post,
+            reference=ref,
+            change_threshold_db=5.0,
             output=str(tmp_path / "m5.tif"),
         )
         assert r.success, r.error
@@ -82,7 +86,10 @@ class TestChangeThresholdDb:
     ):
         ref, post = pair
         r = SARProcessor().flood_map(
-            post, reference=ref, threshold=-40.0, change_threshold_db=3.0,
+            post,
+            reference=ref,
+            threshold=-40.0,
+            change_threshold_db=3.0,
             output=str(tmp_path / "m.tif"),
         )
         mask, _ = _read(r.output_path)
@@ -92,7 +99,9 @@ class TestChangeThresholdDb:
         ref, post = pair
         with pytest.warns(DeprecationWarning, match=r"abs\(threshold \* 0.5\)"):
             r = SARProcessor().flood_map(
-                post, reference=ref, threshold=-6.0,
+                post,
+                reference=ref,
+                threshold=-6.0,
                 output=str(tmp_path / "legacy.tif"),
             )
         assert r.success, r.error
@@ -104,16 +113,21 @@ class TestChangeThresholdDb:
         _, post = pair
         with warnings.catch_warnings():
             warnings.simplefilter("error", DeprecationWarning)
-            r = SARProcessor().flood_map(post, threshold=7.0,
-                                         output=str(tmp_path / "abs.tif"))
+            r = SARProcessor().flood_map(
+                post, threshold=7.0, output=str(tmp_path / "abs.tif")
+            )
         mask, _ = _read(r.output_path)
         assert (mask == 1).all()
 
     @pytest.mark.parametrize("bad", [-1.0, float("nan")])
     def test_invalid_change_threshold_fails(self, pair, tmp_path, bad):
         ref, post = pair
-        r = SARProcessor().flood_map(post, reference=ref, change_threshold_db=bad,
-                                     output=str(tmp_path / "bad.tif"))
+        r = SARProcessor().flood_map(
+            post,
+            reference=ref,
+            change_threshold_db=bad,
+            output=str(tmp_path / "bad.tif"),
+        )
         assert not r.success
         assert "change_threshold_db" in r.error
 
@@ -126,7 +140,16 @@ class TestChangeThresholdDb:
         out = tmp_path / "cli.tif"
         res = CliRunner().invoke(
             sar,
-            ["flood-map", post, "-r", ref, "--change-threshold-db", "3", "-o", str(out)],
+            [
+                "flood-map",
+                post,
+                "-r",
+                ref,
+                "--change-threshold-db",
+                "3",
+                "-o",
+                str(out),
+            ],
         )
         assert res.exit_code == 0, res.output
         mask, _ = _read(out)
@@ -146,8 +169,9 @@ class TestFloodMapNodata:
         data = self._scene()
         data[:3, :3] = -9999.0
         post = _write(tmp_path / "post.tif", data, nodata=-9999.0)
-        r = SARProcessor().flood_map(post, threshold=-15.0,
-                                     output=str(tmp_path / "m.tif"))
+        r = SARProcessor().flood_map(
+            post, threshold=-15.0, output=str(tmp_path / "m.tif")
+        )
         assert r.success, r.error
         mask, nd = _read(r.output_path)
         assert nd == 255
@@ -163,8 +187,9 @@ class TestFloodMapNodata:
         data = self._scene()
         data[0, :] = np.nan
         post = _write(tmp_path / "post.tif", data)  # no declared nodata
-        r = SARProcessor().flood_map(post, threshold=-15.0,
-                                     output=str(tmp_path / "m.tif"))
+        r = SARProcessor().flood_map(
+            post, threshold=-15.0, output=str(tmp_path / "m.tif")
+        )
         mask, _ = _read(r.output_path)
         assert (mask[0, :] == 255).all()
         assert r.metadata["nodata_pixels"] == 10
@@ -177,7 +202,9 @@ class TestFloodMapNodata:
         p = _write(tmp_path / "post.tif", post)
         for direction in ("decrease", "increase", "both"):
             r = SARProcessor().flood_map(
-                p, reference=ref, change_threshold_db=3.0,
+                p,
+                reference=ref,
+                change_threshold_db=3.0,
                 detect_direction=direction,
                 output=str(tmp_path / f"m_{direction}.tif"),
             )
@@ -207,9 +234,13 @@ class TestPipelineMasksNodata:
 
         pre = _write(tmp_path / "pre.tif", self._dn(500.0, True), nodata=-9999.0)
         post = _write(tmp_path / "post.tif", self._dn(100.0, False), nodata=-9999.0)
-        res = change_detection_pipeline(SARProcessor(), pre, post,
-                                        change_threshold_db=3.0,
-                                        output_dir=tmp_path / "out")
+        res = change_detection_pipeline(
+            SARProcessor(),
+            pre,
+            post,
+            change_threshold_db=3.0,
+            output_dir=tmp_path / "out",
+        )
         assert res.success, res.error
         mask, nd = _read(res.metadata["change_mask_path"])
         assert nd == 255
@@ -221,8 +252,9 @@ class TestPipelineMasksNodata:
         from pygeofetch.sar.pipelines import bright_target_detection_pipeline
 
         dn = _write(tmp_path / "dn.tif", self._dn(100.0, True), nodata=-9999.0)
-        res = bright_target_detection_pipeline(SARProcessor(), dn,
-                                               output_dir=tmp_path / "out")
+        res = bright_target_detection_pipeline(
+            SARProcessor(), dn, output_dir=tmp_path / "out"
+        )
         assert res.success, res.error
         mask, _ = _read(res.metadata["detection_mask_path"])
         assert (mask[:6, :6] == 255).all()
@@ -235,7 +267,7 @@ X0, Y0 = 400000.0, 5000000.0
 
 def _sample(field, x0, y0, shape=(40, 40)):
     """Sample a map-coordinate field at the pixel centres of a grid."""
-    rows, cols = np.mgrid[0:shape[0], 0:shape[1]]
+    rows, cols = np.mgrid[0 : shape[0], 0 : shape[1]]
     x = x0 + (cols + 0.5) * PIX
     y = y0 - (rows + 0.5) * PIX
     return field(x, y)
@@ -250,7 +282,7 @@ def _blob_db(x, y):
 def _centroid_px(db):
     """Power-weighted centroid (row, col) of finite pixels."""
     w = np.where(np.isfinite(db), 10 ** (db / 10) - 1.0, 0.0)
-    rows, cols = np.mgrid[0:db.shape[0], 0:db.shape[1]]
+    rows, cols = np.mgrid[0 : db.shape[0], 0 : db.shape[1]]
     return np.array([(w * rows).sum() / w.sum(), (w * cols).sum() / w.sum()])
 
 
@@ -265,17 +297,20 @@ class TestCollocate:
         from pygeofetch.processing.preprocessor import Preprocessor
 
         a = _write(tmp_path / "a.tif", _sample(_blob_db, X0, Y0))
-        b = _write(tmp_path / "b.tif",
-                   _sample(_blob_db, X0 + 2 * PIX, Y0 - 2 * PIX),
-                   transform=from_origin(X0 + 2 * PIX, Y0 - 2 * PIX, PIX, PIX))
+        b = _write(
+            tmp_path / "b.tif",
+            _sample(_blob_db, X0 + 2 * PIX, Y0 - 2 * PIX),
+            transform=from_origin(X0 + 2 * PIX, Y0 - 2 * PIX, PIX, PIX),
+        )
         a_arr, _ = _read(a)
         b_raw, _ = _read(b)
         # Same shape, so shape-only handling would leave a 2 px offset.
         raw_shift = np.abs(_centroid_px(b_raw) - _centroid_px(a_arr))
         assert np.all(raw_shift > 1.5)
 
-        res = Preprocessor().collocate([b], master=a, input_scale="db",
-                                       output_dir=tmp_path / "out")
+        res = Preprocessor().collocate(
+            [b], master=a, input_scale="db", output_dir=tmp_path / "out"
+        )
         assert res.success, res.error
         out, _ = _read(res.metadata["outputs"][0])
         shift = np.abs(_centroid_px(out) - _centroid_px(a_arr))
@@ -290,8 +325,11 @@ class TestCollocate:
 
         stripes = np.tile(np.array([0.0, -10.0]), (6, 6))  # 6 x 12
         src = _write(tmp_path / "s.tif", stripes)
-        target = _write(tmp_path / "t.tif", np.zeros((6, 11)),
-                        transform=from_origin(400000.0 + PIX / 2, 5000000.0, PIX, PIX))
+        target = _write(
+            tmp_path / "t.tif",
+            np.zeros((6, 11)),
+            transform=from_origin(400000.0 + PIX / 2, 5000000.0, PIX, PIX),
+        )
         out, info = read_on_grid(src, target, input_scale="db")
         assert info["resampled"] and info["input_scale"] == "db"
         expected = 10 * np.log10((1.0 + 0.1) / 2)  # -2.596 dB, not -5 dB
@@ -301,8 +339,11 @@ class TestCollocate:
         from pygeofetch.processing.grid import read_on_grid
 
         src = _write(tmp_path / "s.tif", np.ones((5, 5)))
-        target = _write(tmp_path / "t.tif", np.ones((5, 5)),
-                        transform=from_origin(400005.0, 5000000.0, PIX, PIX))
+        target = _write(
+            tmp_path / "t.tif",
+            np.ones((5, 5)),
+            transform=from_origin(400005.0, 5000000.0, PIX, PIX),
+        )
         with pytest.raises(ValueError, match="input_scale"):
             read_on_grid(src, target)
 
@@ -312,8 +353,11 @@ class TestCollocate:
         src = _write(tmp_path / "s.tif", np.zeros((5, 5)))
         with rasterio.open(src, "r+") as ds:
             ds.update_tags(UNITS="dB")
-        target = _write(tmp_path / "t.tif", np.ones((5, 5)),
-                        transform=from_origin(400005.0, 5000000.0, PIX, PIX))
+        target = _write(
+            tmp_path / "t.tif",
+            np.ones((5, 5)),
+            transform=from_origin(400005.0, 5000000.0, PIX, PIX),
+        )
         _, info = read_on_grid(src, target)
         assert info["input_scale"] == "db"
         assert info["input_scale_source"] == "UNITS tag"
@@ -323,8 +367,11 @@ class TestCollocate:
 
         classes = np.tile(np.array([0.0, 1.0, 2.0]), (6, 4))
         src = _write(tmp_path / "c.tif", classes)
-        target = _write(tmp_path / "t.tif", np.zeros((6, 11)),
-                        transform=from_origin(400000.0 + PIX / 3, 5000000.0, PIX, PIX))
+        target = _write(
+            tmp_path / "t.tif",
+            np.zeros((6, 11)),
+            transform=from_origin(400000.0 + PIX / 3, 5000000.0, PIX, PIX),
+        )
         out, info = read_on_grid(src, target, input_scale="categorical")
         assert info["resampling"] == "nearest"
         assert set(np.unique(out[np.isfinite(out)])) <= {0.0, 1.0, 2.0}
@@ -334,17 +381,23 @@ class TestFloodMapAlignment:
     def _pair(self, tmp_path):
         # Permanent dark square present on both dates; reference on a grid
         # offset by 2 px. Correctly aligned, nothing changed.
-        pre = _write(tmp_path / "pre.tif",
-                     _sample(_square_db, X0 + 2 * PIX, Y0 - 2 * PIX),
-                     transform=from_origin(X0 + 2 * PIX, Y0 - 2 * PIX, PIX, PIX))
+        pre = _write(
+            tmp_path / "pre.tif",
+            _sample(_square_db, X0 + 2 * PIX, Y0 - 2 * PIX),
+            transform=from_origin(X0 + 2 * PIX, Y0 - 2 * PIX, PIX, PIX),
+        )
         post = _write(tmp_path / "post.tif", _sample(_square_db, X0, Y0))
         return pre, post
 
     def test_offset_reference_is_reprojected(self, tmp_path):
         pre, post = self._pair(tmp_path)
-        r = SARProcessor().flood_map(post, reference=pre, change_threshold_db=3.0,
-                                     detect_direction="both",
-                                     output=str(tmp_path / "m.tif"))
+        r = SARProcessor().flood_map(
+            post,
+            reference=pre,
+            change_threshold_db=3.0,
+            detect_direction="both",
+            output=str(tmp_path / "m.tif"),
+        )
         assert r.success, r.error
         mask, _ = _read(r.output_path)
         assert not (mask == 1).any()  # no false change from misregistration
@@ -354,35 +407,54 @@ class TestFloodMapAlignment:
     def test_legacy_shape_mode_warns_and_misregisters(self, tmp_path):
         pre, post = self._pair(tmp_path)
         with pytest.warns(DeprecationWarning, match="align='shape'"):
-            r = SARProcessor().flood_map(post, reference=pre, change_threshold_db=3.0,
-                                         detect_direction="both", align="shape",
-                                         output=str(tmp_path / "m.tif"))
+            r = SARProcessor().flood_map(
+                post,
+                reference=pre,
+                change_threshold_db=3.0,
+                detect_direction="both",
+                align="shape",
+                output=str(tmp_path / "m.tif"),
+            )
         mask, _ = _read(r.output_path)
         assert (mask == 1).sum() > 0  # the old behaviour: edge strips flagged
 
     def test_strict_mode_fails_clearly(self, tmp_path):
         pre, post = self._pair(tmp_path)
-        r = SARProcessor().flood_map(post, reference=pre, change_threshold_db=3.0,
-                                     align="strict", output=str(tmp_path / "m.tif"))
+        r = SARProcessor().flood_map(
+            post,
+            reference=pre,
+            change_threshold_db=3.0,
+            align="strict",
+            output=str(tmp_path / "m.tif"),
+        )
         assert not r.success
         assert "not on the input grid" in r.error
 
     def test_same_grid_is_read_directly(self, tmp_path):
         post = _write(tmp_path / "post.tif", _sample(_square_db, X0, Y0))
         pre = _write(tmp_path / "pre.tif", _sample(_square_db, X0, Y0))
-        r = SARProcessor().flood_map(post, reference=pre, change_threshold_db=3.0,
-                                     output=str(tmp_path / "m.tif"))
+        r = SARProcessor().flood_map(
+            post, reference=pre, change_threshold_db=3.0, output=str(tmp_path / "m.tif")
+        )
         assert r.metadata["reference_alignment"] == {"mode": "same grid"}
 
     def test_ungeoreferenced_shape_mismatch_fails(self, tmp_path):
         from rasterio.transform import Affine
 
         ident = Affine.identity()
-        post = _write(tmp_path / "post.tif", np.zeros((8, 8)), transform=ident, crs=None)
-        pre = _write(tmp_path / "pre.tif", np.zeros((10, 10)), transform=ident, crs=None)
+        post = _write(
+            tmp_path / "post.tif", np.zeros((8, 8)), transform=ident, crs=None
+        )
+        pre = _write(
+            tmp_path / "pre.tif", np.zeros((10, 10)), transform=ident, crs=None
+        )
         with warnings.catch_warnings():
             warnings.simplefilter("ignore")  # NotGeoreferencedWarning
-            r = SARProcessor().flood_map(post, reference=pre, change_threshold_db=3.0,
-                                         output=str(tmp_path / "m.tif"))
+            r = SARProcessor().flood_map(
+                post,
+                reference=pre,
+                change_threshold_db=3.0,
+                output=str(tmp_path / "m.tif"),
+            )
         assert not r.success
         assert "align='shape'" in r.error

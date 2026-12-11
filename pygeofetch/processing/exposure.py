@@ -20,7 +20,7 @@ from __future__ import annotations
 import csv
 import logging
 from pathlib import Path
-from typing import Optional, Sequence
+from typing import Any, Optional, Sequence
 
 import numpy as np
 
@@ -42,19 +42,33 @@ def _sample(src_grid, values, xs, ys, crs):
     from rasterio.warp import transform as warp
 
     if crs != src_grid.crs:
-        xs, ys = (np.asarray(v).reshape(np.shape(xs))
-                  for v in warp(crs, src_grid.crs, xs.ravel(), ys.ravel()))
+        xs, ys = (
+            np.asarray(v).reshape(np.shape(xs))
+            for v in warp(crs, src_grid.crs, xs.ravel(), ys.ravel())
+        )
     col, row = ~src_grid.transform * (xs, ys)
     col, row = np.floor(col).astype(np.int64), np.floor(row).astype(np.int64)
-    inside = (row >= 0) & (row < src_grid.shape[0]) & (col >= 0) & (col < src_grid.shape[1])
+    inside = (
+        (row >= 0) & (row < src_grid.shape[0]) & (col >= 0) & (col < src_grid.shape[1])
+    )
     out = np.full(xs.shape, np.nan)
     out[inside] = values[row[inside], col[inside]]
     return out
 
 
-def exposure(hazard, output=None, *, hazard_classes: Sequence = (1,), zones=None,
-             zone_field: Optional[str] = None, population=None, landcover=None,
-             landcover_names: Optional[dict] = None, nodata=NODATA, block_rows: int = 512):
+def exposure(
+    hazard,
+    output=None,
+    *,
+    hazard_classes: Sequence = (1,),
+    zones=None,
+    zone_field: Optional[str] = None,
+    population=None,
+    landcover=None,
+    landcover_names: Optional[dict] = None,
+    nodata=NODATA,
+    block_rows: int = 512,
+):
     """
     Exposure of ``hazard`` (a class raster, e.g. flood_classify output).
 
@@ -100,11 +114,17 @@ def exposure(hazard, output=None, *, hazard_classes: Sequence = (1,), zones=None
         from pygeofetch.processing.rasterize import _frame
 
         zone_frame = _frame(zones, grid.crs).reset_index(drop=True)
-        zone_frame = gpd.GeoDataFrame(zone_frame.assign(_zid=np.arange(1, len(zone_frame) + 1)),
-                                      geometry="geometry", crs=zone_frame.crs)
+        zone_frame = gpd.GeoDataFrame(
+            zone_frame.assign(_zid=np.arange(1, len(zone_frame) + 1)),
+            geometry="geometry",
+            crs=zone_frame.crs,
+        )
         zid = burn(zone_frame, grid, attribute="_zid", fill=0, dtype="int32")
-        names = ([str(v) for v in zone_frame[zone_field]] if zone_field
-                 else [str(i) for i in range(len(zone_frame))])
+        names = (
+            [str(v) for v in zone_frame[zone_field]]
+            if zone_field
+            else [str(i) for i in range(len(zone_frame))]
+        )
     nz = len(names)
 
     def per_zone(weights, mask):
@@ -112,7 +132,7 @@ def exposure(hazard, output=None, *, hazard_classes: Sequence = (1,), zones=None
         w = weights[mask] if np.ndim(weights) else np.full(z.size, weights)
         return np.bincount(z, weights=w, minlength=nz + 1)[1:]
 
-    rows = [{"zone": n} for n in names]
+    rows: list[dict[str, Any]] = [{"zone": n} for n in names]
     cols = {
         "zone_km2": per_zone(area, zid > 0),
         "mapped_km2": per_zone(area, valid & (zid > 0)),
@@ -125,10 +145,13 @@ def exposure(hazard, output=None, *, hazard_classes: Sequence = (1,), zones=None
 
         lc, _ = read_on_grid(Path(landcover), grid, input_scale="categorical")
         vals = np.unique(lc[np.isfinite(lc) & exposed & valid]).astype(int)
-        lookup = landcover_names or (WORLDCOVER_CLASSES if set(vals) <= set(WORLDCOVER_CLASSES)
-                                     else {})
+        lookup = landcover_names or (
+            WORLDCOVER_CLASSES if set(vals) <= set(WORLDCOVER_CLASSES) else {}
+        )
         for v in vals:
-            key = f"exposed_km2_{lookup.get(int(v), v)}".replace(" ", "_").replace("/", "")
+            key = f"exposed_km2_{lookup.get(int(v), v)}".replace(" ", "_").replace(
+                "/", ""
+            )
             lc_names[int(v)] = key
             cols[key] = per_zone(area, exposed & valid & (zid > 0) & (lc == v))
 
@@ -154,10 +177,14 @@ def exposure(hazard, output=None, *, hazard_classes: Sequence = (1,), zones=None
                 d[~np.isfinite(d)] = 0.0
                 people = d * area[r0:r1]
                 z = zid[r0:r1]
-                for acc, m in ((e_pop, exposed[r0:r1] & valid[r0:r1]),
-                               (m_pop, valid[r0:r1]), (u_pop, ~valid[r0:r1])):
-                    acc += np.bincount(z[m & (z > 0)], weights=people[m & (z > 0)],
-                                       minlength=nz + 1)[1:]
+                for acc, m in (
+                    (e_pop, exposed[r0:r1] & valid[r0:r1]),
+                    (m_pop, valid[r0:r1]),
+                    (u_pop, ~valid[r0:r1]),
+                ):
+                    acc += np.bincount(
+                        z[m & (z > 0)], weights=people[m & (z > 0)], minlength=nz + 1
+                    )[1:]
         else:
             pop_method = "hazard sampled at population pixel centres"
             xs, ys = _rows(pg, 0, pg.shape[0])
@@ -166,18 +193,23 @@ def exposure(hazard, output=None, *, hazard_classes: Sequence = (1,), zones=None
             z = np.where(np.isfinite(z), z, 0).astype(np.int64)
             inside = np.isfinite(h) & (z > 0)
             hv = inside & (h != nd)
-            for acc, m in ((e_pop, hv & np.isin(h, list(hazard_classes))), (m_pop, hv),
-                           (u_pop, inside & (h == nd))):
+            for acc, m in (
+                (e_pop, hv & np.isin(h, list(hazard_classes))),
+                (m_pop, hv),
+                (u_pop, inside & (h == nd)),
+            ):
                 acc += np.bincount(z[m], weights=pop[m], minlength=nz + 1)[1:]
-        cols.update(population_exposed=e_pop, population_mapped=m_pop,
-                    population_unmapped=u_pop)
+        cols.update(
+            population_exposed=e_pop, population_mapped=m_pop, population_unmapped=u_pop
+        )
 
     for k, v in cols.items():
         for i, r in enumerate(rows):
             r[k] = float(v[i])
     for r in rows:
-        r["exposed_fraction_of_mapped"] = (r["exposed_km2"] / r["mapped_km2"]
-                                           if r["mapped_km2"] > 0 else float("nan"))
+        r["exposed_fraction_of_mapped"] = (
+            r["exposed_km2"] / r["mapped_km2"] if r["mapped_km2"] > 0 else float("nan")
+        )
     total = {k: float(np.sum(v)) for k, v in cols.items()}
     if output is not None:
         out = Path(output)
@@ -186,24 +218,50 @@ def exposure(hazard, output=None, *, hazard_classes: Sequence = (1,), zones=None
             w = csv.DictWriter(f, fieldnames=list(rows[0]))
             w.writeheader()
             w.writerows(rows)
-    meta = {"zones": rows, "total": total, "hazard_classes": list(hazard_classes),
-            "population_method": pop_method, "landcover_columns": lc_names,
-            "area_method": "ground area (ellipsoid / areal scale)"}
-    logger.info("Exposure: %.3f km² exposed of %.3f km² mapped", total["exposed_km2"],
-                total["mapped_km2"])
+    meta = {
+        "zones": rows,
+        "total": total,
+        "hazard_classes": list(hazard_classes),
+        "population_method": pop_method,
+        "landcover_columns": lc_names,
+        "area_method": "ground area (ellipsoid / areal scale)",
+    }
+    logger.info(
+        "Exposure: %.3f km² exposed of %.3f km² mapped",
+        total["exposed_km2"],
+        total["mapped_km2"],
+    )
     return _provenance.record(
-        ProcessingResult(success=True, operation="exposure", input_path=hazard,
-                         output_path=Path(output) if output else None, metadata=meta),
+        ProcessingResult(
+            success=True,
+            operation="exposure",
+            input_path=hazard,
+            output_path=Path(output) if output else None,
+            metadata=meta,
+        ),
         "post.exposure",
         parameters={"hazard_classes": list(hazard_classes), "zone_field": zone_field},
-        inputs=[(r, Path(p)) for r, p in (("hazard", hazard), ("zones", zones),
-                                          ("population", population),
-                                          ("landcover", landcover))
-                if isinstance(p, (str, Path))])
+        inputs=[
+            (r, Path(p))
+            for r, p in (
+                ("hazard", hazard),
+                ("zones", zones),
+                ("population", population),
+                ("landcover", landcover),
+            )
+            if isinstance(p, (str, Path))
+        ],
+    )
 
 
-def vector_exposure(hazard, features, *, hazard_classes: Sequence = (1,), nodata=NODATA,
-                    name: Optional[str] = None):
+def vector_exposure(
+    hazard,
+    features,
+    *,
+    hazard_classes: Sequence = (1,),
+    nodata=NODATA,
+    name: Optional[str] = None,
+):
     """
     Exposure of vector features (buildings, roads, rail, facilities) to a
     hazard class raster.
@@ -233,8 +291,13 @@ def vector_exposure(hazard, features, *, hazard_classes: Sequence = (1,), nodata
         nd = s.nodata if s.nodata is not None else nodata
 
     def polys(mask):
-        geoms = [shape(g) for g, v in shapes(mask.astype(np.uint8), mask=mask,
-                                             transform=grid.transform) if v == 1]
+        geoms = [
+            shape(g)
+            for g, v in shapes(
+                mask.astype(np.uint8), mask=mask, transform=grid.transform
+            )
+            if v == 1
+        ]
         return unary_union(geoms) if geoms else None
 
     exposed = polys(np.isin(haz, list(hazard_classes)) & (haz != nd))
@@ -242,12 +305,17 @@ def vector_exposure(hazard, features, *, hazard_classes: Sequence = (1,), nodata
     gdf = _frame(features, grid.crs)
     kinds = set(gdf.geom_type.str.replace("Multi", ""))
     if len(kinds) != 1:
-        raise ValueError(f"mixed geometry types {sorted(kinds)}; pass one type at a time")
+        raise ValueError(
+            f"mixed geometry types {sorted(kinds)}; pass one type at a time"
+        )
     kind = kinds.pop()
     zone = gpd.GeoSeries([exposed], crs=grid.crs) if exposed is not None else None
-    out = {"layer": name or (Path(features).stem if isinstance(features, (str, Path))
-                             else "features"),
-           "geometry": kind.lower(), "n_features": int(len(gdf))}
+    out = {
+        "layer": name
+        or (Path(features).stem if isinstance(features, (str, Path)) else "features"),
+        "geometry": kind.lower(),
+        "n_features": int(len(gdf)),
+    }
 
     def hits(region):
         if region is None:
@@ -262,15 +330,24 @@ def vector_exposure(hazard, features, *, hazard_classes: Sequence = (1,), nodata
         utm = gdf.estimate_utm_crs()
         lines = gdf.to_crs(utm)
         total_km = float(lines.length.sum() / 1e3)
-        inside_km = float(lines.intersection(zone.to_crs(utm).iloc[0]).length.sum() / 1e3) \
-            if zone is not None else 0.0
+        inside_km = (
+            float(lines.intersection(zone.to_crs(utm).iloc[0]).length.sum() / 1e3)
+            if zone is not None
+            else 0.0
+        )
         out.update(length_km=total_km, exposed_length_km=inside_km)
     elif kind == "Polygon":
-        c = gdf.to_crs(4326).union_all().centroid if hasattr(gdf, "union_all") else \
-            gdf.to_crs(4326).unary_union.centroid
+        c = (
+            gdf.to_crs(4326).union_all().centroid
+            if hasattr(gdf, "union_all")
+            else gdf.to_crs(4326).unary_union.centroid
+        )
         laea = f"+proj=laea +lat_0={c.y} +lon_0={c.x} +datum=WGS84 +units=m"
         g = gdf.to_crs(laea)
         out["area_km2"] = float(g.area.sum() / 1e6)
-        out["exposed_area_km2"] = float(g.intersection(zone.to_crs(laea).iloc[0]).area.sum()
-                                        / 1e6) if zone is not None else 0.0
+        out["exposed_area_km2"] = (
+            float(g.intersection(zone.to_crs(laea).iloc[0]).area.sum() / 1e6)
+            if zone is not None
+            else 0.0
+        )
     return out

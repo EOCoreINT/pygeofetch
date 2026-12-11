@@ -28,9 +28,17 @@ ADAPTIVE = ["lee", "enhanced_lee", "frost", "gamma"]
 
 
 def _write(path, data):
-    with rasterio.open(path, "w", driver="GTiff", height=data.shape[0],
-                       width=data.shape[1], count=1, dtype="float32",
-                       crs="EPSG:32631", transform=from_origin(0, 0, 10, 10)) as dst:
+    with rasterio.open(
+        path,
+        "w",
+        driver="GTiff",
+        height=data.shape[0],
+        width=data.shape[1],
+        count=1,
+        dtype="float32",
+        crs="EPSG:32631",
+        transform=from_origin(0, 0, 10, 10),
+    ) as dst:
         dst.write(data.astype("float32"), 1)
         dst.update_tags(UNITS="linear power")
     return path
@@ -38,8 +46,14 @@ def _write(path, data):
 
 def _filter(tmp_path, data, name, legacy=False, tag="x"):
     src = _write(tmp_path / f"in_{tag}.tif", data)
-    r = SARProcessor().despeckle(src, filter=name, window=W, num_looks=L,
-                                 legacy=legacy, output=str(tmp_path / f"out_{tag}.tif"))
+    r = SARProcessor().despeckle(
+        src,
+        filter=name,
+        window=W,
+        num_looks=L,
+        legacy=legacy,
+        output=str(tmp_path / f"out_{tag}.tif"),
+    )
     assert r.success, r.error
     with rasterio.open(r.output_path) as s:
         return s.read(1).astype(np.float64)
@@ -67,7 +81,9 @@ INNER = slice(W, -W)
 class TestHomogeneous:
     def test_lee_smooths_homogeneous_areas(self, tmp_path, homogeneous):
         out = _filter(tmp_path, homogeneous, "lee")[INNER, INNER]
-        legacy = _filter(tmp_path, homogeneous, "lee", legacy=True, tag="l")[INNER, INNER]
+        legacy = _filter(tmp_path, homogeneous, "lee", legacy=True, tag="l")[
+            INNER, INNER
+        ]
         # Legacy weight was ~0.5 in homogeneous areas: ENL ~15 instead of ~100.
         assert _enl(out) > 0.4 * W * W * L
         assert _enl(out) > 4 * _enl(legacy)
@@ -81,16 +97,20 @@ class TestHomogeneous:
         legacy = _filter(tmp_path, homogeneous, "frost", legacy=True, tag="fl")
         assert _enl(legacy[INNER, INNER]) > 1.1 * W * W * L  # the old global blur
 
-    @pytest.mark.parametrize("name,tol", [("lee", 0.01), ("enhanced_lee", 0.01),
-                                          ("frost", 0.01), ("gamma", 0.03)])
+    @pytest.mark.parametrize(
+        "name,tol",
+        [("lee", 0.01), ("enhanced_lee", 0.01), ("frost", 0.01), ("gamma", 0.03)],
+    )
     def test_mean_is_preserved(self, tmp_path, homogeneous, name, tol):
         out = _filter(tmp_path, homogeneous, name, tag=f"m{name}")[INNER, INNER]
         assert out.mean() == pytest.approx(homogeneous[INNER, INNER].mean(), rel=tol)
 
 
 class TestStructure:
-    @pytest.mark.parametrize("name,max_err", [("lee", 0.01), ("enhanced_lee", 0.01),
-                                              ("gamma", 0.01), ("frost", 0.25)])
+    @pytest.mark.parametrize(
+        "name,max_err",
+        [("lee", 0.01), ("enhanced_lee", 0.01), ("gamma", 0.01), ("frost", 0.25)],
+    )
     def test_edges_are_preserved(self, tmp_path, step, name, max_err):
         mu, img = step
         out = _filter(tmp_path, img, name, tag=f"e{name}")
@@ -117,6 +137,7 @@ def test_legacy_flag_warns(tmp_path):
 
 def test_damping_must_be_positive(tmp_path):
     src = _write(tmp_path / "s.tif", np.ones((9, 9)))
-    r = SARProcessor().despeckle(src, filter="frost", damping=0,
-                                 output=str(tmp_path / "o.tif"))
+    r = SARProcessor().despeckle(
+        src, filter="frost", damping=0, output=str(tmp_path / "o.tif")
+    )
     assert not r.success and "damping" in r.error
