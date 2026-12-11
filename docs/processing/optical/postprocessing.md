@@ -192,6 +192,54 @@ pygeofetch post accuracy flood_classes.tif reference.tif --prediction-classes "d
 pygeofetch post exposure flood_classes.tif -o exposure.csv --zones districts.gpkg --zone-field name --population pop.tif
 ```
 
+### Masks and what they remove
+
+```python
+from pygeofetch.processing import masks as M
+
+M.slope("dem.tif", "slope.tif", like="classes.tif")                       # degrees, true ground spacing
+M.from_layer("slope.tif", "steep.tif", ">", 10)                            # 1 excluded, 0 kept, 255 no data
+M.from_layer("worldcover.tif", "built.tif", None, None, values=[50], like="classes.tif")
+M.from_layer("gsw.tif", "permanent.tif", ">=", 80, like="classes.tif")
+M.sea("sea.tif", like="classes.tif", water="water.tif", dem="dem.tif")    # edge-connected, <= 2 m
+rows = M.mask_report({"layover/shadow": "post_mask.tif", "slope > 10°": "steep.tif",
+                      "permanent water": "permanent.tif", "built-up": "built.tif", "sea": "sea.tif"},
+                     like="classes.tif", valid="post_vv.tif", output_csv="masks.csv")
+```
+
+`mask_report` gives the area each mask removes on its own and cumulatively, in the given order.
+The last row is the observable area, the part of the area the map can speak about.
+
+`sea` keeps only water that is connected to the edge of the grid and lies at most `max_height_m`
+above sea level. A lake inside the area (Lake Karla sits at about 45 m) is not sea.
+
+### Exposed buildings, roads and fields
+
+```python
+from pygeofetch.processing.exposure import vector_exposure
+
+vector_exposure("classes.tif", "buildings.gpkg", hazard_classes=[1])   # n_exposed, n_unobserved
+vector_exposure("classes.tif", "roads.gpkg")                           # + length_km, exposed_length_km
+```
+
+- **Points** are counted inside the exposed area.
+- **Lines** are measured inside it in km, in the local UTM zone.
+- **Polygons** are counted where they touch it, with their exposed area in km² (equal-area).
+- **Unobserved.** Features over no-data pixels are counted as `n_unobserved`, not as safe.
+
+### Agreement map
+
+`accuracy(..., agreement_output="agreement.tif")` maps where the map and the reference agree for
+the positive class:
+
+| Value | Meaning |
+|---|---|
+| 1 | both |
+| 2 | map only (commission) |
+| 3 | reference only (omission) |
+| 0 | neither |
+| 255 | not compared |
+
 ## Compression & Cloud Optimized GeoTIFF
 
 ```python

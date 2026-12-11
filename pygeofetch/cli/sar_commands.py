@@ -239,17 +239,22 @@ def terrain_correct_cmd(product, output, polarisation, output_type, in_db, dem, 
 
 @sar.command("threshold")
 @click.argument("input")
-@click.option("--method", type=click.Choice(["split", "ki", "otsu"]), default="split",
-              show_default=True)
+@click.option("--method", type=click.Choice(["split", "ki", "otsu", "otsu_kstd"]),
+              default="split", show_default=True)
 @click.option("--scale", "input_scale", type=click.Choice(["db", "linear", "amplitude"]),
               default=None, help="Input scale; default the UNITS tag.")
 @click.option("--tile", default=100, show_default=True, type=int,
               help="split: tile size in pixels.")
 @click.option("--prior", type=click.Choice(["scene", "balanced"]), default="scene",
               show_default=True, help="split: class proportions of the threshold.")
-def threshold_cmd(input, method, input_scale, tile, prior):
+@click.option("--k", "k", default=1.0, show_default=True, type=float,
+              help="otsu_kstd: standard deviations below Otsu.")
+@click.option("--spread", type=click.Choice(["low", "image"]), default="low",
+              show_default=True, help="otsu_kstd: std of the low class or of the image.")
+def threshold_cmd(input, method, input_scale, tile, prior, k, spread):
     """Automatic water/land threshold (dB) of a backscatter raster."""
-    r = _engine().sar.threshold(input, method, input_scale=input_scale, tile=tile, prior=prior)
+    r = _engine().sar.threshold(input, method, input_scale=input_scale, tile=tile, prior=prior,
+                                k=k, spread=spread)
     if not r.success:
         console.print(f"[red]✗[/] threshold: {r.error}")
         raise SystemExit(1)
@@ -329,6 +334,8 @@ def _thr(v):
 @click.option("--min-area", "min_area_m2", type=float, default=None,
               help="Drop flood patches below this many m².")
 @click.option("--ratio-output", default=None, help="Also write 10 log10(post/pre), dB.")
+@click.option("--ratio-vh-output", default=None, help="Also write the VH ratio, dB.")
+@click.option("--disagreement", is_flag=True, help="Class 4 where VV and VH disagree.")
 @click.option("--hand", default=None, help="HAND raster (m); flood above --hand-max is dropped.")
 @click.option("--hand-max", "hand_max_m", default=15.0, show_default=True, type=float)
 @click.option("--reference-water", default=None, help="Water occurrence raster (%).")
@@ -336,14 +343,15 @@ def _thr(v):
 @click.option("--exclusion-mask", default=None, help="Non-zero pixels are not classified.")
 def flood_classify_cmd(post, output, pre, post_vh, pre_vh, threshold, threshold_vh, change,
                        change_vh, combine, increase_db, layover_shadow_mask, min_area_m2,
-                       ratio_output, hand, hand_max_m, reference_water, reference_water_min,
-                       exclusion_mask):
+                       ratio_output, ratio_vh_output, disagreement, hand, hand_max_m,
+                       reference_water, reference_water_min, exclusion_mask):
     """Flood classes from post- (and pre-) event backscatter, automatic thresholds."""
     kw = dict(pre=pre, post_vh=post_vh, pre_vh=pre_vh, threshold_db=_thr(threshold),
               threshold_vh_db=_thr(threshold_vh), change_db=_thr(change),
               change_vh_db=_thr(change_vh), combine=combine,
               layover_shadow_mask=layover_shadow_mask, min_area_m2=min_area_m2,
-              ratio_output=ratio_output, hand=hand, hand_max_m=hand_max_m,
+              ratio_output=ratio_output, ratio_vh_output=ratio_vh_output,
+              disagreement=disagreement, hand=hand, hand_max_m=hand_max_m,
               reference_water=reference_water, reference_water_min=reference_water_min,
               exclusion_mask=exclusion_mask)
     if increase_db is not None:

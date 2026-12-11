@@ -1864,10 +1864,12 @@ pygeofetch sar threshold [OPTIONS] INPUT
 
 | Option | Type | Default | Description |
 |---|---|---|---|
-| `--method` | one of: split, ki, otsu | `split` |  |
+| `--method` | one of: split, ki, otsu, otsu_kstd | `split` |  |
 | `--scale` | one of: db, linear, amplitude |  | Input scale; default the UNITS tag. |
 | `--tile` | integer | `100` | split: tile size in pixels. |
 | `--prior` | one of: scene, balanced | `scene` | split: class proportions of the threshold. |
+| `--k` | float | `1.0` | otsu_kstd: standard deviations below Otsu. |
+| `--spread` | one of: low, image | `low` | otsu_kstd: std of the low class or of the image. |
 
 ### `sar composite`
 
@@ -1965,6 +1967,8 @@ pygeofetch sar flood-classify [OPTIONS] POST
 | `--layover-shadow-mask` | text |  |  |
 | `--min-area` | float |  | Drop flood patches below this many m². |
 | `--ratio-output` | text |  | Also write 10 log10(post/pre), dB. |
+| `--ratio-vh-output` | text |  | Also write the VH ratio, dB. |
+| `--disagreement` | flag |  | Class 4 where VV and VH disagree. |
 | `--hand` | text |  | HAND raster (m); flood above --hand-max is dropped. |
 | `--hand-max` | float | `15.0` |  |
 | `--reference-water` | text |  | Water occurrence raster (%). |

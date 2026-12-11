@@ -282,7 +282,13 @@ def persistence(masks: Sequence, output, *, like=None, align: str = "reproject")
     """
     How often each pixel was water: band 1 the fraction of the observing
     dates that saw water (float32, NaN if never observed), band 2 the number
-    of observing dates (uint16 cast to float32).
+    of observing dates, band 3 the number of observed wet dates, band 4
+    re-flooded (1 where an observed wet date follows a dry one that
+    followed a wet one, in input order; else 0).
+
+    Band 3 counts *observed flooded acquisitions*. It is not a duration of
+    inundation: water can come and go between overpasses. Give the masks in
+    date order for band 4.
     """
     import rasterio
 
@@ -291,17 +297,62 @@ def persistence(masks: Sequence, output, *, like=None, align: str = "reproject")
     n_wet = np.nansum(stack, axis=0)
     with np.errstate(invalid="ignore", divide="ignore"):
         freq = np.where(n_obs > 0, n_wet / n_obs, np.nan)
+    # wet -> dry -> wet along the observed dates (unobserved dates skipped)
+    state = np.zeros(stack.shape[1:], np.uint8)  # 0 none yet, 1 wet seen, 2 then dry
+    reflood = np.zeros(stack.shape[1:], bool)
+    for layer in stack:
+        obs = np.isfinite(layer)
+        wet = obs & (layer > 0)
+        dry = obs & (layer == 0)
+        reflood |= wet & (state == 2)
+        state = np.where(wet, np.maximum(state, 1), state)
+        state = np.where(dry & (state >= 1), 2, state)
+        state = np.where(wet & (state == 2), 1, state)
     out = Path(output)
     out.parent.mkdir(parents=True, exist_ok=True)
+    seen = n_obs > 0
     with rasterio.open(out, "w", **_profile(paths[0], grid, "float32", float("nan"),
-                                            count=2)) as dst:
+                                            count=4)) as dst:
         dst.write(freq.astype(np.float32), 1)
-        dst.write(np.where(n_obs > 0, n_obs, np.nan).astype(np.float32), 2)
+        dst.write(np.where(seen, n_obs, np.nan).astype(np.float32), 2)
+        dst.write(np.where(seen, n_wet, np.nan).astype(np.float32), 3)
+        dst.write(np.where(seen, reflood, np.nan).astype(np.float32), 4)
         dst.set_band_description(1, "water frequency")
         dst.set_band_description(2, "observations")
+        dst.set_band_description(3, "observed wet acquisitions")
+        dst.set_band_description(4, "re-flooded (wet, dry, wet)")
         dst.update_tags(N_INPUTS=str(len(paths)))
     meta = {"n_inputs": len(paths), "permanent_pixels": int((freq == 1).sum()),
             "ever_wet_pixels": int((freq > 0).sum()),
-            "observed_pixels": int((n_obs > 0).sum())}
+            "observed_pixels": int(seen.sum()), "reflooded_pixels": int(reflood.sum())}
     return _record(out, "sar.persistence", {"align": align},
                    [(f"mask{i}", p) for i, p in enumerate(paths)], meta)
+
+
+def area_series(masks: Sequence, *, labels: Optional[Sequence] = None, like=None,
+                align: str = "reproject"):
+    """
+    Water (or flood) area per date of 1/0/255 masks, in true ground km², with
+    the unobserved area of each date. Returns a list of dicts in input order:
+    ``label, water_km2, observed_km2, unobserved_km2, unobserved_pct``.
+
+    The series is what each overpass saw; between overpasses water can rise
+    again (a second storm) as well as recede, so do not read it as one
+    recession curve without checking the dates against the weather.
+    """
+    from pygeofetch.processing.cleanup import ground_areas
+
+    stack, grid, paths = _mask_stack(masks, like, align, "area_series")
+    area = ground_areas(grid.transform, grid.crs, grid.shape) / 1e6
+    total = float(area.sum())
+    labels = list(labels) if labels is not None else [Path(p).stem for p in paths]
+    if len(labels) != len(paths):
+        raise ValueError("labels must match the masks")
+    rows = []
+    for lab, layer in zip(labels, stack):
+        obs = np.isfinite(layer)
+        wet = obs & (layer == 1)
+        o = float(area[obs].sum())
+        rows.append({"label": lab, "water_km2": float(area[wet].sum()), "observed_km2": o,
+                     "unobserved_km2": total - o, "unobserved_pct": 100 * (1 - o / total)})
+    return rows

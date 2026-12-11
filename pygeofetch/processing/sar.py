@@ -871,6 +871,8 @@ class SARProcessor:
         tile: int = 100,
         prior: str = "scene",
         bins: int = 256,
+        k: float = 1.0,
+        spread: str = "low",
     ) -> ProcessingResult:
         """
         Automatic water/land (or change) threshold of a backscatter raster.
@@ -883,9 +885,16 @@ class SARProcessor:
             method: ``"split"`` (default: only the clearly bimodal tiles,
                     see :func:`pygeofetch.processing.thresholds.split_based`),
                     ``"ki"`` (Kittler-Illingworth minimum error, whole image)
-                    or ``"otsu"``.
+                    ``"otsu"``, or ``"otsu_kstd"`` (Otsu minus ``k``
+                    standard deviations; ``spread`` ``"low"`` or ``"image"``,
+                    see :func:`pygeofetch.processing.thresholds.otsu_kstd`).
             tile, prior: For ``"split"``: tile size in pixels; ``"scene"``
                     (default) or ``"balanced"`` class proportions.
+
+        Global methods also report ``metadata["bimodality"]``
+        (:func:`pygeofetch.processing.thresholds.bimodality`): whether the
+        whole image is two separable classes, i.e. whether a global
+        threshold is admissible at all.
 
         Returns a result without an output file: ``metadata["threshold_db"]``
         and the method's diagnostics. If the image holds no two separable
@@ -911,10 +920,13 @@ class SARProcessor:
         if method == "split":
             res = _thr.split_based(db, tile=tile, prior=prior, bins=bins)
         else:
-            res = _thr.threshold(db, method, bins=bins)
+            res = _thr.threshold(db, method, bins=bins, k=k, spread=spread)
         meta = {"threshold_db": res.threshold, "method": method,
                 "input_scale": scale, "input_scale_source": scale_source,
                 "n_samples": res.n_samples, **res.diagnostics}
+        if method != "split":
+            b = _thr.bimodality(db, bins=bins)
+            meta["bimodality"] = {k_: v for k_, v in b.items() if k_ != "mixture"}
         logger.info("Threshold (%s) of %s: %.2f dB", method, inp.name, res.threshold)
         return ProcessingResult(success=True, operation="threshold", input_path=inp,
                                 metadata=meta)
