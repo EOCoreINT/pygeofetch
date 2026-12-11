@@ -100,8 +100,12 @@ def test_coherence_rejects_complex_shape_mismatch(tmp_path):
     from pygeofetch.processing.sar import SARProcessor
 
     rng = np.random.default_rng(1)
-    a = (rng.normal(size=(10, 10)) + 1j * rng.normal(size=(10, 10))).astype(np.complex64)
-    b = (rng.normal(size=(12, 10)) + 1j * rng.normal(size=(12, 10))).astype(np.complex64)
+    a = (rng.normal(size=(10, 10)) + 1j * rng.normal(size=(10, 10))).astype(
+        np.complex64
+    )
+    b = (rng.normal(size=(12, 10)) + 1j * rng.normal(size=(12, 10))).astype(
+        np.complex64
+    )
     p1 = _write_complex(tmp_path / "a.tif", a)
     p2 = _write_complex(tmp_path / "b.tif", b)
 

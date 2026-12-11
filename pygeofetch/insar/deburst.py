@@ -198,7 +198,9 @@ def deburst_array(
         (debursted_data, first_kept_full_scene_row)
     """
     if spans is None or first_kept_row is None:
-        spans, first_kept_row = plan_deburst(data.shape[0], swath_timing, azimuth_time_interval_s, row_offset)
+        spans, first_kept_row = plan_deburst(
+            data.shape[0], swath_timing, azimuth_time_interval_s, row_offset
+        )
 
     if inplace and data.flags.writeable:
         # Kept spans are in increasing order and each destination is at or above its source row, so
@@ -208,7 +210,7 @@ def deburst_array(
         for a, b in spans:
             n = b - a
             if dst != a:
-                data[dst:dst + n] = data[a:b]
+                data[dst : dst + n] = data[a:b]
             dst += n
         debursted = data[:dst]
     else:

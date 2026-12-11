@@ -122,7 +122,8 @@ _EMAIL_RE = re.compile(r"[\w.+-]+@[\w-]+(?:\.[\w-]+)+")
 
 def mask_account(name: object) -> str:
     """An account name shortened for log lines: its first character and ``***`` (``"s***@***"`` for an e-mail
-    address), so logs and shared notebook output say which account was used without naming it."""
+    address), so logs and shared notebook output say which account was used without naming it.
+    """
     text = "" if name is None else str(name)
     if not text:
         return "***"

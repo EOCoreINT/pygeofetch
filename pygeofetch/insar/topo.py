@@ -52,8 +52,8 @@ class DemSampler:
 
     def __init__(self, path: Union[str, Path], geoid_offset_m: float = 0.0):
         import rasterio
-        from rasterio.vrt import WarpedVRT
         from rasterio.enums import Resampling
+        from rasterio.vrt import WarpedVRT
 
         self._src = rasterio.open(str(path))
         ds = self._src
@@ -66,7 +66,9 @@ class DemSampler:
         self.nodata = ds.nodata
         self.geoid_offset_m = float(geoid_offset_m)
         if abs(self.transform.b) > 1e-12 or abs(self.transform.d) > 1e-12:
-            raise ValueError("a rotated DEM grid is not supported; reproject the DEM to a north-up grid")
+            raise ValueError(
+                "a rotated DEM grid is not supported; reproject the DEM to a north-up grid"
+            )
 
     def close(self):
         for d in (getattr(self, "_vrt", None), self._src):
@@ -85,19 +87,31 @@ class DemSampler:
     @property
     def bounds(self) -> Tuple[float, float, float, float]:
         t = self.transform
-        return (t.c, t.f + t.e * self.height, t.c + t.a * self.width, t.f)   # left, bottom, right, top (north-up)
+        return (
+            t.c,
+            t.f + t.e * self.height,
+            t.c + t.a * self.width,
+            t.f,
+        )  # left, bottom, right, top (north-up)
 
     def sample(self, lon: np.ndarray, lat: np.ndarray) -> np.ndarray:
         """Heights (metres, float64) at the points; NaN outside the DEM or where it has no data."""
-        from scipy.ndimage import map_coordinates
         from rasterio.windows import Window
+        from scipy.ndimage import map_coordinates
 
         lon = np.asarray(lon, dtype=np.float64)
         lat = np.asarray(lat, dtype=np.float64)
         t = self.transform
         col = (lon - t.c) / t.a - 0.5
         row = (lat - t.f) / t.e - 0.5
-        inside = (col >= 0) & (col <= self.width - 1) & (row >= 0) & (row <= self.height - 1) & np.isfinite(col) & np.isfinite(row)
+        inside = (
+            (col >= 0)
+            & (col <= self.width - 1)
+            & (row >= 0)
+            & (row <= self.height - 1)
+            & np.isfinite(col)
+            & np.isfinite(row)
+        )
         out = np.full(lon.shape, np.nan)
         if not inside.any():
             return out
@@ -106,11 +120,15 @@ class DemSampler:
         c0 = int(np.floor(col[inside].min()))
         c1 = int(np.ceil(col[inside].max())) + 2
         r1, c1 = min(r1, self.height), min(c1, self.width)
-        data = self._ds.read(1, window=Window(c0, r0, c1 - c0, r1 - r0)).astype(np.float64)
+        data = self._ds.read(1, window=Window(c0, r0, c1 - c0, r1 - r0)).astype(
+            np.float64
+        )
         if self.nodata is not None:
             data[data == self.nodata] = np.nan
         data[data < -500.0] = np.nan
-        vals = map_coordinates(data, [row[inside] - r0, col[inside] - c0], order=1, mode="nearest")
+        vals = map_coordinates(
+            data, [row[inside] - r0, col[inside] - c0], order=1, mode="nearest"
+        )
         out[inside] = vals + self.geoid_offset_m
         return out
 
@@ -136,7 +154,9 @@ def terrain_heights(
     for _ in range(n_iter):
         hh = np.where(np.isfinite(h), h, 0.0)
         h_new = dem.sample(lon0 + dlon * hh, lat0 + dlat * hh)
-        converged = np.isfinite(h) & np.isfinite(h_new) & (np.abs(h_new - h) < tolerance_m)
+        converged = (
+            np.isfinite(h) & np.isfinite(h_new) & (np.abs(h_new - h) < tolerance_m)
+        )
         h = h_new
         # Stop when every pixel that has a height has settled to the tolerance. The loop used to run all
         # n_iter passes even when the first two had already converged; each pass samples the DEM at every pixel.
@@ -155,7 +175,9 @@ def _slope_mask(h: np.ndarray, theta_deg: np.ndarray, spacing_m: float) -> np.nd
     g = spacing_m / np.maximum(np.sin(np.radians(theta_deg)), 0.2)
     with np.errstate(invalid="ignore"):
         dh = np.gradient(h, axis=1) / g
-        toward = -np.degrees(np.arctan(dh))        # positive: terrain tilted toward the sensor
+        toward = -np.degrees(
+            np.arctan(dh)
+        )  # positive: terrain tilted toward the sensor
         local = theta_deg - toward
     return ~np.isfinite(local) | (local < 1.0) | (local > 89.0)
 
@@ -193,7 +215,8 @@ def apply_geometric_phase(
     if (h, w) != (nodes.shape[0] * la, nodes.shape[1] * lr):
         raise ValueError(
             f"interferogram {interferogram.shape} does not match the geometry grid {nodes.shape} x looks {looks}; "
-            "trim the interferogram to whole multilook windows first")
+            "trim the interferogram to whole multilook windows first"
+        )
     own = False
     sampler: Optional[DemSampler]
     if dem is None or not remove_topo:
@@ -205,7 +228,11 @@ def apply_geometric_phase(
         own = True
     if row_block is None:
         row_block = max(16, int(2_500_000 // max(w, 1)))
-    if inplace and interferogram.dtype == np.complex64 and interferogram.flags.writeable:
+    if (
+        inplace
+        and interferogram.dtype == np.complex64
+        and interferogram.flags.writeable
+    ):
         out = interferogram
     else:
         out = np.empty_like(interferogram, dtype=np.complex64)
@@ -217,12 +244,17 @@ def apply_geometric_phase(
     try:
         for r0 in range(0, h, row_block):
             rs = slice(r0, min(h, r0 + row_block))
+
             def fld(name):
                 return nodes.dense_native(name, rs, looks, np.float64)
 
-            phase = fld("phase_flat") if remove_flat else np.zeros(interferogram[rs].shape)
+            phase = (
+                fld("phase_flat") if remove_flat else np.zeros(interferogram[rs].shape)
+            )
             if sampler is not None:
-                ht, conv = terrain_heights(fld("lon"), fld("lat"), fld("dlon_dh"), fld("dlat_dh"), sampler)
+                ht, conv = terrain_heights(
+                    fld("lon"), fld("lat"), fld("dlon_dh"), fld("dlat_dh"), sampler
+                )
                 theta = fld("theta_deg")
                 lay = _slope_mask(ht, theta, nodes.frame.pixel_spacing_range_m() / lr)
                 ok = np.isfinite(ht) & ~lay
@@ -237,8 +269,12 @@ def apply_geometric_phase(
                 n_conv += int((conv & ok).sum())
                 n_lay += int((lay & np.isfinite(ht)).sum())
                 if ok.any():
-                    hmin, hmax = min(hmin, float(ht[ok].min())), max(hmax, float(ht[ok].max()))
-                    tmin, tmax = min(tmin, float(topo[ok].min())), max(tmax, float(topo[ok].max()))
+                    hmin, hmax = min(hmin, float(ht[ok].min())), max(
+                        hmax, float(ht[ok].max())
+                    )
+                    tmin, tmax = min(tmin, float(topo[ok].min())), max(
+                        tmax, float(topo[ok].max())
+                    )
             out[rs] = (interferogram[rs] * np.exp(-1j * phase)).astype(np.complex64)
             if phase_all is not None:
                 phase_all[rs] = phase.astype(np.float32)
@@ -250,14 +286,22 @@ def apply_geometric_phase(
         "flat_earth_removed": bool(remove_flat),
         "topographic_phase_simulated": sampler is not None,
         "dem_coverage_fraction": float(n_dem / n) if sampler is not None else None,
-        "terrain_converged_fraction": float(n_conv / n) if sampler is not None else None,
+        "terrain_converged_fraction": (
+            float(n_conv / n) if sampler is not None else None
+        ),
         "layover_shadow_fraction": float(n_lay / n) if sampler is not None else None,
-        "height_range_m": (hmin, hmax) if sampler is not None and np.isfinite(hmin) else None,
-        "topographic_phase_range_rad": (tmin, tmax) if sampler is not None and np.isfinite(tmin) else None,
+        "height_range_m": (
+            (hmin, hmax) if sampler is not None and np.isfinite(hmin) else None
+        ),
+        "topographic_phase_range_rad": (
+            (tmin, tmax) if sampler is not None and np.isfinite(tmin) else None
+        ),
         "bperp_mean_m": nodes.summary()["bperp_mean_m"],
     }
     if sampler is not None and n_dem == 0:
-        raise ValueError("the DEM does not cover any pixel of the interferogram; check the DEM extent and CRS")
+        raise ValueError(
+            "the DEM does not cover any pixel of the interferogram; check the DEM extent and CRS"
+        )
     if return_phase:
         info["phase"] = phase_all
         info["terrain_valid"] = valid_all
@@ -285,9 +329,18 @@ def heights_on_output_grid(
     try:
         for r0 in range(0, h, row_block):
             rs = slice(r0, min(h, r0 + row_block))
-            ht, _ = terrain_heights(nodes.dense("lon", rs, np.float64), nodes.dense("lat", rs, np.float64),
-                                    nodes.dense("dlon_dh", rs, np.float64), nodes.dense("dlat_dh", rs, np.float64), sampler)
-            lay = _slope_mask(ht, nodes.dense("theta_deg", rs, np.float64), nodes.frame.pixel_spacing_range_m())
+            ht, _ = terrain_heights(
+                nodes.dense("lon", rs, np.float64),
+                nodes.dense("lat", rs, np.float64),
+                nodes.dense("dlon_dh", rs, np.float64),
+                nodes.dense("dlat_dh", rs, np.float64),
+                sampler,
+            )
+            lay = _slope_mask(
+                ht,
+                nodes.dense("theta_deg", rs, np.float64),
+                nodes.frame.pixel_spacing_range_m(),
+            )
             out[rs] = ht
             ok[rs] = np.isfinite(ht) & ~lay
     finally:

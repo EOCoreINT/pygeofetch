@@ -22,7 +22,6 @@ Nothing here changes pygeofetch: it only needs ``name`` and ``select(stack) -> P
 
 from __future__ import annotations
 
-from types import SimpleNamespace
 from typing import Any, Optional
 
 import numpy as np
@@ -31,7 +30,9 @@ import numpy as np
 SYNTHETIC_MEDIAN_AMPLITUDE = 11.0
 
 
-def rescale_amplitude(stack, amplitude_scale: float = SYNTHETIC_MEDIAN_AMPLITUDE) -> np.ndarray:
+def rescale_amplitude(
+    stack, amplitude_scale: float = SYNTHETIC_MEDIAN_AMPLITUDE
+) -> np.ndarray:
     """Amplitude (T, h, w) rescaled so its median is the training scale. Dates are already balanced by pygeofetch."""
     amp = np.asarray(stack.amplitude, np.float32)
     return amp * (amplitude_scale / max(float(np.median(amp)), 1e-12))
@@ -42,32 +43,71 @@ class PSGNNSelector:
 
     name = "PS-GNN"
 
-    def __init__(self, bundle: Any, incidence_deg: float = 39.0, worldcover: Optional[np.ndarray] = None,
-                 tile_size: int = 128, overlap: int = 16, mc_dropout_passes: int = 10, seed: int = 0,
-                 amplitude_scale: float = SYNTHETIC_MEDIAN_AMPLITUDE):
-        self.bundle, self.incidence_deg, self.worldcover = bundle, incidence_deg, worldcover
-        self.tile_size, self.overlap, self.mc_dropout_passes = tile_size, overlap, mc_dropout_passes
+    def __init__(
+        self,
+        bundle: Any,
+        incidence_deg: float = 39.0,
+        worldcover: Optional[np.ndarray] = None,
+        tile_size: int = 128,
+        overlap: int = 16,
+        mc_dropout_passes: int = 10,
+        seed: int = 0,
+        amplitude_scale: float = SYNTHETIC_MEDIAN_AMPLITUDE,
+    ):
+        self.bundle, self.incidence_deg, self.worldcover = (
+            bundle,
+            incidence_deg,
+            worldcover,
+        )
+        self.tile_size, self.overlap, self.mc_dropout_passes = (
+            tile_size,
+            overlap,
+            mc_dropout_passes,
+        )
         self.seed, self.amplitude_scale = seed, amplitude_scale
 
     def select(self, stack):
         import torch
+
         from pygeofetch.insar.ps_stack import PSSelection
 
         h, w = stack.shape[1:]
         wc = self.worldcover
-        if wc is None:  # no land-cover map: the land-cover features are uninformative (constant class)
+        if (
+            wc is None
+        ):  # no land-cover map: the land-cover features are uninformative (constant class)
             wc = np.full((h, w), 50, dtype=np.int32)
-        torch.manual_seed(self.seed)  # MC-dropout is stochastic; seeding makes repeated runs agree
-        det = self.bundle.detector(tile_size=self.tile_size, overlap=self.overlap,
-                                   mc_dropout_passes=self.mc_dropout_passes)
-        out = det.detect(amplitude=rescale_amplitude(stack, self.amplitude_scale), phase=stack.phase,
-                         incidence_angle=self.incidence_deg, worldcover=wc)
+        torch.manual_seed(
+            self.seed
+        )  # MC-dropout is stochastic; seeding makes repeated runs agree
+        det = self.bundle.detector(
+            tile_size=self.tile_size,
+            overlap=self.overlap,
+            mc_dropout_passes=self.mc_dropout_passes,
+        )
+        out = det.detect(
+            amplitude=rescale_amplitude(stack, self.amplitude_scale),
+            phase=stack.phase,
+            incidence_angle=self.incidence_deg,
+            worldcover=wc,
+        )
         prob = np.asarray(out["probability"], np.float32)
         return PSSelection(
-            self.name, np.asarray(out["ps_mask"], bool), prob,
-            {"tile_size": self.tile_size, "overlap": self.overlap, "mc_dropout_passes": self.mc_dropout_passes,
-             "seed": self.seed, "threshold": getattr(self.bundle, "threshold", None),
-             "worldcover": "constant (none supplied)" if self.worldcover is None else "supplied"},
+            self.name,
+            np.asarray(out["ps_mask"], bool),
+            prob,
+            {
+                "tile_size": self.tile_size,
+                "overlap": self.overlap,
+                "mc_dropout_passes": self.mc_dropout_passes,
+                "seed": self.seed,
+                "threshold": getattr(self.bundle, "threshold", None),
+                "worldcover": (
+                    "constant (none supplied)"
+                    if self.worldcover is None
+                    else "supplied"
+                ),
+            },
             {"probability": prob},
         )
 
@@ -83,7 +123,14 @@ def to_prepared_stack(stack, amplitude_scale: float = SYNTHETIC_MEDIAN_AMPLITUDE
     h, w = stack.shape[1:]
     la, lr = stack.looks
     return PreparedStack(
-        amplitude=rescale_amplitude(stack, amplitude_scale), phase=np.asarray(stack.phase, np.float32),
-        dates=list(stack.dates), master=stack.master, roi=(0, h * la, 0, w * lr), looks=tuple(stack.looks),
-        report=stack.report, rejected=list(stack.rejected), transform=stack.transform, crs=stack.crs,
+        amplitude=rescale_amplitude(stack, amplitude_scale),
+        phase=np.asarray(stack.phase, np.float32),
+        dates=list(stack.dates),
+        master=stack.master,
+        roi=(0, h * la, 0, w * lr),
+        looks=tuple(stack.looks),
+        report=stack.report,
+        rejected=list(stack.rejected),
+        transform=stack.transform,
+        crs=stack.crs,
     )

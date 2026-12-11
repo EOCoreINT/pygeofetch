@@ -18,12 +18,22 @@ from pygeofetch.processing.grid import GridMismatchError  # noqa: E402
 from pygeofetch.sar import multitemporal as mt  # noqa: E402
 
 
-def _write(path, data, units="dB", origin=(500000.0, 4500000.0), nodata=None, dtype="float32"):
+def _write(
+    path, data, units="dB", origin=(500000.0, 4500000.0), nodata=None, dtype="float32"
+):
     data = np.asarray(data)
-    with rasterio.open(path, "w", driver="GTiff", width=data.shape[1], height=data.shape[0],
-                       count=1, dtype=dtype, crs="EPSG:32630",
-                       transform=from_origin(origin[0], origin[1], 10, 10),
-                       nodata=nodata) as d:
+    with rasterio.open(
+        path,
+        "w",
+        driver="GTiff",
+        width=data.shape[1],
+        height=data.shape[0],
+        count=1,
+        dtype=dtype,
+        crs="EPSG:32630",
+        transform=from_origin(origin[0], origin[1], 10, 10),
+        nodata=nodata,
+    ) as d:
         d.write(data.astype(dtype), 1)
         if units:
             d.update_tags(UNITS=units)
@@ -58,10 +68,14 @@ def test_mixed_scales_and_output_scale(tmp_path):
     assert tags["UNITS"] == "linear power"
 
 
-@pytest.mark.parametrize("method,expected", [("median", -15.0), ("min", -20.0),
-                                             ("max", -10.0)])
+@pytest.mark.parametrize(
+    "method,expected", [("median", -15.0), ("min", -20.0), ("max", -10.0)]
+)
 def test_order_statistics(tmp_path, method, expected):
-    paths = [_write(tmp_path / f"{v}.tif", np.full((5, 5), float(v))) for v in (-10, -15, -20)]
+    paths = [
+        _write(tmp_path / f"{v}.tif", np.full((5, 5), float(v)))
+        for v in (-10, -15, -20)
+    ]
     mt.temporal_composite(paths, tmp_path / "o.tif", method)
     np.testing.assert_allclose(_read(tmp_path / "o.tif")[0], expected, atol=1e-4)
 
@@ -80,11 +94,15 @@ def test_nodata_and_min_observations(tmp_path):
 
 def test_inputs_on_another_grid_are_reprojected_or_refused(tmp_path):
     a = _write(tmp_path / "a.tif", np.full((20, 20), -10.0))
-    b = _write(tmp_path / "b.tif", np.full((20, 20), -20.0), origin=(500020.0, 4500000.0))
+    b = _write(
+        tmp_path / "b.tif", np.full((20, 20), -20.0), origin=(500020.0, 4500000.0)
+    )
     r = mt.temporal_composite([a, b], tmp_path / "m.tif", "mean")
     assert r.metadata["alignment"] == ["same grid", "reprojected"]
     out = _read(tmp_path / "m.tif")[0]
-    assert np.isclose(out[5, 0], -10.0, atol=1e-4)  # b does not cover the first 2 columns
+    assert np.isclose(
+        out[5, 0], -10.0, atol=1e-4
+    )  # b does not cover the first 2 columns
     assert np.isclose(out[5, 10], 10 * np.log10(0.055), atol=1e-4)
     with pytest.raises(GridMismatchError):
         mt.temporal_composite([a, b], tmp_path / "s.tif", "mean", align="strict")
@@ -154,7 +172,9 @@ def test_quegan_yu_nodata(tmp_path):
     o1 = _read(r.metadata["outputs"][1])[0]
     o0 = _read(r.metadata["outputs"][0])[0]
     assert np.isnan(o1[:5]).all() and np.isfinite(o1[5:]).all()
-    assert np.isfinite(o0).all()  # other dates still filtered there, from the dates seen
+    assert np.isfinite(
+        o0
+    ).all()  # other dates still filtered there, from the dates seen
 
 
 def test_quegan_yu_arguments(tmp_path):
@@ -169,11 +189,15 @@ def test_quegan_yu_arguments(tmp_path):
 
 
 def _masks(tmp_path):
-    m = [np.array([[1, 0, 255], [0, 0, 255]]),
-         np.array([[1, 1, 255], [0, 255, 255]]),
-         np.array([[0, 1, 0], [0, 255, 255]])]
-    return [_write(tmp_path / f"m{i}.tif", a, units=None, nodata=255, dtype="uint8")
-            for i, a in enumerate(m)]
+    m = [
+        np.array([[1, 0, 255], [0, 0, 255]]),
+        np.array([[1, 1, 255], [0, 255, 255]]),
+        np.array([[0, 1, 0], [0, 255, 255]]),
+    ]
+    return [
+        _write(tmp_path / f"m{i}.tif", a, units=None, nodata=255, dtype="uint8")
+        for i, a in enumerate(m)
+    ]
 
 
 def test_max_extent(tmp_path):
@@ -195,8 +219,13 @@ def test_persistence(tmp_path):
 
 
 def test_masks_must_be_binary(tmp_path):
-    bad = _write(tmp_path / "bad.tif", np.array([[0, 2], [1, 1]]), units=None, nodata=255,
-                 dtype="uint8")
+    bad = _write(
+        tmp_path / "bad.tif",
+        np.array([[0, 2], [1, 1]]),
+        units=None,
+        nodata=255,
+        dtype="uint8",
+    )
     with pytest.raises(ValueError, match="other than 0, 1"):
         mt.max_extent([bad], tmp_path / "x.tif")
 
@@ -214,12 +243,32 @@ def test_client_and_cli(tmp_path):
     b = _write(tmp_path / "b.tif", np.full((10, 10), -20.0))
     assert SARProcessor().temporal_composite([a, b], tmp_path / "c.tif").success
     run = CliRunner().invoke
-    assert run(sar, ["composite", str(a), str(b), "-o", str(tmp_path / "c2.tif"),
-                     "--method", "max"]).exit_code == 0
-    assert run(sar, ["quegan-yu", str(a), str(b), "-o", str(tmp_path / "q")]).exit_code == 0
+    assert (
+        run(
+            sar,
+            [
+                "composite",
+                str(a),
+                str(b),
+                "-o",
+                str(tmp_path / "c2.tif"),
+                "--method",
+                "max",
+            ],
+        ).exit_code
+        == 0
+    )
+    assert (
+        run(sar, ["quegan-yu", str(a), str(b), "-o", str(tmp_path / "q")]).exit_code
+        == 0
+    )
     masks = [str(p) for p in _masks(tmp_path)]
-    assert run(sar, ["max-extent", *masks, "-o", str(tmp_path / "mx.tif")]).exit_code == 0
-    assert run(sar, ["persistence", *masks, "-o", str(tmp_path / "ps.tif")]).exit_code == 0
+    assert (
+        run(sar, ["max-extent", *masks, "-o", str(tmp_path / "mx.tif")]).exit_code == 0
+    )
+    assert (
+        run(sar, ["persistence", *masks, "-o", str(tmp_path / "ps.tif")]).exit_code == 0
+    )
     assert (tmp_path / "q" / "a_qy.tif").exists() and (tmp_path / "ps.tif").exists()
 
 
@@ -262,15 +311,20 @@ def test_preprocess_composite_untagged_is_unchanged(tmp_path, recwarn):
 
 def test_preprocess_composite_reprojects_offset_inputs(tmp_path):
     a = _write(tmp_path / "a.tif", np.full((10, 10), 1.0), units=None)
-    b = _write(tmp_path / "b.tif", np.full((10, 10), 3.0), units=None,
-               origin=(500050.0, 4500000.0))
+    b = _write(
+        tmp_path / "b.tif",
+        np.full((10, 10), 3.0),
+        units=None,
+        origin=(500050.0, 4500000.0),
+    )
     r = _pre().composite([a, b], "mean", str(tmp_path / "m.tif"))
     assert r.metadata["alignment"] == ["same grid", "reprojected"]
     out = _read(tmp_path / "m.tif")[0]
     assert out[5, 0] == pytest.approx(1.0) and out[5, 8] == pytest.approx(2.0)
     with pytest.raises(GridMismatchError):
-        _pre().composite.__wrapped__(_pre(), [a, b], "mean", str(tmp_path / "s.tif"),
-                                     align="strict")
+        _pre().composite.__wrapped__(
+            _pre(), [a, b], "mean", str(tmp_path / "s.tif"), align="strict"
+        )
 
 
 def test_preprocess_composite_ungeoreferenced_falls_back_with_warning(tmp_path):
@@ -282,8 +336,15 @@ def test_preprocess_composite_ungeoreferenced_falls_back_with_warning(tmp_path):
     paths = []
     for name, shape, v in (("a", (10, 10), 1.0), ("b", (5, 5), 3.0)):
         p = tmp_path / f"{name}.tif"
-        with rasterio.open(p, "w", driver="GTiff", width=shape[1], height=shape[0], count=1,
-                           dtype="float32") as d:
+        with rasterio.open(
+            p,
+            "w",
+            driver="GTiff",
+            width=shape[1],
+            height=shape[0],
+            count=1,
+            dtype="float32",
+        ) as d:
             d.write(np.full(shape, v, "float32"), 1)
         paths.append(p)
     with pytest.warns(DeprecationWarning, match="not georeferenced"):

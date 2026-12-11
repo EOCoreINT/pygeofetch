@@ -207,8 +207,11 @@ class InSARProject:
         if self.streaming_cleanup and not refresh:
             finished = self._dates_with_all_pairs_done(list(by_date))
             if finished:
-                logger.info("Skipping download of %s: all their pairs are already "
-                            "saved and verified", ", ".join(sorted(finished)))
+                logger.info(
+                    "Skipping download of %s: all their pairs are already "
+                    "saved and verified",
+                    ", ".join(sorted(finished)),
+                )
                 by_date = {k: v for k, v in by_date.items() if k not in finished}
             if not by_date:
                 return self.extracted_slcs
@@ -253,7 +256,11 @@ class InSARProject:
             # midnight yet end before the acquisition
             acq = getattr(by_date[label], "datetime", None)
             try:
-                target_date = acq.replace(tzinfo=None) if acq else datetime.strptime(label, "%Y-%m-%d")
+                target_date = (
+                    acq.replace(tzinfo=None)
+                    if acq
+                    else datetime.strptime(label, "%Y-%m-%d")
+                )
             except Exception:
                 target_date = datetime.strptime(label, "%Y-%m-%d")
             best, best_margin = None, None
@@ -312,9 +319,13 @@ class InSARProject:
                 "Need at least 2 real extracted scenes -- call .download_and_extract() first"
             )
 
-        cleanup = self.streaming_cleanup if streaming_cleanup is None else streaming_cleanup
+        cleanup = (
+            self.streaming_cleanup if streaming_cleanup is None else streaming_cleanup
+        )
         if cleanup:
-            return self._form_pairs_streaming(dem, looks_azimuth, looks_range, show_strongest)
+            return self._form_pairs_streaming(
+                dem, looks_azimuth, looks_range, show_strongest
+            )
 
         ifg_gen = InterferogramGenerator(
             coherence_window=5,
@@ -379,7 +390,8 @@ class InSARProject:
 
     def _pair_is_done(self, d1: str, d2: str) -> bool:
         """True when <ifg>/<d1>_<d2> holds a verified save made by a streaming
-        run of the current pipeline version (see InterferogramGenerator.process_pairs)."""
+        run of the current pipeline version (see InterferogramGenerator.process_pairs).
+        """
         from pygeofetch.insar.interferogram import (
             PIPELINE_VERSION,
             _read_cleanup_marker,
@@ -399,9 +411,7 @@ class InSARProject:
         done = set()
         for d in dates:
             others = [o for o in dates if o != d]
-            if others and all(
-                self._pair_is_done(*sorted((d, o))) for o in others
-            ):
+            if others and all(self._pair_is_done(*sorted((d, o))) for o in others):
                 done.add(d)
         return done
 
@@ -437,7 +447,9 @@ class InSARProject:
             remove_flat_earth_phase=True,
         )
         # Order pairs chronologically so a date is released as early as possible.
-        pairs = [self._pair_spec(*sorted(p)) for p in combinations(self.extracted_slcs, 2)]
+        pairs = [
+            self._pair_spec(*sorted(p)) for p in combinations(self.extracted_slcs, 2)
+        ]
         records = ifg_gen.process_pairs(
             pairs,
             output_dir=self._ifg_dir,
@@ -455,7 +467,9 @@ class InSARProject:
                 logger.info("  %s -> %s: REJECTED -- %s", *key, rec["error"])
                 continue
             self.interferograms[key] = rec["folder"]  # Path: loaded lazily from disk
-        logger.info("Real pairs formed: %d/%d possible", len(self.interferograms), len(pairs))
+        logger.info(
+            "Real pairs formed: %d/%d possible", len(self.interferograms), len(pairs)
+        )
         if show_strongest and self.interferograms:
             return self.show_strongest_pair()
         return self.interferograms
@@ -504,7 +518,9 @@ class InSARProject:
         from pygeofetch.models.download_task import DownloadOptions
         from pygeofetch.sar.extraction import GRDExtractor, _verify_product
 
-        cleanup = self.streaming_cleanup if streaming_cleanup is None else streaming_cleanup
+        cleanup = (
+            self.streaming_cleanup if streaming_cleanup is None else streaming_cleanup
+        )
         extractor = GRDExtractor(polarisation=polarisation)
         raw_dir = self.output_dir / "grd_raw"
         out_dir = self.output_dir / "backscatter"
@@ -529,7 +545,9 @@ class InSARProject:
                 results[label] = expected
                 continue
             dl = self._client.download(
-                [item], destination=raw_dir, options=DownloadOptions(parallel=1, resume=True)
+                [item],
+                destination=raw_dir,
+                options=DownloadOptions(parallel=1, resume=True),
             )[0]
             if dl.output_path is None:
                 logger.warning("%s: download failed (%s); skipped", label, dl.error)
@@ -570,5 +588,5 @@ class InSARProject:
         )
         print(f"Real interferograms formed: {len(self.interferograms)}")
         if self.interferograms:
-            for (d1, d2) in sorted(self.interferograms):
+            for d1, d2 in sorted(self.interferograms):
                 print(f"  {d1} -> {d2}: coherence={self._mean_coherence((d1, d2)):.3f}")

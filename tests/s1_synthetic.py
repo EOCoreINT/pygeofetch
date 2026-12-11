@@ -23,7 +23,7 @@ MU = 3.986004418e14
 OMEGA_E = 7.2921159e-5
 A_ORBIT = 6_378_137.0 + 693_000.0
 INC = math.radians(98.18)
-N_MEAN = math.sqrt(MU / A_ORBIT ** 3)
+N_MEAN = math.sqrt(MU / A_ORBIT**3)
 U0 = math.asin(math.sin(math.radians(45.0)) / math.sin(INC))  # over 45°N at t=0
 T0 = datetime(2021, 6, 1, 12, 0, 0)
 
@@ -44,12 +44,26 @@ def state(t):
     v = A_ORBIT * N_MEAN * (-su * e1 + cu * e2)
     th = OMEGA_E * t
     c, s = np.cos(th)[..., None], np.sin(th)[..., None]
-    re = np.concatenate([c * r[..., :1] + s * r[..., 1:2],
-                         -s * r[..., :1] + c * r[..., 1:2], r[..., 2:]], axis=-1)
-    ve_rot = np.concatenate([c * v[..., :1] + s * v[..., 1:2],
-                             -s * v[..., :1] + c * v[..., 1:2], v[..., 2:]], axis=-1)
-    ve = ve_rot + np.concatenate([OMEGA_E * re[..., 1:2], -OMEGA_E * re[..., :1],
-                                  np.zeros_like(re[..., 2:])], axis=-1)
+    re = np.concatenate(
+        [
+            c * r[..., :1] + s * r[..., 1:2],
+            -s * r[..., :1] + c * r[..., 1:2],
+            r[..., 2:],
+        ],
+        axis=-1,
+    )
+    ve_rot = np.concatenate(
+        [
+            c * v[..., :1] + s * v[..., 1:2],
+            -s * v[..., :1] + c * v[..., 1:2],
+            v[..., 2:],
+        ],
+        axis=-1,
+    )
+    ve = ve_rot + np.concatenate(
+        [OMEGA_E * re[..., 1:2], -OMEGA_E * re[..., :1], np.zeros_like(re[..., 2:])],
+        axis=-1,
+    )
     return re, ve
 
 
@@ -108,15 +122,27 @@ def make_geometry(with_grid=True):
     from pygeofetch.sar.geocoding import CoordinateConversion, GRDGeometry
 
     srgr, grsr = ground_range_polys()
-    convs = [CoordinateConversion(time=tc, sr0=R_NEAR, srgr=srgr, gr0=0.0, grsr=grsr)
-             for tc in (-1.0, 2.0)]
+    convs = [
+        CoordinateConversion(time=tc, sr0=R_NEAR, srgr=srgr, gr0=0.0, grsr=grsr)
+        for tc in (-1.0, 2.0)
+    ]
     times, p, v = orbit_vectors()
     geom = GRDGeometry(
-        first_line_time=T0, azimuth_time_interval=DT, range_pixel_spacing=DR,
-        n_lines=H, n_samples=W, near_slant_range=R_NEAR, conversions=convs,
-        orbit_times=times, orbit_positions=p, orbit_velocities=v,
-        polarisation="VV", mission="S1A", pass_direction="ASCENDING",
-        radar_frequency=5.405e9)
+        first_line_time=T0,
+        azimuth_time_interval=DT,
+        range_pixel_spacing=DR,
+        n_lines=H,
+        n_samples=W,
+        near_slant_range=R_NEAR,
+        conversions=convs,
+        orbit_times=times,
+        orbit_positions=p,
+        orbit_velocities=v,
+        polarisation="VV",
+        mission="S1A",
+        pass_direction="ASCENDING",
+        radar_frequency=5.405e9,
+    )
     if with_grid:
         geom.geolocation_grid = geolocation_grid(geom)
     return geom
@@ -131,15 +157,24 @@ def geolocation_grid(geom, n=5, height=0.0):
             lon, lat, _ = forward(t, R, height)
             lines.append(ln), pix.append(px), lats.append(lat), lons.append(lon)
             hs.append(height)
-    return {"line": np.array(lines), "pixel": np.array(pix), "lat": np.array(lats),
-            "lon": np.array(lons), "height": np.array(hs),
-            "incidence": np.full(len(lines), 35.0)}
+    return {
+        "line": np.array(lines),
+        "pixel": np.array(pix),
+        "lat": np.array(lats),
+        "lon": np.array(lons),
+        "height": np.array(hs),
+        "incidence": np.full(len(lines), 35.0),
+    }
 
 
 def footprint(geom, margin=0.0):
     g = geom.geolocation_grid
-    return (g["lon"].min() - margin, g["lat"].min() - margin,
-            g["lon"].max() + margin, g["lat"].max() + margin)
+    return (
+        g["lon"].min() - margin,
+        g["lat"].min() - margin,
+        g["lon"].max() + margin,
+        g["lat"].max() + margin,
+    )
 
 
 def annotation_xml(geom) -> str:
@@ -149,16 +184,23 @@ def annotation_xml(geom) -> str:
     conv = "".join(
         f"<coordinateConversion><azimuthTime>{at(c.time)}</azimuthTime>"
         f"<slantRangeTime>{2 * c.sr0 / 299792458.0:.12e}</slantRangeTime>"
-        f"<sr0>{c.sr0:.6f}</sr0><srgrCoefficients count=\"{c.srgr.size}\">"
-        + " ".join(f"{x:.15e}" for x in c.srgr) + "</srgrCoefficients>"
-        f"<gr0>{c.gr0:.6f}</gr0><grsrCoefficients count=\"{c.grsr.size}\">"
-        + " ".join(f"{x:.15e}" for x in c.grsr) + "</grsrCoefficients>"
-        "</coordinateConversion>" for c in geom.conversions)
+        f'<sr0>{c.sr0:.6f}</sr0><srgrCoefficients count="{c.srgr.size}">'
+        + " ".join(f"{x:.15e}" for x in c.srgr)
+        + "</srgrCoefficients>"
+        f'<gr0>{c.gr0:.6f}</gr0><grsrCoefficients count="{c.grsr.size}">'
+        + " ".join(f"{x:.15e}" for x in c.grsr)
+        + "</grsrCoefficients>"
+        "</coordinateConversion>"
+        for c in geom.conversions
+    )
     orb = "".join(
         f"<orbit><time>{iso(t)}</time><frame>Earth Fixed</frame><position>"
         f"<x>{p[0]:.6f}</x><y>{p[1]:.6f}</y><z>{p[2]:.6f}</z></position><velocity>"
         f"<x>{v[0]:.9f}</x><y>{v[1]:.9f}</y><z>{v[2]:.9f}</z></velocity></orbit>"
-        for t, p, v in zip(geom.orbit_times, geom.orbit_positions, geom.orbit_velocities))
+        for t, p, v in zip(
+            geom.orbit_times, geom.orbit_positions, geom.orbit_velocities
+        )
+    )
     g = geom.geolocation_grid
     pts = "".join(
         f"<geolocationGridPoint><azimuthTime>{at(g['line'][i] * DT)}</azimuthTime>"
@@ -167,13 +209,14 @@ def annotation_xml(geom) -> str:
         f"<longitude>{g['lon'][i]:.12f}</longitude><height>{g['height'][i]:.6f}</height>"
         f"<incidenceAngle>{g['incidence'][i]:.6f}</incidenceAngle>"
         f"<elevationAngle>30.0</elevationAngle></geolocationGridPoint>"
-        for i in range(g["line"].size))
+        for i in range(g["line"].size)
+    )
     return (
         "<product><adsHeader><missionId>S1A</missionId><productType>GRD</productType>"
         "<polarisation>VV</polarisation></adsHeader>"
         "<generalAnnotation><productInformation><pass>Ascending</pass>"
         "<radarFrequency>5.405000454334350e+09</radarFrequency></productInformation>"
-        f"<orbitList count=\"{len(geom.orbit_times)}\">{orb}</orbitList></generalAnnotation>"
+        f'<orbitList count="{len(geom.orbit_times)}">{orb}</orbitList></generalAnnotation>'
         "<imageAnnotation><imageInformation>"
         f"<productFirstLineUtcTime>{iso(T0)}</productFirstLineUtcTime>"
         f"<azimuthTimeInterval>{DT:.12e}</azimuthTimeInterval>"
@@ -181,7 +224,7 @@ def annotation_xml(geom) -> str:
         f"<numberOfSamples>{W}</numberOfSamples><numberOfLines>{H}</numberOfLines>"
         f"<slantRangeTime>{2 * R_NEAR / 299792458.0:.15e}</slantRangeTime>"
         "</imageInformation></imageAnnotation>"
-        f"<coordinateConversion><coordinateConversionList count=\"{len(geom.conversions)}\">"
+        f'<coordinateConversion><coordinateConversionList count="{len(geom.conversions)}">'
         f"{conv}</coordinateConversionList></coordinateConversion>"
         f"<geolocationGrid><geolocationGridPointList count=\"{g['line'].size}\">{pts}"
         "</geolocationGridPointList></geolocationGrid></product>"

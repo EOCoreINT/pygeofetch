@@ -38,7 +38,13 @@ def _attr(item, name, *keys):
 
 
 def _track(item) -> Optional[int]:
-    v = _attr(item, "relative_orbit", "relativeOrbitNumber", "pathNumber", "sat:relative_orbit")
+    v = _attr(
+        item,
+        "relative_orbit",
+        "relativeOrbitNumber",
+        "pathNumber",
+        "sat:relative_orbit",
+    )
     if v is None:
         from pygeofetch.insar.archive import item_track
 
@@ -47,14 +53,25 @@ def _track(item) -> Optional[int]:
 
 
 def _direction(item) -> str:
-    v = str(_attr(item, "pass_direction", "orbitDirection", "flightDirection",
-                  "sat:orbit_state") or "").upper()
-    return "ASCENDING" if v.startswith("A") else "DESCENDING" if v.startswith("D") else v
+    v = str(
+        _attr(
+            item,
+            "pass_direction",
+            "orbitDirection",
+            "flightDirection",
+            "sat:orbit_state",
+        )
+        or ""
+    ).upper()
+    return (
+        "ASCENDING" if v.startswith("A") else "DESCENDING" if v.startswith("D") else v
+    )
 
 
 def _start(item) -> str:
-    dt = getattr(item, "datetime", None) or _attr(item, "start_datetime", "startTime",
-                                                  "beginningDateTime")
+    dt = getattr(item, "datetime", None) or _attr(
+        item, "start_datetime", "startTime", "beginningDateTime"
+    )
     return str(dt) if dt is not None else ""
 
 
@@ -62,7 +79,10 @@ def _platform(item) -> str:
     sat = str(getattr(item, "satellite", None) or _attr(item, "platform") or "")
     name = str(getattr(item, "id", "") or "")
     for code in ("S1A", "S1B", "S1C", "S1D"):
-        if name.startswith(code) or sat.upper().replace("-", "").replace("SENTINEL", "S") == code:
+        if (
+            name.startswith(code)
+            or sat.upper().replace("-", "").replace("SENTINEL", "S") == code
+        ):
             return code
     return sat or name[:3]
 
@@ -110,7 +130,9 @@ def _equal_area(geom, lon0, lat0):
     from pyproj import CRS, Transformer
     from shapely.ops import transform
 
-    laea = CRS.from_proj4(f"+proj=laea +lat_0={lat0} +lon_0={lon0} +datum=WGS84 +units=m")
+    laea = CRS.from_proj4(
+        f"+proj=laea +lat_0={lat0} +lon_0={lon0} +datum=WGS84 +units=m"
+    )
     t = Transformer.from_crs("EPSG:4326", laea, always_xy=True)
     # densify first: an edge between two vertices is a straight line in
     # lon/lat, not in the projection (shared slice seams must stay shared)
@@ -134,8 +156,14 @@ class Acquisition:
 
     @property
     def key(self):
-        return (self.date, self.platform, self.track, self.direction, self.mode,
-                self.product_type)
+        return (
+            self.date,
+            self.platform,
+            self.track,
+            self.direction,
+            self.mode,
+            self.product_type,
+        )
 
     @property
     def ids(self) -> list[str]:
@@ -144,7 +172,7 @@ class Acquisition:
     @property
     def size_bytes(self) -> Optional[int]:
         sizes = [_size(s) for s in self.slices]
-        return sum(sizes) if sizes and all(v is not None for v in sizes) else None
+        return sum(sizes) if sizes and all(v is not None for v in sizes) else None  # type: ignore[arg-type]
 
     def union_footprint(self):
         from shapely.ops import unary_union
@@ -155,22 +183,39 @@ class Acquisition:
     def row(self) -> dict:
         """One line of a search table."""
         times = sorted(_start(s)[11:19] for s in self.slices if len(_start(s)) > 11)
-        return {"date": self.date, "time_utc": f"{times[0]}–{times[-1]}" if times else "",
-                "platform": self.platform, "relative_orbit": self.track,
-                "pass": self.direction, "mode": self.mode, "product_type": self.product_type,
-                "n_slices": len(self.slices),
-                "slices": ",".join(str(_attr(s, "slice_number", "sliceNumber") or
-                                       _attr(s, "frame_number", "frameNumber") or "?")
-                                   for s in self.slices),
-                "size_gb": round(self.size_bytes / 1e9, 3) if self.size_bytes else None,
-                "coverage_pct": None if self.coverage is None else round(100 * self.coverage, 2),
-                "best_slice_coverage_pct": None if self.best_slice_coverage is None
-                else round(100 * self.best_slice_coverage, 2),
-                "ids": ";".join(self.ids)}
+        return {
+            "date": self.date,
+            "time_utc": f"{times[0]}–{times[-1]}" if times else "",
+            "platform": self.platform,
+            "relative_orbit": self.track,
+            "pass": self.direction,
+            "mode": self.mode,
+            "product_type": self.product_type,
+            "n_slices": len(self.slices),
+            "slices": ",".join(
+                str(
+                    _attr(s, "slice_number", "sliceNumber")
+                    or _attr(s, "frame_number", "frameNumber")
+                    or "?"
+                )
+                for s in self.slices
+            ),
+            "size_gb": round(self.size_bytes / 1e9, 3) if self.size_bytes else None,
+            "coverage_pct": (
+                None if self.coverage is None else round(100 * self.coverage, 2)
+            ),
+            "best_slice_coverage_pct": (
+                None
+                if self.best_slice_coverage is None
+                else round(100 * self.best_slice_coverage, 2)
+            ),
+            "ids": ";".join(self.ids),
+        }
 
 
-def group_acquisitions(items: Sequence[Any], aoi_bbox: Optional[Sequence[float]] = None
-                       ) -> list[Acquisition]:
+def group_acquisitions(
+    items: Sequence[Any], aoi_bbox: Optional[Sequence[float]] = None
+) -> list[Acquisition]:
     """
     Group search results into acquisitions (all slices of one date and
     geometry), sorted by date. With ``aoi_bbox`` (lon/lat), each gets its
@@ -182,7 +227,14 @@ def group_acquisitions(items: Sequence[Any], aoi_bbox: Optional[Sequence[float]]
     """
     groups: dict = {}
     for it in items:
-        key = (_start(it)[:10], _platform(it), _track(it), _direction(it), _mode(it), _ptype(it))
+        key = (
+            _start(it)[:10],
+            _platform(it),
+            _track(it),
+            _direction(it),
+            _mode(it),
+            _ptype(it),
+        )
         groups.setdefault(key, []).append(it)
     out = []
     for key, its in sorted(groups.items(), key=lambda kv: (kv[0][0], str(kv[0][1:]))):
@@ -231,15 +283,25 @@ class StackSelection:
         return sorted(self.acquisitions)
 
     def table(self) -> list[dict]:
-        rows = [dict(a.row(), kept=True, reason="") for _, a in sorted(self.acquisitions.items())]
+        rows = [
+            dict(a.row(), kept=True, reason="")
+            for _, a in sorted(self.acquisitions.items())
+        ]
         rows += [dict(r, kept=False, reason=why) for r, why in self.dropped]
         return sorted(rows, key=lambda r: (r["date"], not r["kept"]))
 
 
-def select_stack(items: Sequence[Any], aoi_bbox: Sequence[float], *,
-                 track: Optional[int] = None, direction: Optional[str] = None,
-                 mode: str = "IW", product_type: str = "GRD", min_coverage: float = 0.99,
-                 dates: Optional[Sequence[str]] = None) -> StackSelection:
+def select_stack(
+    items: Sequence[Any],
+    aoi_bbox: Sequence[float],
+    *,
+    track: Optional[int] = None,
+    direction: Optional[str] = None,
+    mode: str = "IW",
+    product_type: str = "GRD",
+    min_coverage: float = 0.99,
+    dates: Optional[Sequence[str]] = None,
+) -> StackSelection:
     """
     One acquisition per date on one geometry (track and pass), all slices
     kept.
@@ -267,7 +329,9 @@ def select_stack(items: Sequence[Any], aoi_bbox: Sequence[float], *,
         if dates is not None and a.date not in dates:
             return "date not requested"
         if a.coverage is not None and a.coverage < min_coverage:
-            return f"union coverage {100 * a.coverage:.1f} % < {100 * min_coverage:.0f} %"
+            return (
+                f"union coverage {100 * a.coverage:.1f} % < {100 * min_coverage:.0f} %"
+            )
         return None
 
     ok = []
@@ -277,15 +341,22 @@ def select_stack(items: Sequence[Any], aoi_bbox: Sequence[float], *,
     if track is None or direction is None:
         score: dict = {}
         for a in ok:
-            if (track is None or a.track == track) and (direction is None or a.direction == direction):
+            if (track is None or a.track == track) and (
+                direction is None or a.direction == direction
+            ):
                 s = score.setdefault((a.track, a.direction), [set(), 0.0])
                 s[0].add(a.date)
                 s[1] += a.coverage or 0.0
         if not score:
-            return StackSelection(track, direction or "", {}, dropped + [(a.row(), "no geometry")
-                                                                         for a in ok])
-        (track, direction), _ = max(score.items(),
-                                    key=lambda kv: (len(kv[1][0]), kv[1][1], -(kv[0][0] or 0)))
+            return StackSelection(
+                track,
+                direction or "",
+                {},
+                dropped + [(a.row(), "no geometry") for a in ok],
+            )
+        (track, direction), _ = max(
+            score.items(), key=lambda kv: (len(kv[1][0]), kv[1][1], -(kv[0][0] or 0))
+        )
     chosen: dict = {}
     for a in ok:
         if a.track != track or a.direction != direction:
@@ -309,6 +380,7 @@ def check_pair(pre: Acquisition, post: Acquisition) -> None:
             raise ValueError(
                 f"pre ({pre.date}) and post ({post.date}) differ in {what}: {a} vs {b}. A ratio "
                 "between geometries measures incidence differences, not change; classify each "
-                "geometry on its own and combine the extents.")
+                "geometry on its own and combine the extents."
+            )
     if pre.date >= post.date:
         raise ValueError(f"pre date {pre.date} is not before post date {post.date}")

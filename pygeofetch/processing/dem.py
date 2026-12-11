@@ -44,8 +44,10 @@ def copernicus_tile_name(lat_floor: int, lon_floor: int) -> str:
     """GLO-30 tile name for the 1° cell with south-west corner (lat, lon)."""
     ns = "N" if lat_floor >= 0 else "S"
     ew = "E" if lon_floor >= 0 else "W"
-    return (f"Copernicus_DSM_COG_10_{ns}{abs(lat_floor):02d}_00_"
-            f"{ew}{abs(lon_floor):03d}_00_DEM")
+    return (
+        f"Copernicus_DSM_COG_10_{ns}{abs(lat_floor):02d}_00_"
+        f"{ew}{abs(lon_floor):03d}_00_DEM"
+    )
 
 
 def copernicus_tiles(bbox) -> list[str]:
@@ -109,7 +111,7 @@ def _native_mosaic(srcs, bounds, res):
         block = src.read(1, window=Window(c0, r0, c1 - c0, r1 - r0)).astype(np.float64)
         if src.nodata is not None and not np.isnan(src.nodata):
             block[block == src.nodata] = np.nan
-        out[r_off + r0:r_off + r1, c_off + c0:c_off + c1] = block
+        out[r_off + r0 : r_off + r1, c_off + c0 : c_off + c1] = block
     return out, Affine(rx, 0.0, left, 0.0, -ry, top)
 
 
@@ -191,7 +193,9 @@ class DEMService:
         from rasterio.warp import reproject
 
         if height not in ("ellipsoid", "orthometric"):
-            raise ValueError(f"height must be 'ellipsoid' or 'orthometric', got {height!r}")
+            raise ValueError(
+                f"height must be 'ellipsoid' or 'orthometric', got {height!r}"
+            )
         if missing not in ("sea", "error"):
             raise ValueError(f"missing must be 'sea' or 'error', got {missing!r}")
         if resolution_deg <= 0:
@@ -226,8 +230,10 @@ class DEMService:
                 groups.setdefault(tuple(round(r, 12) for r in src.res), []).append(src)
             out_lat = n - (np.arange(rows) + 0.5) * resolution_deg
             parts = []
-            mosaics = {res: _native_mosaic(groups[res], (w, s, e, n), groups[res][0].res)
-                       for res in sorted(groups)}  # finest longitude spacing first
+            mosaics = {
+                res: _native_mosaic(groups[res], (w, s, e, n), groups[res][0].res)
+                for res in sorted(groups)
+            }  # finest longitude spacing first
             for res, (arr, tr) in mosaics.items():
                 group = groups[res]
                 for other_res, (other, other_tr) in mosaics.items():
@@ -264,8 +270,10 @@ class DEMService:
                 raise FileNotFoundError(
                     f"Copernicus DEM tiles not available: {', '.join(absent)}"
                 )
-            logger.warning("No Copernicus DEM tile for %s; filled with sea level.",
-                           ", ".join(absent))
+            logger.warning(
+                "No Copernicus DEM tile for %s; filled with sea level.",
+                ", ".join(absent),
+            )
         filled = ~np.isfinite(dem)
         dem[filled] = 0.0  # sea level (orthometric) where no tile covers
 
@@ -281,13 +289,27 @@ class DEMService:
                 lo, la = np.meshgrid(lon, lat)
                 dem[r0:r1] += geoid_undulation(lo, la, geoid_file).astype(np.float32)
 
-        out = Path(output) if output else Path(
-            f"dem_{w:.3f}_{s:.3f}_{e:.3f}_{n:.3f}_{height}.tif")
+        out = (
+            Path(output)
+            if output
+            else Path(f"dem_{w:.3f}_{s:.3f}_{e:.3f}_{n:.3f}_{height}.tif")
+        )
         out.parent.mkdir(parents=True, exist_ok=True)
-        profile = dict(driver="GTiff", height=rows, width=width, count=1,
-                       dtype="float32", crs="EPSG:4326", transform=transform,
-                       nodata=float("nan"), compress="deflate", tiled=True,
-                       blockxsize=256, blockysize=256, predictor=3)
+        profile = dict(
+            driver="GTiff",
+            height=rows,
+            width=width,
+            count=1,
+            dtype="float32",
+            crs="EPSG:4326",
+            transform=transform,
+            nodata=float("nan"),
+            compress="deflate",
+            tiled=True,
+            blockxsize=256,
+            blockysize=256,
+            predictor=3,
+        )
         with rasterio.open(out, "w", **profile) as dst:
             dst.write(dem, 1)
             dst.update_tags(
@@ -309,17 +331,30 @@ class DEMService:
             "geoid_grid": str(geoid_file) if geoid_file else None,
         }
         return _provenance.record(
-            ProcessingResult(success=True, operation="dem.get", input_path=None,
-                             output_path=out, metadata=meta),
+            ProcessingResult(
+                success=True,
+                operation="dem.get",
+                input_path=None,
+                output_path=out,
+                metadata=meta,
+            ),
             "dem.get",
-            parameters={"bbox": bbox, "height": height,
-                        "resolution_deg": resolution_deg,
-                        "buffer_deg": buffer_deg, "missing": missing},
+            parameters={
+                "bbox": bbox,
+                "height": height,
+                "resolution_deg": resolution_deg,
+                "buffer_deg": buffer_deg,
+                "missing": missing,
+            },
             inputs=[("geoid", geoid_file)] if geoid_file else [],
-            ancillary={"dem_source": "Copernicus DEM GLO-30",
-                       "tile_url": tile_url or os.environ.get("PYGEOFETCH_COPDEM_URL")
-                       or COPDEM30_URL,
-                       "tiles": used, "sea_filled_tiles": absent},
+            ancillary={
+                "dem_source": "Copernicus DEM GLO-30",
+                "tile_url": tile_url
+                or os.environ.get("PYGEOFETCH_COPDEM_URL")
+                or COPDEM30_URL,
+                "tiles": used,
+                "sea_filled_tiles": absent,
+            },
         )
 
     @_timed
@@ -361,13 +396,15 @@ class DEMService:
             t = src.transform
             for r0 in range(0, src.height, 512):
                 r1 = min(r0 + 512, src.height)
-                cols, rws = np.meshgrid(np.arange(src.width) + 0.5,
-                                        np.arange(r0, r1) + 0.5)
+                cols, rws = np.meshgrid(
+                    np.arange(src.width) + 0.5, np.arange(r0, r1) + 0.5
+                )
                 xs = t.c + cols * t.a + rws * t.b
                 ys = t.f + cols * t.d + rws * t.e
                 if src.crs.to_epsg() != 4326:
-                    lon, lat = warp_transform(src.crs, "EPSG:4326",
-                                              xs.ravel(), ys.ravel())
+                    lon, lat = warp_transform(
+                        src.crs, "EPSG:4326", xs.ravel(), ys.ravel()
+                    )
                     lon = np.asarray(lon).reshape(xs.shape)
                     lat = np.asarray(lat).reshape(xs.shape)
                 else:
@@ -377,12 +414,22 @@ class DEMService:
         profile.update(dtype="float32", nodata=float("nan"), count=1)
         with rasterio.open(out, "w", **profile) as dst:
             dst.write(data.astype(np.float32), 1)
-            dst.update_tags(**{**tags, "UNITS": "m", "HEIGHT": "ellipsoidal",
-                               "VERTICAL_DATUM": ELLIPSOID})
+            dst.update_tags(
+                **{
+                    **tags,
+                    "UNITS": "m",
+                    "HEIGHT": "ellipsoidal",
+                    "VERTICAL_DATUM": ELLIPSOID,
+                }
+            )
         return _provenance.record(
-            ProcessingResult(success=True, operation="dem.to_ellipsoidal",
-                             input_path=inp, output_path=out,
-                             metadata={"geoid_grid": str(geoid_file)}),
+            ProcessingResult(
+                success=True,
+                operation="dem.to_ellipsoidal",
+                input_path=inp,
+                output_path=out,
+                metadata={"geoid_grid": str(geoid_file)},
+            ),
             "dem.to_ellipsoidal",
             parameters={},
             inputs=[("dem", inp), ("geoid", geoid_file)],

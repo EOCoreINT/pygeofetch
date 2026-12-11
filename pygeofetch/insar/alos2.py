@@ -39,22 +39,37 @@ logger = logging.getLogger("pygeofetch.insar.alos2")
 PathLike = Union[str, Path]
 Pair = Tuple[str, str]
 
-ALOS2_COLLECTION = "ALOS2_L1_PSR2"           # CMR short name of ASF's free ALOS-2 ScanSAR L1.1 archive
-ALOS2_REPEAT_ORBITS = 207                    # orbits per 14-day repeat cycle
+ALOS2_COLLECTION = (
+    "ALOS2_L1_PSR2"  # CMR short name of ASF's free ALOS-2 ScanSAR L1.1 archive
+)
+ALOS2_REPEAT_ORBITS = 207  # orbits per 14-day repeat cycle
 ALOS2_CENTER_FREQUENCY_HZ = 1236.5e6
-ALOS2_WAVELENGTH_M = 299_792_458.0 / ALOS2_CENTER_FREQUENCY_HZ   # 0.2425 m
-SCANSAR_SWATHS = 5                           # WBD/WBS: sub-swaths F1 (near range) to F5 (far range)
+ALOS2_WAVELENGTH_M = 299_792_458.0 / ALOS2_CENTER_FREQUENCY_HZ  # 0.2425 m
+SCANSAR_SWATHS = 5  # WBD/WBS: sub-swaths F1 (near range) to F5 (far range)
 
 # JAXA scene names: ALOS2 + orbit (5 digits) + frame (4) - yymmdd - mode (WBD, WBS, VBD, ...) + look (R/L) + 1.1__ + A/D
-_TITLE = re.compile(r"ALOS2(?P<orbit>\d{5})(?P<frame>\d{4})-(?P<yymmdd>\d{6})-(?P<mode>[A-Z]{3})(?P<look>[LR])"
-                    r"1\.1_*(?P<dir>[AD])?")
+_TITLE = re.compile(
+    r"ALOS2(?P<orbit>\d{5})(?P<frame>\d{4})-(?P<yymmdd>\d{6})-(?P<mode>[A-Z]{3})(?P<look>[LR])"
+    r"1\.1_*(?P<dir>[AD])?"
+)
 _IMG = re.compile(r"^IMG-(?P<pol>HH|HV|VH|VV)-ALOS2.*-F(?P<swath>\d)$")
 
 __all__ = [
-    "ALOS2_COLLECTION", "ALOS2_REPEAT_ORBITS", "ALOS2_WAVELENGTH_M", "SCANSAR_SWATHS",
-    "ALOS2Granule", "ALOS2TrackPlan", "granules_from_items", "track_summary", "plan_track_pairs",
-    "keep_shortest_per_year", "across_track_fraction", "scansar_swaths_for_box", "is_needed_member",
-    "granule_zip_url", "fetch_granule_files",
+    "ALOS2_COLLECTION",
+    "ALOS2_REPEAT_ORBITS",
+    "ALOS2_WAVELENGTH_M",
+    "SCANSAR_SWATHS",
+    "ALOS2Granule",
+    "ALOS2TrackPlan",
+    "granules_from_items",
+    "track_summary",
+    "plan_track_pairs",
+    "keep_shortest_per_year",
+    "across_track_fraction",
+    "scansar_swaths_for_box",
+    "is_needed_member",
+    "granule_zip_url",
+    "fetch_granule_files",
 ]
 
 
@@ -74,8 +89,10 @@ class ALOS2Granule:
     frame: int
     date: str
     mode: str
-    look: str                       # "R" (right-looking, the usual) or "L"
-    direction: Optional[str]        # "ASCENDING", "DESCENDING" or None when the name does not say
+    look: str  # "R" (right-looking, the usual) or "L"
+    direction: Optional[
+        str
+    ]  # "ASCENDING", "DESCENDING" or None when the name does not say
     size_mb: float = float("nan")
     item: Any = field(default=None, repr=False)
 
@@ -85,30 +102,49 @@ class ALOS2Granule:
         return self.orbit % ALOS2_REPEAT_ORBITS
 
     @classmethod
-    def parse(cls, name: str, date_str: Optional[str] = None) -> Optional["ALOS2Granule"]:
+    def parse(
+        cls, name: str, date_str: Optional[str] = None
+    ) -> Optional["ALOS2Granule"]:
         """Parse a JAXA scene name; None if it does not match. ``date_str`` (YYYY-MM-DD) overrides the name's date."""
         m = _TITLE.search(str(name))
         if m is None:
             return None
         yymmdd = m["yymmdd"]
-        d = date_str or str(date(2000 + int(yymmdd[:2]), int(yymmdd[2:4]), int(yymmdd[4:])))
-        return cls(name=str(name), orbit=int(m["orbit"]), frame=int(m["frame"]), date=d[:10], mode=m["mode"],
-                   look=m["look"], direction={"A": "ASCENDING", "D": "DESCENDING"}.get(m["dir"] or ""))
+        d = date_str or str(
+            date(2000 + int(yymmdd[:2]), int(yymmdd[2:4]), int(yymmdd[4:]))
+        )
+        return cls(
+            name=str(name),
+            orbit=int(m["orbit"]),
+            frame=int(m["frame"]),
+            date=d[:10],
+            mode=m["mode"],
+            look=m["look"],
+            direction={"A": "ASCENDING", "D": "DESCENDING"}.get(m["dir"] or ""),
+        )
 
     @classmethod
     def from_item(cls, item: Any) -> Optional["ALOS2Granule"]:
         """From a pygeofetch search result (``title``/``producer_granule_id``/``id``, ``time_start``, ``granule_size``)."""
         p = getattr(item, "properties", None) or {}
-        title = str(p.get("title") or p.get("producer_granule_id") or getattr(item, "id", ""))
-        dt = p.get("time_start") or (item.datetime.isoformat() if getattr(item, "datetime", None) else None)
+        title = str(
+            p.get("title") or p.get("producer_granule_id") or getattr(item, "id", "")
+        )
+        dt = p.get("time_start") or (
+            item.datetime.isoformat() if getattr(item, "datetime", None) else None
+        )
         g = cls.parse(title, str(dt)[:10] if dt else None)
         if g is None:
             return None
         if g.direction is None:
             v = str(p.get("flightDirection") or p.get("orbitDirection") or "").upper()
-            g.direction = "ASCENDING" if v.startswith("A") else "DESCENDING" if v.startswith("D") else None
+            g.direction = (
+                "ASCENDING"
+                if v.startswith("A")
+                else "DESCENDING" if v.startswith("D") else None
+            )
         try:
-            g.size_mb = float(p.get("granule_size"))
+            g.size_mb = float(p.get("granule_size"))  # type: ignore[arg-type]
         except (TypeError, ValueError):
             pass
         g.item = item
@@ -126,7 +162,11 @@ def granules_from_items(items: Iterable[Any]) -> List[ALOS2Granule]:
             seen.add(g.name)
             out.append(g)
     if skipped:
-        logger.warning("%d results are not ALOS-2 L1.1 scene names and were left out, e.g. %s", len(skipped), skipped[:2])
+        logger.warning(
+            "%d results are not ALOS-2 L1.1 scene names and were left out, e.g. %s",
+            len(skipped),
+            skipped[:2],
+        )
     return sorted(out, key=lambda g: (g.date, g.name))
 
 
@@ -138,7 +178,9 @@ def _in_months(d: str, months: Optional[Tuple[int, int]]) -> bool:
     return a <= m <= b if a <= b else (m >= a or m <= b)
 
 
-def track_summary(granules: Sequence[ALOS2Granule], months: Optional[Tuple[int, int]] = None) -> List[Dict[str, Any]]:
+def track_summary(
+    granules: Sequence[ALOS2Granule], months: Optional[Tuple[int, int]] = None
+) -> List[Dict[str, Any]]:
     """One row per (direction, track, frame, mode): dates, dates within ``months``, first and last date, size in GB.
 
     Sorted by the number of dates within ``months`` (all dates when None), most first.
@@ -149,10 +191,29 @@ def track_summary(granules: Sequence[ALOS2Granule], months: Optional[Tuple[int, 
     rows = []
     for (d, t, f, mode), gs in groups.items():
         dates = sorted({g.date for g in gs})
-        rows.append({"direction": d, "track": t, "frame": f, "mode": mode, "dates": len(dates),
-                     "season_dates": sum(_in_months(x, months) for x in dates), "first": dates[0], "last": dates[-1],
-                     "GB": float(np.nansum([g.size_mb for g in gs]) / 1e3)})
-    return sorted(rows, key=lambda r: (-r["season_dates"], -r["dates"], str(r["direction"]), r["track"], r["frame"]))
+        rows.append(
+            {
+                "direction": d,
+                "track": t,
+                "frame": f,
+                "mode": mode,
+                "dates": len(dates),
+                "season_dates": sum(_in_months(x, months) for x in dates),
+                "first": dates[0],
+                "last": dates[-1],
+                "GB": float(np.nansum([g.size_mb for g in gs]) / 1e3),
+            }
+        )
+    return sorted(
+        rows,
+        key=lambda r: (
+            -r["season_dates"],
+            -r["dates"],
+            str(r["direction"]),
+            r["track"],
+            r["frame"],
+        ),
+    )
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -176,10 +237,18 @@ class ALOS2TrackPlan:
         return sorted({d for p in self.pairs for d in p})
 
 
-def plan_track_pairs(granules: Sequence[ALOS2Granule], direction: Optional[str] = None,
-                     track: Optional[int] = None, frame: Optional[int] = None, mode: Optional[str] = None,
-                     months: Optional[Tuple[int, int]] = (6, 10), n_next: int = 2, max_days: Optional[int] = 60,
-                     max_pairs: Optional[int] = None, same_year: bool = True) -> Optional[ALOS2TrackPlan]:
+def plan_track_pairs(
+    granules: Sequence[ALOS2Granule],
+    direction: Optional[str] = None,
+    track: Optional[int] = None,
+    frame: Optional[int] = None,
+    mode: Optional[str] = None,
+    months: Optional[Tuple[int, int]] = (6, 10),
+    n_next: int = 2,
+    max_days: Optional[int] = 60,
+    max_pairs: Optional[int] = None,
+    same_year: bool = True,
+) -> Optional[ALOS2TrackPlan]:
     """Pairs of one track: each date (within ``months``) with its next ``n_next`` dates.
 
     The track is (``direction``, ``track``, ``frame``, ``mode``); any of them left None is taken from the track with
@@ -187,42 +256,71 @@ def plan_track_pairs(granules: Sequence[ALOS2Granule], direction: Optional[str] 
     across a winter); ``max_days`` drops longer pairs; ``max_pairs`` keeps the shortest. Returns None when no
     granule matches.
     """
+
     def match(g):
-        return ((direction is None or g.direction == direction.upper()) and (track is None or g.track == track)
-                and (frame is None or g.frame == frame) and (mode is None or g.mode == mode))
+        return (
+            (direction is None or g.direction == direction.upper())
+            and (track is None or g.track == track)
+            and (frame is None or g.frame == frame)
+            and (mode is None or g.mode == mode)
+        )
 
     cands = [g for g in granules if match(g)]
     if not cands:
         return None
     best = track_summary(cands, months)[0]
-    sel = [g for g in cands if (g.direction, g.track, g.frame, g.mode) ==
-           (best["direction"], best["track"], best["frame"], best["mode"]) and _in_months(g.date, months)]
+    sel = [
+        g
+        for g in cands
+        if (g.direction, g.track, g.frame, g.mode)
+        == (best["direction"], best["track"], best["frame"], best["mode"])
+        and _in_months(g.date, months)
+    ]
     by_date: Dict[str, ALOS2Granule] = {}
     for g in sorted(sel, key=lambda g: (g.date, -np.nan_to_num(g.size_mb))):
         by_date.setdefault(g.date, g)
     dates = sorted(by_date)
-    pairs = [(d1, d2) for k, d1 in enumerate(dates) for d2 in dates[k + 1:k + 1 + n_next]
-             if (not same_year or d1[:4] == d2[:4]) and (max_days is None or _days((d1, d2)) <= max_days)]
+    pairs = [
+        (d1, d2)
+        for k, d1 in enumerate(dates)
+        for d2 in dates[k + 1 : k + 1 + n_next]
+        if (not same_year or d1[:4] == d2[:4])
+        and (max_days is None or _days((d1, d2)) <= max_days)
+    ]
     if max_pairs is not None:
         pairs = sorted(pairs, key=lambda p: (_days(p), p[0]))[:max_pairs]
-    return ALOS2TrackPlan(direction=best["direction"], track=best["track"], frame=best["frame"], mode=best["mode"],
-                          all_dates=dates, pairs=sorted(pairs), granules=by_date)
+    return ALOS2TrackPlan(
+        direction=best["direction"],
+        track=best["track"],
+        frame=best["frame"],
+        mode=best["mode"],
+        all_dates=dates,
+        pairs=sorted(pairs),
+        granules=by_date,
+    )
 
 
-def keep_shortest_per_year(pairs: Sequence[Pair], per_year: Union[int, Mapping[Any, int]] = 1,
-                           years: Optional[Iterable[int]] = None) -> List[Pair]:
+def keep_shortest_per_year(
+    pairs: Sequence[Pair],
+    per_year: Union[int, Mapping[Any, int]] = 1,
+    years: Optional[Iterable[int]] = None,
+) -> List[Pair]:
     """The shortest pair(s) of each year (by the reference date's year).
 
     ``per_year`` is a number, or a mapping ``{year: n, "default": n}``. ``years`` keeps only those years.
     """
-    table = dict(per_year) if isinstance(per_year, Mapping) else {"default": int(per_year)}
+    table = (
+        dict(per_year) if isinstance(per_year, Mapping) else {"default": int(per_year)}
+    )
     keep_years = None if years is None else {int(y) for y in years}
     out: List[Pair] = []
     for y in sorted({int(p[0][:4]) for p in pairs}):
         if keep_years is not None and y not in keep_years:
             continue
-        n = int(table.get(y, table.get(str(y), table.get("default", 1))))
-        out += sorted([p for p in pairs if int(p[0][:4]) == y], key=lambda p: (_days(p), p[0]))[:n]
+        n = int(table.get(y, table.get(str(y), table.get("default", 1))))  # type: ignore[call-overload]
+        out += sorted(
+            [p for p in pairs if int(p[0][:4]) == y], key=lambda p: (_days(p), p[0])
+        )[:n]
     return sorted(out)
 
 
@@ -233,12 +331,20 @@ def _outer_ring(geom: Any) -> Optional[np.ndarray]:
     c = (geom or {}).get("coordinates") if isinstance(geom, Mapping) else None
     seq = (list, tuple)
     # Polygon: [ring, ...]; MultiPolygon: [[ring, ...], ...]; a ring is [(lon, lat), ...] (lists or tuples)
-    while isinstance(c, seq) and c and isinstance(c[0], seq) and c[0] and isinstance(c[0][0], seq):
+    while (
+        isinstance(c, seq)
+        and c
+        and isinstance(c[0], seq)
+        and c[0]
+        and isinstance(c[0][0], seq)
+    ):
         c = c[0]
     return np.asarray(c, float) if c else None
 
 
-def across_track_fraction(geometry: Any, lon: float, lat: float, near_east: bool) -> Optional[float]:
+def across_track_fraction(
+    geometry: Any, lon: float, lat: float, near_east: bool
+) -> Optional[float]:
     """Where ``lon`` lies across a frame footprint at ``lat``: 0 at the near-range edge, 1 at the far-range edge.
 
     ``geometry`` is a GeoJSON Polygon or MultiPolygon; ``near_east`` says on which side near range is (descending
@@ -247,16 +353,23 @@ def across_track_fraction(geometry: Any, lon: float, lat: float, near_east: bool
     ring = _outer_ring(geometry)
     if ring is None or len(ring) < 3:
         return None
-    xs = [x1 + (lat - y1) * (x2 - x1) / (y2 - y1)
-          for (x1, y1), (x2, y2) in zip(ring[:-1], ring[1:]) if y1 != y2 and (y1 - lat) * (y2 - lat) <= 0]
+    xs = [
+        x1 + (lat - y1) * (x2 - x1) / (y2 - y1)
+        for (x1, y1), (x2, y2) in zip(ring[:-1], ring[1:])
+        if y1 != y2 and (y1 - lat) * (y2 - lat) <= 0
+    ]
     if len(xs) < 2:
         return None
     west, east = min(xs), max(xs)
     return (east - lon) / (east - west) if near_east else (lon - west) / (east - west)
 
 
-def scansar_swaths_for_box(granules: Iterable[ALOS2Granule], bbox: Sequence[float], n_swaths: int = SCANSAR_SWATHS,
-                           margin: float = 0.05) -> Optional[List[int]]:
+def scansar_swaths_for_box(
+    granules: Iterable[ALOS2Granule],
+    bbox: Sequence[float],
+    n_swaths: int = SCANSAR_SWATHS,
+    margin: float = 0.05,
+) -> Optional[List[int]]:
     """The ScanSAR sub-swaths (1 = near range) that hold the box, estimated from the granules' footprints.
 
     The box's west and east edges are placed across each footprint at the box's central latitude; the median over
@@ -270,7 +383,9 @@ def scansar_swaths_for_box(granules: Iterable[ALOS2Granule], bbox: Sequence[floa
         right = g.look != "L"
         near_east = (g.direction == "DESCENDING") == right
         geom = getattr(g.item, "geometry", None) if g.item is not None else None
-        a, b = (across_track_fraction(geom, x, lat0, near_east) for x in (bbox[0], bbox[2]))
+        a, b = (
+            across_track_fraction(geom, x, lat0, near_east) for x in (bbox[0], bbox[2])
+        )
         if a is not None and b is not None:
             fr.append((min(a, b), max(a, b)))
     if not fr:
@@ -284,7 +399,11 @@ def scansar_swaths_for_box(granules: Iterable[ALOS2Granule], bbox: Sequence[floa
 # ---------------------------------------------------------------------------------------------------------------------
 # partial download
 # ---------------------------------------------------------------------------------------------------------------------
-def is_needed_member(name: str, polarisations: Sequence[str] = ("HH",), swaths: Optional[Iterable[int]] = None) -> bool:
+def is_needed_member(
+    name: str,
+    polarisations: Sequence[str] = ("HH",),
+    swaths: Optional[Iterable[int]] = None,
+) -> bool:
     """True for the small volume, leader and trailer files, and for the image files of the given polarisations and
     sub-swaths (all sub-swaths when ``swaths`` is None)."""
     base = name.rsplit("/", 1)[-1]
@@ -293,31 +412,67 @@ def is_needed_member(name: str, polarisations: Sequence[str] = ("HH",), swaths: 
     m = _IMG.match(base)
     if m is None:
         return False
-    return m["pol"] in {p.upper() for p in polarisations} and (swaths is None or int(m["swath"]) in set(swaths))
+    return m["pol"] in {p.upper() for p in polarisations} and (
+        swaths is None or int(m["swath"]) in set(swaths)
+    )
 
 
 def granule_zip_url(item: Any) -> Optional[str]:
     """The https address of a granule's ZIP, from wherever the search result keeps it."""
     p = getattr(item, "properties", None) or {}
-    cands = [getattr(item, "download_url", None), getattr(item, "url", None), p.get("url"), p.get("download_url"),
-             p.get("href")]
-    for assets in (getattr(item, "data_assets", None), getattr(item, "assets", None), p.get("assets")):
+    cands = [
+        getattr(item, "download_url", None),
+        getattr(item, "url", None),
+        p.get("url"),
+        p.get("download_url"),
+        p.get("href"),
+    ]
+    for assets in (
+        getattr(item, "data_assets", None),
+        getattr(item, "assets", None),
+        p.get("assets"),
+    ):
         if isinstance(assets, Mapping):
-            cands += [a.get("href") if isinstance(a, Mapping) else getattr(a, "href", None) for a in assets.values()]
+            cands += [
+                a.get("href") if isinstance(a, Mapping) else getattr(a, "href", None)
+                for a in assets.values()
+            ]
         elif isinstance(assets, list):
-            cands += [a.get("href") if isinstance(a, Mapping) else getattr(a, "href", None) for a in assets]
-    for links in (getattr(item, "links", None), p.get("links"), p.get("related_urls"), p.get("RelatedUrls")):
+            cands += [
+                a.get("href") if isinstance(a, Mapping) else getattr(a, "href", None)
+                for a in assets
+            ]
+    for links in (
+        getattr(item, "links", None),
+        p.get("links"),
+        p.get("related_urls"),
+        p.get("RelatedUrls"),
+    ):
         for link in links or []:
             if isinstance(link, Mapping):
                 cands.append(link.get("href") or link.get("URL") or link.get("url"))
             else:
                 cands.append(getattr(link, "href", None))
-    return next((c for c in cands if isinstance(c, str) and c.startswith("https://") and c.lower().endswith(".zip")), None)
+    return next(
+        (
+            c
+            for c in cands
+            if isinstance(c, str)
+            and c.startswith("https://")
+            and c.lower().endswith(".zip")
+        ),
+        None,
+    )
 
 
-def fetch_granule_files(granule: Union[ALOS2Granule, Any], dest: PathLike, polarisations: Sequence[str] = ("HH",),
-                        swaths: Optional[Iterable[int]] = None, session: Any = None,
-                        max_bytes: Optional[int] = None):
+def fetch_granule_files(
+    granule: Union[ALOS2Granule, Any],
+    dest: PathLike,
+    polarisations: Sequence[str] = ("HH",),
+    swaths: Optional[Iterable[int]] = None,
+    session: Any = None,
+    max_bytes: Optional[int] = None,
+):
     """Copy the files one ALOS-2 granule needs for interferometry out of its ZIP at ASF (HTTP range requests).
 
     Only the volume, leader and trailer files and the image files of ``polarisations`` in ``swaths`` are read
@@ -330,11 +485,18 @@ def fetch_granule_files(granule: Union[ALOS2Granule, Any], dest: PathLike, polar
     item = granule.item if isinstance(granule, ALOS2Granule) else granule
     url = granule_zip_url(item)
     if url is None:
-        raise ValueError(f"no https .zip address on the search result {getattr(item, 'id', item)!r}")
+        raise ValueError(
+            f"no https .zip address on the search result {getattr(item, 'id', item)!r}"
+        )
     if session is None:
         from pygeofetch.providers.alaska_satellite_facility import earthdata_session
 
         session = earthdata_session()
     sw = None if swaths is None else list(swaths)
-    return fetch_remote_zip_members(url, dest, lambda n: is_needed_member(n, polarisations, sw), session=session,
-                                    max_bytes=max_bytes)
+    return fetch_remote_zip_members(
+        url,
+        dest,
+        lambda n: is_needed_member(n, polarisations, sw),
+        session=session,
+        max_bytes=max_bytes,
+    )

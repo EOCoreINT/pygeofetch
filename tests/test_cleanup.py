@@ -32,7 +32,9 @@ def test_mmu_removes_small_patches_only():
 
 def test_mmu_connectivity():
     m = _blank()
-    m[10, 10] = m[11, 11] = m[12, 12] = 1  # diagonal chain: 1 patch of 3 (8-conn), 3 of 1
+    m[10, 10] = m[11, 11] = m[12, 12] = (
+        1  # diagonal chain: 1 patch of 3 (8-conn), 3 of 1
+    )
     assert C.minimum_mapping_unit(m, min_pixels=3)[0].sum() == 3
     assert C.minimum_mapping_unit(m, min_pixels=3, connectivity=4)[0].sum() == 0
 
@@ -44,7 +46,9 @@ def test_mmu_keeps_patches_touching_nodata_or_the_edge_by_default():
     m[20:22, 22] = N  # next to no data
     m[10:12, 5:7] = 1  # isolated
     out, _ = C.minimum_mapping_unit(m, min_pixels=10)
-    assert out[0:2, 10:12].all() and out[20:22, 20:22].all() and not out[10:12, 5:7].any()
+    assert (
+        out[0:2, 10:12].all() and out[20:22, 20:22].all() and not out[10:12, 5:7].any()
+    )
     out2, _ = C.minimum_mapping_unit(m, min_pixels=10, keep_touching_nodata=False)
     assert not (out2 == 1).any()
     assert (out2 == N).sum() == (m == N).sum()  # no data untouched
@@ -145,9 +149,18 @@ def mask_tif(tmp_path):
     m[18:20, 18:20] = 0
     m[35:40, 35:40] = N
     p = tmp_path / "flood.tif"
-    with rasterio.open(p, "w", driver="GTiff", width=40, height=40, count=1, dtype="uint8",
-                       crs="EPSG:32630", transform=from_origin(500000, 4500000, 10, 10),
-                       nodata=255) as d:
+    with rasterio.open(
+        p,
+        "w",
+        driver="GTiff",
+        width=40,
+        height=40,
+        count=1,
+        dtype="uint8",
+        crs="EPSG:32630",
+        transform=from_origin(500000, 4500000, 10, 10),
+        nodata=255,
+    ) as d:
         d.write(m, 1)
         d.update_tags(SOURCE="test")
     return p
@@ -157,14 +170,23 @@ def test_clean_mask(mask_tif, tmp_path):
     rasterio = pytest.importorskip("rasterio")
     from pygeofetch.processing.postprocessor import PostProcessor
 
-    r = PostProcessor().clean_mask(mask_tif, str(tmp_path / "c.tif"), min_area_m2=1000,
-                                   fill_holes=True, morphology="open")
+    r = PostProcessor().clean_mask(
+        mask_tif,
+        str(tmp_path / "c.tif"),
+        min_area_m2=1000,
+        fill_holes=True,
+        morphology="open",
+    )
     assert r.success, r.error
     with rasterio.open(tmp_path / "c.tif") as s:
         out, tags = s.read(1), s.tags()
     assert out[5, 5] == 0 and out[18:20, 18:20].all() and (out[35:, 35:] == N).all()
     assert tags["SOURCE"] == "test" and "mmu" in tags["CLEANUP"]
-    assert r.metadata["mmu"]["patches_removed"] + r.metadata["morphology"]["pixels_changed"] >= 1
+    assert (
+        r.metadata["mmu"]["patches_removed"]
+        + r.metadata["morphology"]["pixels_changed"]
+        >= 1
+    )
     side = json.loads((tmp_path / "c.tif.json").read_text())
     assert side["operation"] == "post.clean_mask"
 
@@ -174,7 +196,17 @@ def test_clean_mask_cli(mask_tif, tmp_path):
 
     from pygeofetch.cli.postprocess_commands import post
 
-    res = CliRunner().invoke(post, ["clean-mask", str(mask_tif), "-o", str(tmp_path / "c.tif"),
-                                    "--min-pixels", "5", "--fill-holes"])
+    res = CliRunner().invoke(
+        post,
+        [
+            "clean-mask",
+            str(mask_tif),
+            "-o",
+            str(tmp_path / "c.tif"),
+            "--min-pixels",
+            "5",
+            "--fill-holes",
+        ],
+    )
     assert res.exit_code == 0, res.output
     assert (tmp_path / "c.tif").exists()

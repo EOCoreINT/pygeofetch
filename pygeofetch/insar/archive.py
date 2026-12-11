@@ -41,7 +41,19 @@ from collections import Counter
 from dataclasses import dataclass, field
 from datetime import date, datetime
 from pathlib import Path
-from typing import Any, Callable, Dict, Iterable, List, Mapping, Optional, Sequence, Set, Tuple, Union
+from typing import (
+    Any,
+    Callable,
+    Dict,
+    Iterable,
+    List,
+    Mapping,
+    Optional,
+    Sequence,
+    Set,
+    Tuple,
+    Union,
+)
 
 logger = logging.getLogger("pygeofetch.insar.archive")
 
@@ -49,10 +61,26 @@ PathLike = Union[str, Path]
 Pair = Tuple[str, str]
 
 __all__ = [
-    "S1Product", "LocalArchive", "TrackSelection", "PairBatch",
-    "relative_orbit", "manifest_relative_orbit", "inventory_archives", "one_per_date",
-    "item_property", "item_name", "item_track", "item_direction", "item_date", "track_date_counts", "select_track",
-    "plan_pairs", "plan_batches", "is_within", "safe_delete", "free_space_gb",
+    "S1Product",
+    "LocalArchive",
+    "TrackSelection",
+    "PairBatch",
+    "relative_orbit",
+    "manifest_relative_orbit",
+    "inventory_archives",
+    "one_per_date",
+    "item_property",
+    "item_name",
+    "item_track",
+    "item_direction",
+    "item_date",
+    "track_date_counts",
+    "select_track",
+    "plan_pairs",
+    "plan_batches",
+    "is_within",
+    "safe_delete",
+    "free_space_gb",
 ]
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -83,7 +111,11 @@ def manifest_relative_orbit(zip_path: PathLike) -> Optional[int]:
     None if the archive or its manifest cannot be read."""
     try:
         with zipfile.ZipFile(zip_path) as z:
-            names = [n for n in z.namelist() if n.endswith("manifest.safe") and n.count("/") <= 1]
+            names = [
+                n
+                for n in z.namelist()
+                if n.endswith("manifest.safe") and n.count("/") <= 1
+            ]
             if not names or z.getinfo(names[0]).file_size > 5_000_000:
                 return None
             m = _MANIFEST_REL.search(z.read(names[0]))
@@ -120,9 +152,15 @@ class S1Product:
         m = _S1_NAME.search(Path(str(name)).name)
         if m is None:
             return None
-        return cls(name=m.group(0), satellite=m["sat"], mode=m["mode"], product_type=m["type"].rstrip("_"),
-                   polarisation=m["pol"], start=datetime.strptime(m["start"], "%Y%m%dT%H%M%S"),
-                   absolute_orbit=int(m["abs"]))
+        return cls(
+            name=m.group(0),
+            satellite=m["sat"],
+            mode=m["mode"],
+            product_type=m["type"].rstrip("_"),
+            polarisation=m["pol"],
+            start=datetime.strptime(m["start"], "%Y%m%dT%H%M%S"),
+            absolute_orbit=int(m["abs"]),
+        )
 
 
 # ---------------------------------------------------------------------------------------------------------------------
@@ -151,8 +189,9 @@ class LocalArchive:
         return self.product.date
 
 
-def inventory_archives(roots: Iterable[PathLike], pattern: str = "S1*_IW_SLC*.zip",
-                       check_zip: bool = True) -> List[LocalArchive]:
+def inventory_archives(
+    roots: Iterable[PathLike], pattern: str = "S1*_IW_SLC*.zip", check_zip: bool = True
+) -> List[LocalArchive]:
     """Every Sentinel-1 archive matching ``pattern`` under ``roots`` (searched recursively), sorted by path.
 
     With ``check_zip`` (default) each archive's zip directory is opened (no data is decompressed): an archive that
@@ -183,15 +222,30 @@ def inventory_archives(roots: Iterable[PathLike], pattern: str = "S1*_IW_SLC*.zi
                     valid = False
                 rel = manifest_relative_orbit(p) if valid else None
                 track = rel if rel is not None else track
-            out.append(LocalArchive(path=p, product=prod, track=track, size_gb=p.stat().st_size / 1e9, valid=valid))
+            out.append(
+                LocalArchive(
+                    path=p,
+                    product=prod,
+                    track=track,
+                    size_gb=p.stat().st_size / 1e9,
+                    valid=valid,
+                )
+            )
     bad = sum(not a.valid for a in out)
     if bad:
-        logger.warning("inventory_archives: %d of %d archives cannot be read and will not be used", bad, len(out))
+        logger.warning(
+            "inventory_archives: %d of %d archives cannot be read and will not be used",
+            bad,
+            len(out),
+        )
     return out
 
 
-def one_per_date(archives: Sequence[LocalArchive], track: Optional[int] = None,
-                 covers: Optional[Callable[[Path], bool]] = None) -> Dict[str, LocalArchive]:
+def one_per_date(
+    archives: Sequence[LocalArchive],
+    track: Optional[int] = None,
+    covers: Optional[Callable[[Path], bool]] = None,
+) -> Dict[str, LocalArchive]:
     """One valid archive per date (of ``track``, or of any track when None).
 
     When a date has several archives (e.g. two consecutive slices), the first one, largest first, for which
@@ -235,7 +289,14 @@ def item_name(item: Any) -> str:
 
 def item_track(item: Any) -> Optional[int]:
     """Track (relative orbit / path number) of a search result, from whichever field the provider uses."""
-    v = item_property(item, "relativeOrbit", "relativeOrbitNumber", "pathNumber", "sat:relative_orbit", "track")
+    v = item_property(
+        item,
+        "relativeOrbit",
+        "relativeOrbitNumber",
+        "pathNumber",
+        "sat:relative_orbit",
+        "track",
+    )
     try:
         return int(v)
     except (TypeError, ValueError):
@@ -245,13 +306,20 @@ def item_track(item: Any) -> Optional[int]:
 
 def item_direction(item: Any) -> str:
     """``"ASCENDING"`` or ``"DESCENDING"`` (empty string if the result does not say)."""
-    v = str(item_property(item, "flightDirection", "orbitDirection", "sat:orbit_state") or "").upper()
-    return "ASCENDING" if v.startswith("A") else "DESCENDING" if v.startswith("D") else v
+    v = str(
+        item_property(item, "flightDirection", "orbitDirection", "sat:orbit_state")
+        or ""
+    ).upper()
+    return (
+        "ASCENDING" if v.startswith("A") else "DESCENDING" if v.startswith("D") else v
+    )
 
 
 def item_date(item: Any) -> str:
     """Acquisition date ``YYYY-MM-DD`` of a search result."""
-    dt = getattr(item, "datetime", None) or item_property(item, "startTime", "datetime", "start_datetime")
+    dt = getattr(item, "datetime", None) or item_property(
+        item, "startTime", "datetime", "start_datetime"
+    )
     if dt:
         return str(dt)[:10]
     prod = S1Product.parse(item_name(item))
@@ -280,8 +348,13 @@ class TrackSelection:
         return sorted(self.items)
 
 
-def select_track(items: Sequence[Any], direction: str, aoi_bbox: Sequence[float], track: Optional[int] = None,
-                 min_coverage: float = 0.99) -> TrackSelection:
+def select_track(
+    items: Sequence[Any],
+    direction: str,
+    aoi_bbox: Sequence[float],
+    track: Optional[int] = None,
+    min_coverage: float = 0.99,
+) -> TrackSelection:
     """One product per date on one track of one pass: per date, the product covering most of the area.
 
     Args:
@@ -296,10 +369,14 @@ def select_track(items: Sequence[Any], direction: str, aoi_bbox: Sequence[float]
 
     direction = direction.upper()
     if track is None:
-        cands = [(n, t) for (d, t), n in track_date_counts(items).items() if d == direction and t is not None]
+        cands = [
+            (n, t)
+            for (d, t), n in track_date_counts(items).items()
+            if d == direction and t is not None
+        ]
         if not cands:
             return TrackSelection(direction=direction, track=None)
-        track = max(cands)[1]           # most dates; on a tie the higher track number
+        track = max(cands)[1]  # most dates; on a tie the higher track number
     aoi = box(*aoi_bbox)
     best: Dict[str, Tuple[float, Any]] = {}
     for it in items:
@@ -314,7 +391,8 @@ def select_track(items: Sequence[Any], direction: str, aoi_bbox: Sequence[float]
         if d not in best or cov > best[d][0]:
             best[d] = (cov, it)
     return TrackSelection(
-        direction=direction, track=track,
+        direction=direction,
+        track=track,
         items={d: it for d, (c, it) in sorted(best.items()) if c >= min_coverage},
         low_coverage={d: c for d, (c, _) in sorted(best.items()) if c < min_coverage},
     )
@@ -323,9 +401,14 @@ def select_track(items: Sequence[Any], direction: str, aoi_bbox: Sequence[float]
 # ---------------------------------------------------------------------------------------------------------------------
 # pairs and batches
 # ---------------------------------------------------------------------------------------------------------------------
-def plan_pairs(dates: Sequence[str], satellite_by_date: Optional[Mapping[str, str]] = None,
-               mode: str = "same_satellite", n_same: int = 2, n_any: int = 3,
-               max_days: Optional[int] = None) -> List[Pair]:
+def plan_pairs(
+    dates: Sequence[str],
+    satellite_by_date: Optional[Mapping[str, str]] = None,
+    mode: str = "same_satellite",
+    n_same: int = 2,
+    n_any: int = 3,
+    max_days: Optional[int] = None,
+) -> List[Pair]:
     """Small-baseline pairs ``(earlier, later)``, sorted by later date.
 
     Modes: ``"same_satellite"`` pairs each date with its next ``n_same`` dates of the same satellite (avoids the
@@ -333,7 +416,9 @@ def plan_pairs(dates: Sequence[str], satellite_by_date: Optional[Mapping[str, st
     ``"both"`` takes the union. ``max_days`` drops longer pairs. Dates are ``YYYY-MM-DD`` strings.
     """
     if mode not in ("same_satellite", "neighbours", "both"):
-        raise ValueError(f"unknown pairing mode {mode!r}; use 'same_satellite', 'neighbours' or 'both'")
+        raise ValueError(
+            f"unknown pairing mode {mode!r}; use 'same_satellite', 'neighbours' or 'both'"
+        )
     dates = sorted(set(dates))
     sats = dict(satellite_by_date or {})
     pairs: Set[Pair] = set()
@@ -350,7 +435,11 @@ def plan_pairs(dates: Sequence[str], satellite_by_date: Optional[Mapping[str, st
             for j in range(i + 1, min(i + 1 + n_any, len(dates))):
                 pairs.add((dates[i], dates[j]))
     if max_days is not None:
-        pairs = {(a, b) for a, b in pairs if (date.fromisoformat(b) - date.fromisoformat(a)).days <= max_days}
+        pairs = {
+            (a, b)
+            for a, b in pairs
+            if (date.fromisoformat(b) - date.fromisoformat(a)).days <= max_days
+        }
     return sorted(pairs, key=lambda p: (p[1], p[0]))
 
 
@@ -375,12 +464,14 @@ def plan_batches(pairs: Sequence[Pair], dates_per_batch: int = 8) -> List[PairBa
     step = max(1, int(dates_per_batch))
     batches: List[PairBatch] = []
     for k in range(0, len(later), step):
-        window = set(later[k:k + step])
+        window = set(later[k : k + step])
         ps = [p for p in pairs if p[1] in window]
         if ps:
-            batches.append(PairBatch(pairs=ps, dates=sorted({d for p in ps for d in p})))
+            batches.append(
+                PairBatch(pairs=ps, dates=sorted({d for p in ps for d in p}))
+            )
     for i, b in enumerate(batches):
-        future = {d for bb in batches[i + 1:] for p in bb.pairs for d in p}
+        future = {d for bb in batches[i + 1 :] for p in bb.pairs for d in p}
         b.needed_later = sorted(set(b.dates) & future)
     return batches
 
@@ -397,7 +488,11 @@ def is_within(path: PathLike, root: PathLike) -> bool:
         return False
 
 
-def safe_delete(path: PathLike, allowed_roots: Sequence[PathLike], protected: Iterable[PathLike] = ()) -> bool:
+def safe_delete(
+    path: PathLike,
+    allowed_roots: Sequence[PathLike],
+    protected: Iterable[PathLike] = (),
+) -> bool:
     """Delete one regular file, only if it lies inside one of ``allowed_roots`` and is not ``protected``.
 
     Directories are never removed. ``protected`` entries are compared after resolving links, so a link to a

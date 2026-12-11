@@ -64,9 +64,9 @@ from .unwrap import UnwrapResult, multilook
 logger = logging.getLogger("pygeofetch.insar.learned_unwrap")
 
 TWO_PI = 2.0 * np.pi
-ENCODER_STRIDE = 32          # AmbiguityNet's ResNet-34 encoder downsamples by 32
+ENCODER_STRIDE = 32  # AmbiguityNet's ResNet-34 encoder downsamples by 32
 _STEM_KEY = "encoder.stem.0.weight"
-_MIN_ALIGN_PIXELS = 16       # fewest overlap pixels a tile alignment is allowed to rest on
+_MIN_ALIGN_PIXELS = 16  # fewest overlap pixels a tile alignment is allowed to rest on
 
 
 # ---------------------------------------------------------------------------------------------------------
@@ -89,31 +89,45 @@ class LearnedUnwrapConfig:
     k_max: float = 10.0
     batch_size: int = 8
     # trust gates
-    min_coherence: float = 0.3            # pixels below this are never reported as reliable
-    max_k_spread: float = 0.5             # cycles; overlapping tiles that disagree by more are not reliable
-    max_residue_prob: Optional[float] = None   # model's own uncertainty; no default (its calibration is unknown)
-    unreliable_warn_fraction: float = 0.30     # same level SNAPHU's wrapper warns at
-    max_padding_share: float = 0.5        # share of the padded grid that is no-data padding before it is flagged
+    min_coherence: float = 0.3  # pixels below this are never reported as reliable
+    max_k_spread: float = (
+        0.5  # cycles; overlapping tiles that disagree by more are not reliable
+    )
+    max_residue_prob: Optional[float] = (
+        None  # model's own uncertainty; no default (its calibration is unknown)
+    )
+    unreliable_warn_fraction: float = 0.30  # same level SNAPHU's wrapper warns at
+    max_padding_share: float = (
+        0.5  # share of the padded grid that is no-data padding before it is flagged
+    )
     # warnings about inputs the model was not trained for
     warn_median_coherence: float = 0.4
     trained_pixel_m: float = 20.0
     max_pixel_aspect: float = 2.0
-    pixel_scale_tolerance: float = 2.0    # geometric-mean pixel size within [1/x, x] times trained_pixel_m
+    pixel_scale_tolerance: float = (
+        2.0  # geometric-mean pixel size within [1/x, x] times trained_pixel_m
+    )
     # state of validation, set by the user, never by the code
     real_data_validated: bool = False
 
     def __post_init__(self) -> None:
         if self.tile <= 0 or self.tile % ENCODER_STRIDE:
-            raise ValueError(f"tile={self.tile} must be a positive multiple of {ENCODER_STRIDE} (the encoder stride)")
+            raise ValueError(
+                f"tile={self.tile} must be a positive multiple of {ENCODER_STRIDE} (the encoder stride)"
+            )
         if not 0 <= self.overlap < self.tile:
-            raise ValueError(f"overlap={self.overlap} must satisfy 0 <= overlap < tile ({self.tile})")
+            raise ValueError(
+                f"overlap={self.overlap} must satisfy 0 <= overlap < tile ({self.tile})"
+            )
         if self.k_max <= 0:
             raise ValueError("k_max must be positive")
         if self.batch_size < 1:
             raise ValueError("batch_size must be >= 1")
         if not 0.0 <= self.min_coherence <= 1.0:
             raise ValueError("min_coherence must be in [0, 1]")
-        object.__setattr__(self, "multilook_sigmas", tuple(float(s) for s in self.multilook_sigmas))
+        object.__setattr__(
+            self, "multilook_sigmas", tuple(float(s) for s in self.multilook_sigmas)
+        )
 
     @property
     def in_channels(self) -> int:
@@ -130,7 +144,9 @@ def _read_run_config(path: Path) -> Tuple[Dict[str, Any], List[str]]:
     try:
         raw = json.loads(Path(path).read_text())
     except (OSError, ValueError) as exc:
-        raise ModelLoadError("model_load", f"cannot read the run config {path}: {exc}") from exc
+        raise ModelLoadError(
+            "model_load", f"cannot read the run config {path}: {exc}"
+        ) from exc
     fields: Dict[str, Any] = {}
     if "tile" in raw:
         fields["tile"] = int(raw["tile"])
@@ -145,7 +161,10 @@ def _read_run_config(path: Path) -> Tuple[Dict[str, Any], List[str]]:
 
 
 def _discover_run_config(checkpoint: Path) -> Optional[Path]:
-    for cand in (checkpoint.parent / "config.json", checkpoint.parent.parent / "config.json"):
+    for cand in (
+        checkpoint.parent / "config.json",
+        checkpoint.parent.parent / "config.json",
+    ):
         if cand.is_file():
             return cand
     return None
@@ -156,8 +175,11 @@ def _discover_run_config(checkpoint: Path) -> Optional[Path]:
 # ---------------------------------------------------------------------------------------------------------
 
 
-def normalize_amplitude(amplitude: np.ndarray, valid: Optional[np.ndarray] = None,
-                        percentile_clip: Tuple[float, float] = (1.0, 99.0)) -> np.ndarray:
+def normalize_amplitude(
+    amplitude: np.ndarray,
+    valid: Optional[np.ndarray] = None,
+    percentile_clip: Tuple[float, float] = (1.0, 99.0),
+) -> np.ndarray:
     """Log-scale and percentile-clip amplitude to [0, 1]; identical to pyunwrap's when every pixel is valid.
 
     The percentiles are taken over valid pixels only, so a large no-data area does not set the scale.
@@ -171,7 +193,9 @@ def normalize_amplitude(amplitude: np.ndarray, valid: Optional[np.ndarray] = Non
     return np.clip((log_amp - lo) / (hi - lo), 0.0, 1.0).astype(np.float32)
 
 
-def _multilook_channels(psi: np.ndarray, coh: np.ndarray, sigmas: Sequence[float]) -> np.ndarray:
+def _multilook_channels(
+    psi: np.ndarray, coh: np.ndarray, sigmas: Sequence[float]
+) -> np.ndarray:
     """Coherence-weighted Gaussian average of exp(i*psi), real and imaginary part per scale (as in training)."""
     from scipy.ndimage import gaussian_filter
 
@@ -179,19 +203,29 @@ def _multilook_channels(psi: np.ndarray, coh: np.ndarray, sigmas: Sequence[float
     out = []
     for sg in sigmas:
         den = gaussian_filter(w, sg, mode="reflect") + 1e-6
-        out += [gaussian_filter(z.real, sg, mode="reflect") / den, gaussian_filter(z.imag, sg, mode="reflect") / den]
+        out += [
+            gaussian_filter(z.real, sg, mode="reflect") / den,
+            gaussian_filter(z.imag, sg, mode="reflect") / den,
+        ]
     return np.stack(out).astype(np.float32)
 
 
-def build_channels(psi: np.ndarray, coh: np.ndarray, amp: np.ndarray, valid: np.ndarray,
-                   sigmas: Sequence[float] = ()) -> np.ndarray:
+def build_channels(
+    psi: np.ndarray,
+    coh: np.ndarray,
+    amp: np.ndarray,
+    valid: np.ndarray,
+    sigmas: Sequence[float] = (),
+) -> np.ndarray:
     """Stack the network input ``[C, H, W]``: phase/pi, coherence, normalized amplitude (+ multilook channels).
 
     Pixels that are not valid get the no-data convention of the training data: phase 0, coherence 0, amplitude 0.
     """
     psi0 = np.where(valid, psi, 0.0)
     coh0 = np.where(valid, np.clip(coh, 0.0, 1.0), 0.0)
-    amp_n = np.where(valid, normalize_amplitude(np.where(valid, amp, 0.0), valid), 0.0).astype(np.float32)
+    amp_n = np.where(
+        valid, normalize_amplitude(np.where(valid, amp, 0.0), valid), 0.0
+    ).astype(np.float32)
     x = np.stack([(psi0 / np.pi).astype(np.float32), coh0.astype(np.float32), amp_n])
     if sigmas:
         x = np.concatenate([x, _multilook_channels(psi0, coh0, sigmas)], axis=0)
@@ -273,8 +307,10 @@ class TorchPredictor:
         t = torch.from_numpy(np.ascontiguousarray(x, dtype=np.float32)).to(self.device)
         with torch.no_grad():
             out = self.model(t)
-        return (out.k_hat[:, 0].detach().cpu().numpy().astype(np.float32),
-                out.residue_prob[:, 0].detach().cpu().numpy().astype(np.float32))
+        return (
+            out.k_hat[:, 0].detach().cpu().numpy().astype(np.float32),
+            out.residue_prob[:, 0].detach().cpu().numpy().astype(np.float32),
+        )
 
 
 @dataclass
@@ -291,7 +327,9 @@ class UnwrapModel:
         self-test passed: a wrong value rescales every cycle count and fails it. Tile size, overlap and multilook
         scales cannot be checked that way."""
         passed = self.info.get("selftest", {}).get("passed") is True
-        return [a for a in self.info.get("assumed", []) if not (a == "k_max" and passed)]
+        return [
+            a for a in self.info.get("assumed", []) if not (a == "k_max" and passed)
+        ]
 
     @property
     def flags(self) -> List[str]:
@@ -318,8 +356,10 @@ def _import_torch():
         import torch
     except ImportError as exc:
         raise UnwrapDependencyError(
-            "model_load", "torch is not installed; it is needed to run a pyunwrap checkpoint "
-                          "(install a build that matches your hardware from pytorch.org)") from exc
+            "model_load",
+            "torch is not installed; it is needed to run a pyunwrap checkpoint "
+            "(install a build that matches your hardware from pytorch.org)",
+        ) from exc
     return torch
 
 
@@ -328,8 +368,10 @@ def _default_model_factory(cfg: LearnedUnwrapConfig):
         from pyunwrap.models.ambiguity_net import AmbiguityNet
     except ImportError as exc:
         raise UnwrapDependencyError(
-            "model_load", "the pyunwrap package is not importable; it provides the AmbiguityNet class the "
-                          "checkpoint was trained with (install it, or pass model_factory=...)") from exc
+            "model_load",
+            "the pyunwrap package is not importable; it provides the AmbiguityNet class the "
+            "checkpoint was trained with (install it, or pass model_factory=...)",
+        ) from exc
     return AmbiguityNet(in_channels=cfg.in_channels, pretrained=False, k_max=cfg.k_max)
 
 
@@ -337,9 +379,15 @@ def _resolve_device(torch, device: Optional[str]) -> str:
     if device is None:
         return "cuda" if torch.cuda.is_available() else "cpu"
     if device.startswith("cuda") and not torch.cuda.is_available():
-        raise ModelLoadError("model_load", f"device={device!r} was requested but CUDA is not available")
-    if device == "mps" and not (hasattr(torch.backends, "mps") and torch.backends.mps.is_available()):
-        raise ModelLoadError("model_load", "device='mps' was requested but MPS is not available")
+        raise ModelLoadError(
+            "model_load", f"device={device!r} was requested but CUDA is not available"
+        )
+    if device == "mps" and not (
+        hasattr(torch.backends, "mps") and torch.backends.mps.is_available()
+    ):
+        raise ModelLoadError(
+            "model_load", "device='mps' was requested but MPS is not available"
+        )
     return device
 
 
@@ -383,7 +431,8 @@ def load_unwrap_model(
                 "model_load",
                 f"{ckpt.name} could not be read with weights_only=True ({type(exc).__name__}: {exc}). Loading it "
                 f"would run arbitrary code stored in the file; pass allow_unsafe_pickle=True only if you created "
-                f"this checkpoint yourself.") from exc
+                f"this checkpoint yourself.",
+            ) from exc
         try:
             blob = torch.load(ckpt, map_location="cpu", weights_only=False)
         except Exception as exc2:
@@ -399,8 +448,11 @@ def load_unwrap_model(
         raise ModelLoadError("model_load", f"{ckpt.name} does not contain a state dict")
     state = {(k[7:] if k.startswith("module.") else k): v for k, v in state.items()}
     if _STEM_KEY not in state:
-        raise ModelLoadError("model_load", f"{ckpt.name} is not an AmbiguityNet checkpoint "
-                                           f"(no {_STEM_KEY!r}; first keys: {list(state)[:3]})")
+        raise ModelLoadError(
+            "model_load",
+            f"{ckpt.name} is not an AmbiguityNet checkpoint "
+            f"(no {_STEM_KEY!r}; first keys: {list(state)[:3]})",
+        )
     ckpt_channels = int(state[_STEM_KEY].shape[1])
 
     # -- configuration ----------------------------------------------------------------------------------
@@ -410,7 +462,7 @@ def load_unwrap_model(
     else:
         found: Dict[str, Any] = {}
         rc = Path(run_config) if run_config else _discover_run_config(ckpt)
-        if run_config and not rc.is_file():
+        if run_config and not rc.is_file():  # type: ignore[union-attr]
             raise ModelLoadError("model_load", f"run config not found: {rc}")
         embedded = blob.get("config") if isinstance(blob, Mapping) else None
         if rc is not None:
@@ -418,18 +470,28 @@ def load_unwrap_model(
             source = f"run_config:{rc}"
         elif isinstance(embedded, Mapping):
             allowed = set(LearnedUnwrapConfig.__dataclass_fields__)
-            found = {k: v for k, v in embedded.items() if k in allowed and k != "real_data_validated"}
+            found = {
+                k: v
+                for k, v in embedded.items()
+                if k in allowed and k != "real_data_validated"
+            }
             source = "checkpoint"
         else:
             source = "defaults"
         cfg = LearnedUnwrapConfig(**found)
-        assumed = [f for f in ("tile", "overlap", "multilook_sigmas", "k_max") if f not in found]
+        assumed = [
+            f
+            for f in ("tile", "overlap", "multilook_sigmas", "k_max")
+            if f not in found
+        ]
 
     if cfg.in_channels != ckpt_channels:
         msg = f"the configuration implies {cfg.in_channels} input channels but the checkpoint has {ckpt_channels}"
         if ckpt_channels > 3 and not cfg.multilook_sigmas:
-            msg += (f", i.e. {(ckpt_channels - 3) // 2} multilook scale(s) whose sigma values are not recorded in it; "
-                    f"pass LearnedUnwrapConfig(multilook_sigmas=...) with the values used in training")
+            msg += (
+                f", i.e. {(ckpt_channels - 3) // 2} multilook scale(s) whose sigma values are not recorded in it; "
+                f"pass LearnedUnwrapConfig(multilook_sigmas=...) with the values used in training"
+            )
         raise ModelLoadError("model_load", msg)
 
     # -- build and load ---------------------------------------------------------------------------------
@@ -439,36 +501,58 @@ def load_unwrap_model(
     except UnwrapError:
         raise
     except Exception as exc:
-        raise ModelLoadError("model_load", f"cannot build the network: {type(exc).__name__}: {exc}") from exc
+        raise ModelLoadError(
+            "model_load", f"cannot build the network: {type(exc).__name__}: {exc}"
+        ) from exc
     try:
         model.load_state_dict(state, strict=True)
     except RuntimeError as exc:
         # torch puts the useful part (missing / unexpected / size-mismatch keys) after a one-line header
         detail = " ".join(ln.strip() for ln in str(exc).splitlines() if ln.strip())
         raise ModelLoadError(
-            "model_load", f"the checkpoint does not match the network (architecture or pyunwrap version "
-                          f"differs): {detail[:600]}") from exc
+            "model_load",
+            f"the checkpoint does not match the network (architecture or pyunwrap version "
+            f"differs): {detail[:600]}",
+        ) from exc
     model.to(dev).eval()
 
     info: Dict[str, Any] = {
-        "checkpoint": str(ckpt), "sha256": _sha256(ckpt), "device": dev, "config_source": source,
-        "assumed": assumed, "in_channels": ckpt_channels,
+        "checkpoint": str(ckpt),
+        "sha256": _sha256(ckpt),
+        "device": dev,
+        "config_source": source,
+        "assumed": assumed,
+        "in_channels": ckpt_channels,
         "epoch": blob.get("epoch") if isinstance(blob, Mapping) else None,
-        "val_rmse_rad": (float(blob["val_rmse_rad"]) if isinstance(blob, Mapping) and "val_rmse_rad" in blob
-                         and blob["val_rmse_rad"] is not None else None),
+        "val_rmse_rad": (
+            float(blob["val_rmse_rad"])
+            if isinstance(blob, Mapping)
+            and "val_rmse_rad" in blob
+            and blob["val_rmse_rad"] is not None
+            else None
+        ),
     }
     um = UnwrapModel(TorchPredictor(model, dev), cfg, info)
     if selftest != "off":
         info["selftest"] = _selftest(um)
     info["assumed_unverified"] = um.unverified_assumptions
     if um.unverified_assumptions:
-        logger.warning("%s: %s not found in %s - defaults used (tile=%d overlap=%d k_max=%g)", ckpt.name,
-                       ", ".join(um.unverified_assumptions), source, cfg.tile, cfg.overlap, cfg.k_max)
+        logger.warning(
+            "%s: %s not found in %s - defaults used (tile=%d overlap=%d k_max=%g)",
+            ckpt.name,
+            ", ".join(um.unverified_assumptions),
+            source,
+            cfg.tile,
+            cfg.overlap,
+            cfg.k_max,
+        )
     if selftest != "off":
         if not info["selftest"]["passed"]:
-            msg = (f"self-test failed: {info['selftest']['exact_cycle_fraction']:.2f} of the cycles of a synthetic "
-                   f"tile were recovered (need >= {info['selftest']['required']:.2f}); wrong k_max, wrong input "
-                   f"channels or a mismatched checkpoint are the usual causes")
+            msg = (
+                f"self-test failed: {info['selftest']['exact_cycle_fraction']:.2f} of the cycles of a synthetic "
+                f"tile were recovered (need >= {info['selftest']['required']:.2f}); wrong k_max, wrong input "
+                f"channels or a mismatched checkpoint are the usual causes"
+            )
             if selftest == "strict":
                 raise ModelLoadError("model_load", msg)
             logger.warning("%s: %s", ckpt.name, msg)
@@ -486,7 +570,11 @@ def _selftest(um: UnwrapModel, required: float = 0.8) -> Dict[str, Any]:
     n = cfg.tile
     rng = np.random.default_rng(12345)
     yy, xx = np.mgrid[0:n, 0:n].astype(np.float64)
-    bowl = 4.0 * TWO_PI * np.exp(-(((yy - n / 2) ** 2 + (xx - n / 2) ** 2) / (2 * (n / 6.0) ** 2)))
+    bowl = (
+        4.0
+        * TWO_PI
+        * np.exp(-(((yy - n / 2) ** 2 + (xx - n / 2) ** 2) / (2 * (n / 6.0) ** 2)))
+    )
     ramp = 1.5 * TWO_PI * (xx / n)
     truth = bowl + ramp
     psi = np.angle(np.exp(1j * (truth + rng.normal(0, 0.15, truth.shape))))
@@ -497,12 +585,20 @@ def _selftest(um: UnwrapModel, required: float = 0.8) -> Dict[str, Any]:
     try:
         k, _ = um.predictor(x[None])
     except Exception as exc:  # noqa: BLE001 - reported, not hidden
-        return {"passed": False, "exact_cycle_fraction": 0.0, "required": required,
-                "error": f"{type(exc).__name__}: {exc}"}
+        return {
+            "passed": False,
+            "exact_cycle_fraction": 0.0,
+            "required": required,
+            "error": f"{type(exc).__name__}: {exc}",
+        }
     k = np.asarray(k[0], dtype=np.float64)
-    k = k - np.round(np.median(k - k_true))                     # a whole-cycle constant is not an error
+    k = k - np.round(np.median(k - k_true))  # a whole-cycle constant is not an error
     frac = float(np.mean(k == k_true))
-    return {"passed": bool(frac >= required), "exact_cycle_fraction": frac, "required": required}
+    return {
+        "passed": bool(frac >= required),
+        "exact_cycle_fraction": frac,
+        "required": required,
+    }
 
 
 # ---------------------------------------------------------------------------------------------------------
@@ -510,8 +606,11 @@ def _selftest(um: UnwrapModel, required: float = 0.8) -> Dict[str, Any]:
 # ---------------------------------------------------------------------------------------------------------
 
 
-def unwrap_diagnostics(unwrapped: np.ndarray, wrapped: Optional[np.ndarray] = None,
-                       mask: Optional[np.ndarray] = None) -> Dict[str, float]:
+def unwrap_diagnostics(
+    unwrapped: np.ndarray,
+    wrapped: Optional[np.ndarray] = None,
+    mask: Optional[np.ndarray] = None,
+) -> Dict[str, float]:
     """Consistency checks that work for any unwrapper's output (SNAPHU or learned), so they can be compared.
 
     ``gradient_violation_fraction``: share of neighbouring pixel pairs, both inside ``mask``, whose unwrapped
@@ -527,7 +626,9 @@ def unwrap_diagnostics(unwrapped: np.ndarray, wrapped: Optional[np.ndarray] = No
     for ax in (0, 1):
         a = np.take(u, range(0, u.shape[ax] - 1), axis=ax)
         b = np.take(u, range(1, u.shape[ax]), axis=ax)
-        ma = np.take(m, range(0, u.shape[ax] - 1), axis=ax) & np.take(m, range(1, u.shape[ax]), axis=ax)
+        ma = np.take(m, range(0, u.shape[ax] - 1), axis=ax) & np.take(
+            m, range(1, u.shape[ax]), axis=ax
+        )
         n_pairs += int(ma.sum())
         n_bad += int((np.abs(b - a)[ma] > np.pi).sum())
     out["gradient_pairs"] = float(n_pairs)
@@ -548,19 +649,32 @@ def unwrap_diagnostics(unwrapped: np.ndarray, wrapped: Optional[np.ndarray] = No
 class LearnedUnwrapResult(UnwrapResult):
     """``UnwrapResult`` plus the model's own maps. ``conncomp`` is 0 where the result is not trusted."""
 
-    ambiguity_map: Any = None      # integer cycle map k
-    residue_prob: Any = None       # the model's uncertainty, blended over tiles
-    k_spread: Any = None           # std of k between overlapping tiles after alignment, cycles
+    ambiguity_map: Any = None  # integer cycle map k
+    residue_prob: Any = None  # the model's uncertainty, blended over tiles
+    k_spread: Any = None  # std of k between overlapping tiles after alignment, cycles
 
-    def save(self, output_dir: Union[str, Path], save_png: bool = False, mask_unreliable: bool = True) -> Dict[str, Path]:
-        paths = super().save(output_dir, save_png=save_png, mask_unreliable=mask_unreliable)
+    def save(
+        self,
+        output_dir: Union[str, Path],
+        save_png: bool = False,
+        mask_unreliable: bool = True,
+    ) -> Dict[str, Path]:
+        paths = super().save(
+            output_dir, save_png=save_png, mask_unreliable=mask_unreliable
+        )
         import rasterio
 
         out = Path(output_dir)
         base = {
-            "driver": "GTiff", "count": 1, "height": self.unwrapped_phase.shape[0],
-            "width": self.unwrapped_phase.shape[1], "crs": self.profile.get("crs"),
-            "transform": self.profile.get("transform"), "compress": "deflate", "dtype": "float32", "nodata": -9999.0,
+            "driver": "GTiff",
+            "count": 1,
+            "height": self.unwrapped_phase.shape[0],
+            "width": self.unwrapped_phase.shape[1],
+            "crs": self.profile.get("crs"),
+            "transform": self.profile.get("transform"),
+            "compress": "deflate",
+            "dtype": "float32",
+            "nodata": -9999.0,
         }
         for name in ("ambiguity_map", "residue_prob", "k_spread"):
             arr = getattr(self, name)
@@ -568,7 +682,9 @@ class LearnedUnwrapResult(UnwrapResult):
                 continue
             path = out / f"{name}.tif"
             with rasterio.open(path, "w", **base) as dst:
-                dst.write(np.nan_to_num(np.asarray(arr, np.float32), nan=-9999.0)[np.newaxis])
+                dst.write(
+                    np.nan_to_num(np.asarray(arr, np.float32), nan=-9999.0)[np.newaxis]
+                )
             paths[name] = path
         return paths
 
@@ -581,15 +697,19 @@ class LearnedUnwrapResult(UnwrapResult):
 def _as_wrapped_phase(interferogram: Any) -> np.ndarray:
     arr = np.asarray(interferogram)
     if arr.ndim != 2:
-        raise InputError("unwrap_inputs", f"the interferogram must be 2-D, got shape {arr.shape}")
+        raise InputError(
+            "unwrap_inputs", f"the interferogram must be 2-D, got shape {arr.shape}"
+        )
     if np.iscomplexobj(arr):
         return np.angle(arr).astype(np.float64)
     arr = arr.astype(np.float64)
     finite = np.isfinite(arr)
     if finite.any() and float(np.abs(arr[finite]).max()) > np.pi + 1e-3:
         raise InputError(
-            "unwrap_inputs", f"real-valued input must be wrapped phase in [-pi, pi]; its largest magnitude is "
-                             f"{float(np.abs(arr[finite]).max()):.3f} rad (already unwrapped, or in degrees?)")
+            "unwrap_inputs",
+            f"real-valued input must be wrapped phase in [-pi, pi]; its largest magnitude is "
+            f"{float(np.abs(arr[finite]).max()):.3f} rad (already unwrapped, or in degrees?)",
+        )
     return arr
 
 
@@ -608,7 +728,9 @@ class LearnedUnwrapper:
         self.config = model.config
 
     @classmethod
-    def from_checkpoint(cls, checkpoint: Union[str, Path], **kwargs: Any) -> "LearnedUnwrapper":
+    def from_checkpoint(
+        cls, checkpoint: Union[str, Path], **kwargs: Any
+    ) -> "LearnedUnwrapper":
         return cls(load_unwrap_model(checkpoint, **kwargs))
 
     # -- core -------------------------------------------------------------------------------------------
@@ -618,8 +740,10 @@ class LearnedUnwrapper:
         t = self.config.tile
         i = 0
         while i < len(tiles):
-            chunk = tiles[i:i + bs]
-            batch = np.stack([x[:, s.row:s.row + t, s.col:s.col + t] for s in chunk])
+            chunk = tiles[i : i + bs]
+            batch = np.stack(
+                [x[:, s.row : s.row + t, s.col : s.col + t] for s in chunk]
+            )
             try:
                 k, r = self.model.predictor(batch)
             except RuntimeError as exc:
@@ -627,35 +751,54 @@ class LearnedUnwrapper:
                     bs = max(1, bs // 2)
                     logger.warning("out of memory; batch size reduced to %d", bs)
                     continue
-                raise UnwrapError("unwrap", f"the network failed on tiles {i}-{i + len(chunk) - 1}: "
-                                            f"{type(exc).__name__}: {exc}") from exc
+                raise UnwrapError(
+                    "unwrap",
+                    f"the network failed on tiles {i}-{i + len(chunk) - 1}: "
+                    f"{type(exc).__name__}: {exc}",
+                ) from exc
             except Exception as exc:  # noqa: BLE001
-                raise UnwrapError("unwrap", f"the network failed on tiles {i}-{i + len(chunk) - 1}: "
-                                            f"{type(exc).__name__}: {exc}") from exc
+                raise UnwrapError(
+                    "unwrap",
+                    f"the network failed on tiles {i}-{i + len(chunk) - 1}: "
+                    f"{type(exc).__name__}: {exc}",
+                ) from exc
             k, r = np.asarray(k, dtype=np.float64), np.asarray(r, dtype=np.float64)
             if k.shape != (len(chunk), t, t) or r.shape != k.shape:
-                raise UnwrapError("unwrap", f"the network returned shapes {k.shape}/{r.shape}, expected "
-                                            f"{(len(chunk), t, t)}")
+                raise UnwrapError(
+                    "unwrap",
+                    f"the network returned shapes {k.shape}/{r.shape}, expected "
+                    f"{(len(chunk), t, t)}",
+                )
             if not (np.isfinite(k).all() and np.isfinite(r).all()):
-                raise UnwrapError("unwrap", f"the network returned non-finite values for tiles "
-                                            f"{i}-{i + len(chunk) - 1}")
+                raise UnwrapError(
+                    "unwrap",
+                    f"the network returned non-finite values for tiles "
+                    f"{i}-{i + len(chunk) - 1}",
+                )
             for s, kk, rr in zip(chunk, k, r):
                 yield s, kk, rr
             i += len(chunk)
 
-    def predict_k(self, psi: np.ndarray, coh: np.ndarray, amp: np.ndarray, valid: np.ndarray) -> Dict[str, Any]:
+    def predict_k(
+        self, psi: np.ndarray, coh: np.ndarray, amp: np.ndarray, valid: np.ndarray
+    ) -> Dict[str, Any]:
         """Integer cycle map for one scene, tiles aligned and blended. Returns arrays cropped to the scene."""
         cfg = self.config
         H, W = psi.shape
         x = build_channels(psi, coh, amp, valid, cfg.multilook_sigmas)
         Hp, Wp = max(H, cfg.tile), max(W, cfg.tile)
-        if (Hp, Wp) != (H, W):                                     # scenes smaller than a tile: no-data padding
+        if (Hp, Wp) != (H, W):  # scenes smaller than a tile: no-data padding
             x = np.pad(x, ((0, 0), (0, Hp - H), (0, Wp - W)))
         vpad = np.pad(valid, ((0, Hp - H), (0, Wp - W)))
-        cpad = np.pad(np.where(valid, np.clip(coh, 0, 1), 0.0), ((0, Hp - H), (0, Wp - W)))
+        cpad = np.pad(
+            np.where(valid, np.clip(coh, 0, 1), 0.0), ((0, Hp - H), (0, Wp - W))
+        )
 
-        tiles = [s for s in tile_grid((Hp, Wp), cfg.tile, cfg.overlap)
-                 if vpad[s.row:s.row + s.height, s.col:s.col + s.width].any()]
+        tiles = [
+            s
+            for s in tile_grid((Hp, Wp), cfg.tile, cfg.overlap)
+            if vpad[s.row : s.row + s.height, s.col : s.col + s.width].any()
+        ]
         k_acc, k2_acc, r_acc, w_acc = (np.zeros((Hp, Wp)) for _ in range(4))
         n_unaligned = 0
         first = True
@@ -663,11 +806,15 @@ class LearnedUnwrapper:
             rs, cs = slice(s.row, s.row + s.height), slice(s.col, s.col + s.width)
             w_old = w_acc[rs, cs]
             if not first:
-                trusted = (w_old > 0.3) & vpad[rs, cs] & (cpad[rs, cs] >= cfg.min_coherence)
+                trusted = (
+                    (w_old > 0.3) & vpad[rs, cs] & (cpad[rs, cs] >= cfg.min_coherence)
+                )
                 if trusted.sum() < _MIN_ALIGN_PIXELS:
                     trusted = (w_old > 0.3) & vpad[rs, cs]
                 if trusted.sum() >= _MIN_ALIGN_PIXELS:
-                    k = k - np.round(np.median(k[trusted] - k_acc[rs, cs][trusted] / w_old[trusted]))
+                    k = k - np.round(
+                        np.median(k[trusted] - k_acc[rs, cs][trusted] / w_old[trusted])
+                    )
                 else:
                     n_unaligned += 1
             first = False
@@ -678,11 +825,15 @@ class LearnedUnwrapper:
             w_acc[rs, cs] += wt
         w = np.clip(w_acc, 1e-8, None)
         k_mean = k_acc / w
-        spread = np.sqrt(np.clip(k2_acc / w - k_mean ** 2, 0.0, None))
+        spread = np.sqrt(np.clip(k2_acc / w - k_mean**2, 0.0, None))
         k_int = np.round(k_mean)
         return {
-            "k": k_int[:H, :W], "residue": (r_acc / w)[:H, :W], "spread": spread[:H, :W],
-            "n_tiles": len(tiles), "n_unaligned": n_unaligned, "pad_share": 1.0 - (H * W) / float(Hp * Wp),
+            "k": k_int[:H, :W],
+            "residue": (r_acc / w)[:H, :W],
+            "spread": spread[:H, :W],
+            "n_tiles": len(tiles),
+            "n_unaligned": n_unaligned,
+            "pad_share": 1.0 - (H * W) / float(Hp * Wp),
         }
 
     # -- public API -------------------------------------------------------------------------------------
@@ -713,19 +864,32 @@ class LearnedUnwrapper:
         q = QualityRecord(on_error="raise")
         for f in self.model.flags:
             q.flag(f)
-        q.ok("model", f"{Path(self.model.info.get('checkpoint', 'model')).name} on {self.model.info.get('device', '?')}",
-             **{k: self.model.info.get(k) for k in ("sha256", "epoch", "config_source") if self.model.info.get(k) is not None})
+        q.ok(
+            "model",
+            f"{Path(self.model.info.get('checkpoint', 'model')).name} on {self.model.info.get('device', '?')}",
+            **{
+                k: self.model.info.get(k)
+                for k in ("sha256", "epoch", "config_source")
+                if self.model.info.get(k) is not None
+            },
+        )
 
         # -- inputs -------------------------------------------------------------------------------------
         t0 = time.time()
         psi = _as_wrapped_phase(interferogram)
         coh = np.asarray(coherence, dtype=np.float64)
         if coh.shape != psi.shape:
-            raise InputError("unwrap_inputs", f"coherence shape {coh.shape} differs from the interferogram {psi.shape}")
+            raise InputError(
+                "unwrap_inputs",
+                f"coherence shape {coh.shape} differs from the interferogram {psi.shape}",
+            )
         if amplitude is not None:
             amp = np.asarray(amplitude, dtype=np.float64)
             if amp.shape != psi.shape:
-                raise InputError("unwrap_inputs", f"amplitude shape {amp.shape} differs from the interferogram {psi.shape}")
+                raise InputError(
+                    "unwrap_inputs",
+                    f"amplitude shape {amp.shape} differs from the interferogram {psi.shape}",
+                )
         elif np.iscomplexobj(np.asarray(interferogram)):
             amp = np.abs(np.asarray(interferogram))
         else:
@@ -735,32 +899,51 @@ class LearnedUnwrapper:
         if mask is not None:
             m = np.asarray(mask, dtype=bool)
             if m.shape != psi.shape:
-                raise InputError("unwrap_inputs", f"mask shape {m.shape} differs from the interferogram {psi.shape}")
+                raise InputError(
+                    "unwrap_inputs",
+                    f"mask shape {m.shape} differs from the interferogram {psi.shape}",
+                )
             valid &= m
         if not valid.any():
-            raise InputError("unwrap_inputs", "no valid pixel (everything is NaN or masked)")
-        q.ok("inputs", f"{psi.shape[0]}x{psi.shape[1]} px, {100 * valid.mean():.1f}% valid")
+            raise InputError(
+                "unwrap_inputs", "no valid pixel (everything is NaN or masked)"
+            )
+        q.ok(
+            "inputs",
+            f"{psi.shape[0]}x{psi.shape[1]} px, {100 * valid.mean():.1f}% valid",
+        )
 
         med_coh = float(np.median(np.clip(coh[valid], 0, 1)))
         if med_coh < cfg.warn_median_coherence:
             q.flag("low_coherence_scene")
-            q.ok("coherence", f"median coherence {med_coh:.2f} < {cfg.warn_median_coherence:.2f}: below the range "
-                              f"this model was shown to work in")
+            q.ok(
+                "coherence",
+                f"median coherence {med_coh:.2f} < {cfg.warn_median_coherence:.2f}: below the range "
+                f"this model was shown to work in",
+            )
         else:
             q.ok("coherence", f"median coherence {med_coh:.2f}")
 
         if pixel_size_m is None:
-            q.skipped("pixel_geometry", "pixel size not supplied; the model was trained on square "
-                                        f"{cfg.trained_pixel_m:g} m pixels and this was not checked")
+            q.skipped(
+                "pixel_geometry",
+                "pixel size not supplied; the model was trained on square "
+                f"{cfg.trained_pixel_m:g} m pixels and this was not checked",
+            )
         else:
             az, rg = float(pixel_size_m[0]), float(pixel_size_m[1])
             aspect = max(az, rg) / max(min(az, rg), 1e-9)
             gm = float(np.sqrt(az * rg))
             ratio = gm / cfg.trained_pixel_m
-            if aspect > cfg.max_pixel_aspect or not (1.0 / cfg.pixel_scale_tolerance <= ratio <= cfg.pixel_scale_tolerance):
+            if aspect > cfg.max_pixel_aspect or not (
+                1.0 / cfg.pixel_scale_tolerance <= ratio <= cfg.pixel_scale_tolerance
+            ):
                 q.flag("pixel_geometry_outside_training")
-                q.ok("pixel_geometry", f"pixels {az:.0f} x {rg:.0f} m (aspect {aspect:.1f}:1, {gm:.0f} m geometric "
-                                       f"mean) vs {cfg.trained_pixel_m:g} m square in training")
+                q.ok(
+                    "pixel_geometry",
+                    f"pixels {az:.0f} x {rg:.0f} m (aspect {aspect:.1f}:1, {gm:.0f} m geometric "
+                    f"mean) vs {cfg.trained_pixel_m:g} m square in training",
+                )
             else:
                 q.ok("pixel_geometry", f"pixels {az:.0f} x {rg:.0f} m")
 
@@ -769,21 +952,33 @@ class LearnedUnwrapper:
         k = out["k"]
         if out["pad_share"] > cfg.max_padding_share:
             q.flag("heavy_padding")
-            q.ok("padding", f"{100 * out['pad_share']:.0f}% of the padded grid is no-data padding (grid {psi.shape} on "
-                            f"a {cfg.tile} px tile); the network sees mostly empty input")
+            q.ok(
+                "padding",
+                f"{100 * out['pad_share']:.0f}% of the padded grid is no-data padding (grid {psi.shape} on "
+                f"a {cfg.tile} px tile); the network sees mostly empty input",
+            )
         else:
             q.ok("padding", f"{100 * out['pad_share']:.0f}% padding")
         phi = np.where(valid, psi, 0.0) + TWO_PI * k
-        offset = int(np.round(np.median(phi[valid]) / TWO_PI))   # a global whole-cycle constant is arbitrary; keep phi near 0
+        offset = int(
+            np.round(np.median(phi[valid]) / TWO_PI)
+        )  # a global whole-cycle constant is arbitrary; keep phi near 0
         k = k - offset
         phi = phi - TWO_PI * offset
         unwrapped = np.where(valid, phi, np.nan)
         if out["n_unaligned"]:
             q.flag("tiles_unaligned")
-            q.ok("tile_alignment", f"{out['n_unaligned']} of {out['n_tiles']} tiles had no usable overlap with "
-                                   f"already-merged tiles, so their absolute cycle count is arbitrary")
+            q.ok(
+                "tile_alignment",
+                f"{out['n_unaligned']} of {out['n_tiles']} tiles had no usable overlap with "
+                f"already-merged tiles, so their absolute cycle count is arbitrary",
+            )
         else:
-            q.ok("tile_alignment", f"{out['n_tiles']} tiles aligned", n_tiles=out["n_tiles"])
+            q.ok(
+                "tile_alignment",
+                f"{out['n_tiles']} tiles aligned",
+                n_tiles=out["n_tiles"],
+            )
 
         # -- trust --------------------------------------------------------------------------------------
         good = valid & (coh >= cfg.min_coherence) & (out["spread"] <= cfg.max_k_spread)
@@ -793,42 +988,80 @@ class LearnedUnwrapper:
         reliable_fraction = float(np.mean(conncomp > 0))
         if (1.0 - reliable_fraction) > cfg.unreliable_warn_fraction:
             q.flag("high_unreliable_fraction")
-            logger.warning("%.1f%% of pixels are not reliable", 100 * (1 - reliable_fraction))
-        q.ok("reliability", f"{100 * reliable_fraction:.1f}% of pixels reliable "
-                            f"(coherence >= {cfg.min_coherence:g}, tile spread <= {cfg.max_k_spread:g} cycles)")
+            logger.warning(
+                "%.1f%% of pixels are not reliable", 100 * (1 - reliable_fraction)
+            )
+        q.ok(
+            "reliability",
+            f"{100 * reliable_fraction:.1f}% of pixels reliable "
+            f"(coherence >= {cfg.min_coherence:g}, tile spread <= {cfg.max_k_spread:g} cycles)",
+        )
         diag = unwrap_diagnostics(unwrapped, psi, conncomp > 0)
         if diag.get("wrap_error_max", 0.0) > 1e-6:
-            raise UnwrapError("unwrap", f"internal check failed: wrap(unwrapped - wrapped) reaches "
-                                        f"{diag['wrap_error_max']:.2e} rad")
-        q.ok("consistency", f"{100 * diag['gradient_violation_fraction']:.2f}% of neighbouring pairs differ by > pi"
-             if np.isfinite(diag["gradient_violation_fraction"]) else "no reliable neighbouring pairs")
+            raise UnwrapError(
+                "unwrap",
+                f"internal check failed: wrap(unwrapped - wrapped) reaches "
+                f"{diag['wrap_error_max']:.2e} rad",
+            )
+        q.ok(
+            "consistency",
+            (
+                f"{100 * diag['gradient_violation_fraction']:.2f}% of neighbouring pairs differ by > pi"
+                if np.isfinite(diag["gradient_violation_fraction"])
+                else "no reliable neighbouring pairs"
+            ),
+        )
 
         scaled = dict(profile)
         if looks_azimuth > 1 or looks_range > 1:
             if scaled.get("transform") is not None:
                 from rasterio.transform import Affine
 
-                scaled["transform"] = scaled["transform"] * Affine.scale(looks_range, looks_azimuth)
+                scaled["transform"] = scaled["transform"] * Affine.scale(
+                    looks_range, looks_azimuth
+                )
         scaled["height"], scaled["width"] = unwrapped.shape
 
         meta = {
-            "method": "pyunwrap-ambiguitynet", "model": dict(self.model.info), "config": cfg.to_dict(),
-            "diagnostics": diag, "quality": q.to_dict(), "seconds": time.time() - t0,
-            "tiles": {"n": out["n_tiles"], "unaligned": out["n_unaligned"]}, "k_offset_removed": offset,
+            "method": "pyunwrap-ambiguitynet",
+            "model": dict(self.model.info),
+            "config": cfg.to_dict(),
+            "diagnostics": diag,
+            "quality": q.to_dict(),
+            "seconds": time.time() - t0,
+            "tiles": {"n": out["n_tiles"], "unaligned": out["n_unaligned"]},
+            "k_offset_removed": offset,
             "median_coherence": med_coh,
         }
         return LearnedUnwrapResult(
-            unwrapped_phase=unwrapped.astype(np.float32), conncomp=conncomp, coherence=np.asarray(coherence),
-            profile=scaled, reference_date=reference_date, secondary_date=secondary_date, nlooks=nlooks,
-            cost_mode="learned", init_method="ambiguitynet", reliable_fraction=reliable_fraction, metadata=meta,
-            ambiguity_map=k.astype(np.int16), residue_prob=out["residue"].astype(np.float32),
+            unwrapped_phase=unwrapped.astype(np.float32),
+            conncomp=conncomp,
+            coherence=np.asarray(coherence),
+            profile=scaled,
+            reference_date=reference_date,
+            secondary_date=secondary_date,
+            nlooks=nlooks,
+            cost_mode="learned",
+            init_method="ambiguitynet",
+            reliable_fraction=reliable_fraction,
+            metadata=meta,
+            ambiguity_map=k.astype(np.int16),
+            residue_prob=out["residue"].astype(np.float32),
             k_spread=out["spread"].astype(np.float32),
         )
 
-    def unwrap(self, interferogram: Any, coherence: Any, amplitude: Optional[Any] = None,
-               mask: Optional[Any] = None, **kwargs: Any) -> Tuple[np.ndarray, np.ndarray]:
+    def unwrap(
+        self,
+        interferogram: Any,
+        coherence: Any,
+        amplitude: Optional[Any] = None,
+        mask: Optional[Any] = None,
+        **kwargs: Any,
+    ) -> Tuple[np.ndarray, np.ndarray]:
         """``(unwrapped, conncomp)`` like ``PhaseUnwrapper.unwrap``."""
-        res = self.unwrap_pair(interferogram, coherence, {}, amplitude=amplitude, mask=mask, **kwargs)
+        res = self.unwrap_pair(
+            interferogram, coherence, {}, amplitude=amplitude, mask=mask, **kwargs
+        )
         return res.unwrapped_phase, res.conncomp
 
     @staticmethod
@@ -861,7 +1094,9 @@ def unwrap_interferograms(
     nlooks: float = 1.0,
     on_error: str = "raise",
     min_region_size: int = 100,
-) -> Tuple[Dict[Tuple[str, str], LearnedUnwrapResult], Dict[Tuple[str, str], Exception]]:
+) -> Tuple[
+    Dict[Tuple[str, str], LearnedUnwrapResult], Dict[Tuple[str, str], Exception]
+]:
     """Unwrap every pair of a stack with a ``LearnedUnwrapper`` or a ``HybridUnwrapper``.
 
     ``nlooks``: equivalent number of looks of the arrays handed to the unwrapper (SNAPHU's statistical model uses it;
@@ -885,18 +1120,54 @@ def unwrap_interferograms(
     for pair, ifg in interferograms.items():
         try:
             cplx = np.asarray(ifg.interferogram)
-            src = cplx if phases is None or pair not in phases else np.asarray(phases[pair])
+            src = (
+                cplx
+                if phases is None or pair not in phases
+                else np.asarray(phases[pair])
+            )
             phase = np.angle(src) if np.iscomplexobj(src) else src
-            phase_ml = multilook(phase, la, lr, wrapped_phase=True) if (la > 1 or lr > 1) else phase
-            coh_ml = multilook(np.asarray(ifg.coherence), la, lr, wrapped_phase=False) if (la > 1 or lr > 1) else ifg.coherence
-            amp_ml = multilook(np.abs(cplx), la, lr, wrapped_phase=False) if (la > 1 or lr > 1) else np.abs(cplx)
-            px = None if native_pixel_m is None else (native_pixel_m[0] * la, native_pixel_m[1] * lr)
+            phase_ml = (
+                multilook(phase, la, lr, wrapped_phase=True)
+                if (la > 1 or lr > 1)
+                else phase
+            )
+            coh_ml = (
+                multilook(np.asarray(ifg.coherence), la, lr, wrapped_phase=False)
+                if (la > 1 or lr > 1)
+                else ifg.coherence
+            )
+            amp_ml = (
+                multilook(np.abs(cplx), la, lr, wrapped_phase=False)
+                if (la > 1 or lr > 1)
+                else np.abs(cplx)
+            )
+            px = (
+                None
+                if native_pixel_m is None
+                else (native_pixel_m[0] * la, native_pixel_m[1] * lr)
+            )
             results[pair] = unwrapper.unwrap_pair(
-                phase_ml, coh_ml, ifg.profile, reference_date=pair[0], secondary_date=pair[1], nlooks=nlooks,
-                looks_azimuth=la, looks_range=lr, amplitude=amp_ml, pixel_size_m=px, min_region_size=min_region_size)
+                phase_ml,
+                coh_ml,
+                ifg.profile,
+                reference_date=pair[0],
+                secondary_date=pair[1],
+                nlooks=nlooks,
+                looks_azimuth=la,
+                looks_range=lr,
+                amplitude=amp_ml,
+                pixel_size_m=px,
+                min_region_size=min_region_size,
+            )
             r = results[pair]
-            logger.info("%s -> %s: %s, reliable %.1f%%, %.1f s", pair[0], pair[1], r.unwrapped_phase.shape,
-                        100 * r.reliable_fraction, r.metadata["seconds"])
+            logger.info(
+                "%s -> %s: %s, reliable %.1f%%, %.1f s",
+                pair[0],
+                pair[1],
+                r.unwrapped_phase.shape,
+                100 * r.reliable_fraction,
+                r.metadata["seconds"],
+            )
         except Exception as exc:  # noqa: BLE001 - policy decides
             if on_error == "raise":
                 raise

@@ -38,6 +38,7 @@ NODATA = 255
 
 # ── metrics from a matrix ────────────────────────────────────────────────
 
+
 def metrics(cm, labels: Sequence) -> dict:
     """
     Accuracy measures of a confusion matrix (rows map, columns reference;
@@ -50,10 +51,12 @@ def metrics(cm, labels: Sequence) -> dict:
     cm = np.asarray(cm, float)
     n = cm.sum()
     if n <= 0:
-        raise ValueError("the confusion matrix is empty: no pixel is valid in both maps")
+        raise ValueError(
+            "the confusion matrix is empty: no pixel is valid in both maps"
+        )
     diag, rows, cols = np.diag(cm), cm.sum(1), cm.sum(0)
     oa = diag.sum() / n
-    pe = (rows * cols).sum() / n ** 2
+    pe = (rows * cols).sum() / n**2
     kappa = (oa - pe) / (1 - pe) if pe < 1 else float("nan")
 
     def ratio(a, b):
@@ -63,14 +66,17 @@ def metrics(cm, labels: Sequence) -> dict:
     for i, lab in enumerate(labels):
         ua, pa = ratio(diag[i], rows[i]), ratio(diag[i], cols[i])
         per[str(lab)] = {
-            "users_accuracy": ua, "producers_accuracy": pa,
-            "precision": ua, "recall": pa,
+            "users_accuracy": ua,
+            "producers_accuracy": pa,
+            "precision": ua,
+            "recall": pa,
             "f1": ratio(2 * diag[i], rows[i] + cols[i]),
             "iou": ratio(diag[i], rows[i] + cols[i] - diag[i]),
             "commission_error": 1 - ua if ua == ua else ua,
             "omission_error": 1 - pa if pa == pa else pa,
             "bias": ratio(rows[i], cols[i]),
-            "map_total": float(rows[i]), "reference_total": float(cols[i]),
+            "map_total": float(rows[i]),
+            "reference_total": float(cols[i]),
         }
     out = {"overall_accuracy": float(oa), "kappa": float(kappa), "classes": per}
     if len(labels) == 2:  # Matthews correlation for the binary case
@@ -81,6 +87,7 @@ def metrics(cm, labels: Sequence) -> dict:
 
 
 # ── wall-to-wall ─────────────────────────────────────────────────────────
+
 
 def _labels_of(arr, classes, nodata):
     """Integer label index per pixel (-1 = excluded) and the label names."""
@@ -99,9 +106,18 @@ def _labels_of(arr, classes, nodata):
     return idx, names
 
 
-def assess(prediction, reference, *, prediction_classes: Optional[dict] = None,
-           reference_classes: Optional[dict] = None, exclude=None, nodata=NODATA,
-           output=None, agreement_output=None, positive: Optional[str] = None):
+def assess(
+    prediction,
+    reference,
+    *,
+    prediction_classes: Optional[dict] = None,
+    reference_classes: Optional[dict] = None,
+    exclude=None,
+    nodata=NODATA,
+    output=None,
+    agreement_output=None,
+    positive: Optional[str] = None,
+):
     """
     Compare ``prediction`` with ``reference`` (put on the prediction grid,
     nearest neighbour).
@@ -157,11 +173,16 @@ def assess(prediction, reference, *, prediction_classes: Optional[dict] = None,
         excluded = int((use & ex_bad).sum())
         use &= ~ex_bad
     k = len(p_names)
-    area = ground_areas(grid.transform, grid.crs, grid.shape) / 1e6 if grid.crs else None
+    area = (
+        ground_areas(grid.transform, grid.crs, grid.shape) / 1e6 if grid.crs else None
+    )
     flat = p_idx[use] * k + r_idx[use]
     cm_px = np.bincount(flat, minlength=k * k).reshape(k, k)
-    cm_km2 = (np.bincount(flat, weights=area[use], minlength=k * k).reshape(k, k)
-              if area is not None else cm_px.astype(float))
+    cm_km2 = (
+        np.bincount(flat, weights=area[use], minlength=k * k).reshape(k, k)
+        if area is not None
+        else cm_px.astype(float)
+    )
     m = metrics(cm_km2, p_names)
     agree_path = None
     if agreement_output is not None:
@@ -169,7 +190,9 @@ def assess(prediction, reference, *, prediction_classes: Optional[dict] = None,
 
         if positive is None:
             if k != 2:
-                raise ValueError("agreement_output needs positive= with more than two classes")
+                raise ValueError(
+                    "agreement_output needs positive= with more than two classes"
+                )
             positive = p_names[1]
         if positive not in p_names:
             raise ValueError(f"positive {positive!r} is not one of {p_names}")
@@ -182,15 +205,31 @@ def assess(prediction, reference, *, prediction_classes: Optional[dict] = None,
         ag[use & ~mp & rp] = 3
         agree_path = Path(agreement_output)
         agree_path.parent.mkdir(parents=True, exist_ok=True)
-        with _rio.open(agree_path, "w", driver="GTiff", height=grid.shape[0],
-                       width=grid.shape[1], count=1, dtype="uint8", crs=grid.crs,
-                       transform=grid.transform, nodata=NODATA, compress="deflate") as dst:
+        with _rio.open(
+            agree_path,
+            "w",
+            driver="GTiff",
+            height=grid.shape[0],
+            width=grid.shape[1],
+            count=1,
+            dtype="uint8",
+            crs=grid.crs,
+            transform=grid.transform,
+            nodata=NODATA,
+            compress="deflate",
+        ) as dst:
             dst.write(ag, 1)
-            dst.update_tags(CLASSES="0 neither, 1 both, 2 map only, 3 reference only, "
-                                    "255 not compared", POSITIVE=positive)
+            dst.update_tags(
+                CLASSES="0 neither, 1 both, 2 map only, 3 reference only, "
+                "255 not compared",
+                POSITIVE=positive,
+            )
     meta = {
-        "labels": p_names, "matrix_km2": cm_km2.tolist(), "matrix_pixels": cm_px.tolist(),
-        "convention": "rows map, columns reference", **m,
+        "labels": p_names,
+        "matrix_km2": cm_km2.tolist(),
+        "matrix_pixels": cm_px.tolist(),
+        "convention": "rows map, columns reference",
+        **m,
         "pixels_compared": int(use.sum()),
         "pixels_no_data_map": int(((p_idx < 0) & np.isfinite(ref)).sum()),
         "pixels_no_data_reference": int(((r_idx < 0) & (p_idx >= 0)).sum()),
@@ -202,23 +241,50 @@ def assess(prediction, reference, *, prediction_classes: Optional[dict] = None,
         out = Path(output)
         out.parent.mkdir(parents=True, exist_ok=True)
         out.write_text(json.dumps(meta, indent=2))
-    logger.info("Accuracy: OA %.4f, kappa %.4f over %d pixels", m["overall_accuracy"],
-                m["kappa"], meta["pixels_compared"])
+    logger.info(
+        "Accuracy: OA %.4f, kappa %.4f over %d pixels",
+        m["overall_accuracy"],
+        m["kappa"],
+        meta["pixels_compared"],
+    )
     return _provenance.record(
-        ProcessingResult(success=True, operation="accuracy", input_path=prediction,
-                         output_path=Path(output) if output else None, metadata=meta),
+        ProcessingResult(
+            success=True,
+            operation="accuracy",
+            input_path=prediction,
+            output_path=Path(output) if output else None,
+            metadata=meta,
+        ),
         "validation.accuracy",
-        parameters={"prediction_classes": prediction_classes,
-                    "reference_classes": reference_classes, "nodata": nodata},
-        inputs=[(r, Path(p)) for r, p in (("prediction", prediction),
-                                          ("reference", reference), ("exclude", exclude))
-                if p is not None])
+        parameters={
+            "prediction_classes": prediction_classes,
+            "reference_classes": reference_classes,
+            "nodata": nodata,
+        },
+        inputs=[
+            (r, Path(p))
+            for r, p in (
+                ("prediction", prediction),
+                ("reference", reference),
+                ("exclude", exclude),
+            )
+            if p is not None
+        ],
+    )
 
 
 # ── sample-based (Olofsson et al. 2014) ──────────────────────────────────
 
-def stratified_sample(classified, n_per_class, *, classes: Optional[Sequence] = None,
-                      seed: int = 0, nodata=NODATA, output=None):
+
+def stratified_sample(
+    classified,
+    n_per_class,
+    *,
+    classes: Optional[Sequence] = None,
+    seed: int = 0,
+    nodata=NODATA,
+    output=None,
+):
     """
     Stratified random sample of map pixels for interpretation.
 
@@ -246,15 +312,26 @@ def stratified_sample(classified, n_per_class, *, classes: Optional[Sequence] = 
     for v in vals:
         n = n_per_class[v] if isinstance(n_per_class, dict) else int(n_per_class)
         rr, cc = np.nonzero(arr == v)
-        strata[int(v)] = {"area_km2": float(area[rr, cc].sum()), "pixels": int(rr.size),
-                          "n": int(min(n, rr.size))}
+        strata[int(v)] = {
+            "area_km2": float(area[rr, cc].sum()),
+            "pixels": int(rr.size),
+            "n": int(min(n, rr.size)),
+        }
         if rr.size == 0:
             continue
         pick = rng.choice(rr.size, size=min(n, rr.size), replace=False)
         for i in pick:
             x, y = tr * (cc[i] + 0.5, rr[i] + 0.5)
-            points.append({"row": int(rr[i]), "col": int(cc[i]), "x": float(x),
-                           "y": float(y), "map_class": int(v), "reference": None})
+            points.append(
+                {
+                    "row": int(rr[i]),
+                    "col": int(cc[i]),
+                    "x": float(x),
+                    "y": float(y),
+                    "map_class": int(v),
+                    "reference": None,
+                }
+            )
     if output is not None:
         out = Path(output)
         out.parent.mkdir(parents=True, exist_ok=True)
@@ -262,8 +339,9 @@ def stratified_sample(classified, n_per_class, *, classes: Optional[Sequence] = 
             import geopandas as gpd
             from shapely.geometry import Point
 
-            gpd.GeoDataFrame(points, geometry=[Point(p["x"], p["y"]) for p in points],
-                             crs=crs).to_file(out)
+            gpd.GeoDataFrame(
+                points, geometry=[Point(p["x"], p["y"]) for p in points], crs=crs
+            ).to_file(out)
         elif out.suffix.lower() == ".json":
             out.write_text(json.dumps({"strata": strata, "points": points}, indent=2))
         else:
@@ -276,7 +354,9 @@ def stratified_sample(classified, n_per_class, *, classes: Optional[Sequence] = 
     return points, strata
 
 
-def area_estimate(counts, map_areas, labels: Optional[Sequence] = None, z: float = 1.96):
+def area_estimate(
+    counts, map_areas, labels: Optional[Sequence] = None, z: float = 1.96
+):
     """
     Stratified estimators of area and accuracy (Olofsson et al. 2014, eqs.
     2-10) from sample counts.
@@ -308,7 +388,7 @@ def area_estimate(counts, map_areas, labels: Optional[Sequence] = None, z: float
     ua = np.diag(p) / p.sum(1)
     pa = np.divide(np.diag(p), pj, out=np.full(k, np.nan), where=pj > 0)
     oa = np.trace(p)
-    se_oa = np.sqrt((W ** 2 * ua * (1 - ua) / (ni - 1)).sum())
+    se_oa = np.sqrt((W**2 * ua * (1 - ua) / (ni - 1)).sum())
     out = {}
     for j in range(k):
         # producer's accuracy variance, eq. 7
@@ -316,16 +396,23 @@ def area_estimate(counts, map_areas, labels: Optional[Sequence] = None, z: float
         Ni = a
         term1 = Ni[j] ** 2 * (1 - pa[j]) ** 2 * ua[j] * (1 - ua[j]) / (ni[j] - 1)
         others = [i for i in range(k) if i != j]
-        term2 = pa[j] ** 2 * sum(Ni[i] ** 2 * nij[i, j] * (1 - nij[i, j]) / (ni[i] - 1)
-                                 for i in others)
-        var_pa = (term1 + term2) / Nj ** 2 if Nj > 0 else np.nan
+        term2 = pa[j] ** 2 * sum(
+            Ni[i] ** 2 * nij[i, j] * (1 - nij[i, j]) / (ni[i] - 1) for i in others
+        )
+        var_pa = (term1 + term2) / Nj**2 if Nj > 0 else np.nan
         se_ua = np.sqrt(ua[j] * (1 - ua[j]) / (ni[j] - 1))
         out[labels[j]] = {
-            "area": float(pj[j] * total), "area_ci": float(z * se_pj[j] * total),
+            "area": float(pj[j] * total),
+            "area_ci": float(z * se_pj[j] * total),
             "map_area": float(a[j]),
-            "users_accuracy": float(ua[j]), "users_accuracy_ci": float(z * se_ua),
+            "users_accuracy": float(ua[j]),
+            "users_accuracy_ci": float(z * se_ua),
             "producers_accuracy": float(pa[j]),
             "producers_accuracy_ci": float(z * np.sqrt(var_pa)),
         }
-    return {"overall_accuracy": float(oa), "overall_accuracy_ci": float(z * se_oa),
-            "classes": out, "proportions": p.tolist()}
+    return {
+        "overall_accuracy": float(oa),
+        "overall_accuracy_ci": float(z * se_oa),
+        "classes": out,
+        "proportions": p.tolist(),
+    }

@@ -216,22 +216,42 @@ def pansharpen_cmd(pan, ms, method, output):
     type=click.Choice(["first", "last", "min", "max", "mean", "sum"]),
 )
 @click.option("--output", "-o", default=None)
-@click.option("--input-scale", type=click.Choice(["db", "amplitude", "linear", "categorical"]),
-              default=None, help="Default: the inputs' UNITS tag. dB/amplitude combine in power.")
-@click.option("--resampling", default="nearest", show_default=True,
-              help="For inputs off the output grid.")
-@click.option("--src-nodata", type=float, default=None,
-              help="No-data value for inputs that declare none (e.g. 0 for GRD borders).")
-@click.option("--strict", is_flag=True, help="Refuse inputs in another CRS or pixel grid.")
+@click.option(
+    "--input-scale",
+    type=click.Choice(["db", "amplitude", "linear", "categorical"]),
+    default=None,
+    help="Default: the inputs' UNITS tag. dB/amplitude combine in power.",
+)
+@click.option(
+    "--resampling",
+    default="nearest",
+    show_default=True,
+    help="For inputs off the output grid.",
+)
+@click.option(
+    "--src-nodata",
+    type=float,
+    default=None,
+    help="No-data value for inputs that declare none (e.g. 0 for GRD borders).",
+)
+@click.option(
+    "--strict", is_flag=True, help="Refuse inputs in another CRS or pixel grid."
+)
 def mosaic_cmd(inputs, method, output, input_scale, resampling, src_nodata, strict):
     """Merge multiple rasters into a seamless mosaic."""
     if not inputs:
         console.print("[red]Provide at least 2 input rasters[/]")
         sys.exit(1)
     e = _engine()
-    r = e.preprocess.mosaic(list(inputs), method=method, output=output, input_scale=input_scale,
-                            resampling=resampling, src_nodata=src_nodata,
-                            align="strict" if strict else "reproject")
+    r = e.preprocess.mosaic(
+        list(inputs),
+        method=method,
+        output=output,
+        input_scale=input_scale,
+        resampling=resampling,
+        src_nodata=src_nodata,
+        align="strict" if strict else "reproject",
+    )
     _print_result(r, f"mosaic ({len(inputs)} inputs, {method})")
 
 

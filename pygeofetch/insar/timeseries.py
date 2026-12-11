@@ -1687,7 +1687,9 @@ class SBASTimeSeries:
         if reference_pixel is not None:
             r, c = int(reference_pixel[0]), int(reference_pixel[1])
             if not (0 <= r < h and 0 <= c < w):
-                raise ValueError(f"reference_pixel {reference_pixel} is outside the {h}x{w} grid")
+                raise ValueError(
+                    f"reference_pixel {reference_pixel} is outside the {h}x{w} grid"
+                )
             ref_series = displacement[:, r, c].astype(np.float64)
             if not np.all(np.isfinite(ref_series)):
                 raise ValueError(

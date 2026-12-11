@@ -180,7 +180,9 @@ def read_on_grid(
             f"'{resampling}' resampling interpolates in the right domain."
         )
     if input_scale is not None and input_scale not in INPUT_SCALES:
-        raise ValueError(f"input_scale must be one of {INPUT_SCALES}, got {input_scale!r}")
+        raise ValueError(
+            f"input_scale must be one of {INPUT_SCALES}, got {input_scale!r}"
+        )
 
     method = "nearest" if input_scale == "categorical" else resampling
     work = data

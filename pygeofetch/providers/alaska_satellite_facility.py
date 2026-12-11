@@ -86,9 +86,13 @@ def _bbox_to_wkt_polygon(
     )
 
 
-
 _ASF_LEVELS = {"GRD": "GRD_HD,GRD_HS,GRD_MD,GRD_MS,GRD_FD"}
-_ASF_POLARIZATIONS = {"VV": "VV,VV+VH", "VH": "VH,VV+VH", "HH": "HH,HH+HV", "HV": "HV,HH+HV"}
+_ASF_POLARIZATIONS = {
+    "VV": "VV,VV+VH",
+    "VH": "VH,VV+VH",
+    "HH": "HH,HH+HV",
+    "HV": "HV,HH+HV",
+}
 
 
 def _int(v):
@@ -96,6 +100,7 @@ def _int(v):
         return int(v) if v is not None and v != "" else None
     except (TypeError, ValueError):
         return None
+
 
 class _EarthdataSession:
     """``requests.Session`` that keeps credentials only for the Earthdata login host across redirects.
@@ -125,7 +130,9 @@ class _EarthdataSession:
                     # ASF redirects between its own hosts (datapool -> sentinel1)
                     # before the login host: keep the login on those too, or it
                     # is gone by the time the login host asks for it.
-                    trusted = redirect == auth_host or (redirect or "").endswith(".asf.alaska.edu")
+                    trusted = redirect == auth_host or (redirect or "").endswith(
+                        ".asf.alaska.edu"
+                    )
                     if original != redirect and not trusted:
                         del headers["Authorization"]
 
@@ -164,7 +171,11 @@ class AlaskaSatelliteFacilityProvider(AbstractBaseProvider):
         # Auth against a real EDL endpoint to confirm the credentials
         # are genuinely valid), since ASF uses the identical EDL system
         # -- not a second, independent implementation of the same check.
-        token = _plain(credentials.api_key or credentials.access_key or getattr(credentials, "token", None))
+        token = _plain(
+            credentials.api_key
+            or credentials.access_key
+            or getattr(credentials, "token", None)
+        )
         password = _plain(credentials.get_password())
 
         if token:
@@ -250,7 +261,7 @@ class AlaskaSatelliteFacilityProvider(AbstractBaseProvider):
         try:
             from pygeofetch.core.authenticator import AuthManager
         except Exception:  # pragma: no cover
-            AuthManager = None  # noqa: N806
+            AuthManager = None  # type: ignore[assignment, misc]  # noqa: N806
         if AuthManager is not None:
             for backend in ("file", "keyring"):
                 try:
@@ -265,10 +276,14 @@ class AlaskaSatelliteFacilityProvider(AbstractBaseProvider):
                         creds = None
                     if creds is not None and self.validate_credentials(creds):
                         self.authenticate(creds)
-                        self._logger.info(f"{self.DISPLAY_NAME}: using Earthdata login stored for {pid!r} ({backend})")
+                        self._logger.info(
+                            f"{self.DISPLAY_NAME}: using Earthdata login stored for {pid!r} ({backend})"
+                        )
                         return
         token = os.environ.get("EARTHDATA_TOKEN")
-        user, password = os.environ.get("EARTHDATA_USERNAME"), os.environ.get("EARTHDATA_PASSWORD")
+        user, password = os.environ.get("EARTHDATA_USERNAME"), os.environ.get(
+            "EARTHDATA_PASSWORD"
+        )
         if token or (user and password):
             from pydantic import SecretStr
 
@@ -279,7 +294,9 @@ class AlaskaSatelliteFacilityProvider(AbstractBaseProvider):
                 api_key=SecretStr(token) if token else None,
             )
             self.authenticate(creds)
-            self._logger.info(f"{self.DISPLAY_NAME}: using the Earthdata login from environment variables")
+            self._logger.info(
+                f"{self.DISPLAY_NAME}: using the Earthdata login from environment variables"
+            )
             return
         raise AuthenticationError(
             f"{self.DISPLAY_NAME}: no NASA Earthdata login found (looked in: {', '.join(tried) or 'credential store'}, "
@@ -299,7 +316,7 @@ class AlaskaSatelliteFacilityProvider(AbstractBaseProvider):
         if self._session is None:
             self._authenticate_from_stored_credentials()
         session_data = self._active_session().session_data or {}
-        http = _EarthdataSession()
+        http: Any = _EarthdataSession()  # a requests.Session subclass, built in __new__
         if session_data.get("auth_mode") == "bearer_token":
             http.headers["Authorization"] = f"Bearer {session_data['token']}"
         elif session_data.get("auth_mode") == "basic":
@@ -364,9 +381,15 @@ class AlaskaSatelliteFacilityProvider(AbstractBaseProvider):
         #       "dataset": "NISAR", "processingLevel": "GUNW", "productionConfiguration": "PR"}}})
         #
         # Lists become comma-separated values; these keys override the ones above.
-        raw = (query.provider_filters or {}).get(self.PROVIDER_ID, {}).get("api_params", {})
+        raw = (
+            (query.provider_filters or {})
+            .get(self.PROVIDER_ID, {})
+            .get("api_params", {})
+        )
         for key, value in raw.items():
-            params[key] = ",".join(map(str, value)) if isinstance(value, (list, tuple)) else value
+            params[key] = (
+                ",".join(map(str, value)) if isinstance(value, (list, tuple)) else value
+            )
         if raw.get("dataset") and "platform" in params and not raw.get("platform"):
             # ASF treats dataset and platform as alternative ways to select a mission.
             params.pop("platform")
@@ -402,7 +425,9 @@ class AlaskaSatelliteFacilityProvider(AbstractBaseProvider):
             if parsed is not None:
                 results.append(parsed)
         if skipped:
-            self._logger.warning(f"{self.DISPLAY_NAME}: skipped {skipped} unparseable feature(s)")
+            self._logger.warning(
+                f"{self.DISPLAY_NAME}: skipped {skipped} unparseable feature(s)"
+            )
         return results
 
     def _parse_item(self, item: dict[str, Any]) -> SatelliteData | None:
@@ -415,7 +440,11 @@ class AlaskaSatelliteFacilityProvider(AbstractBaseProvider):
         coordinates = (geometry or {}).get("coordinates")
         if coordinates:
             # Polygon: [ring, ...]; MultiPolygon: [[ring, ...], ...]. Collect every vertex.
-            rings = coordinates if geometry.get("type") == "Polygon" else [r for poly in coordinates for r in poly]
+            rings = (
+                coordinates
+                if geometry.get("type") == "Polygon"  # type: ignore[union-attr]
+                else [r for poly in coordinates for r in poly]
+            )
             points = [c for ring in rings if ring for c in ring if c and len(c) >= 2]
             if points:
                 lons = [c[0] for c in points]
@@ -474,13 +503,22 @@ class AlaskaSatelliteFacilityProvider(AbstractBaseProvider):
             if not asset.href or not asset.href.startswith("http"):
                 continue
             out_file = destination / (asset.href.split("/")[-1] or f"{data.id}_{key}")
-            if out_file.exists() and out_file.stat().st_size > 0 and getattr(options, "resume", True):
+            if (
+                out_file.exists()
+                and out_file.stat().st_size > 0
+                and getattr(options, "resume", True)
+            ):
                 output_paths.append(out_file)
                 total_bytes += out_file.stat().st_size
                 continue
             part = out_file.with_name(out_file.name + ".part")
             try:
-                with http.get(asset.href, stream=True, timeout=options.timeout_seconds, allow_redirects=True) as resp:
+                with http.get(
+                    asset.href,
+                    stream=True,
+                    timeout=options.timeout_seconds,
+                    allow_redirects=True,
+                ) as resp:
                     if resp.status_code in (401, 403):
                         raise AuthenticationError(
                             f"{self.DISPLAY_NAME}: Earthdata refused the download (HTTP {resp.status_code}). Likely causes: "
@@ -497,7 +535,9 @@ class AlaskaSatelliteFacilityProvider(AbstractBaseProvider):
                             f"{self.DISPLAY_NAME}: received an HTML page instead of data (Earthdata login page?)"
                         )
                     with open(part, "wb") as f:
-                        for chunk in resp.iter_content(chunk_size=int(options.chunk_size_mb * 1024 * 1024)):
+                        for chunk in resp.iter_content(
+                            chunk_size=int(options.chunk_size_mb * 1024 * 1024)
+                        ):
                             if chunk:
                                 f.write(chunk)
                 part.replace(out_file)
@@ -514,7 +554,11 @@ class AlaskaSatelliteFacilityProvider(AbstractBaseProvider):
                 data_id=data.id,
                 provider=self.PROVIDER_ID,
                 error="; ".join(errors) or "No assets downloaded",
-                error_type="AuthenticationError" if any("refused the download" in e for e in errors) else None,
+                error_type=(
+                    "AuthenticationError"
+                    if any("refused the download" in e for e in errors)
+                    else None
+                ),
             )
         return DownloadResult(
             status=DownloadStatus.COMPLETED,

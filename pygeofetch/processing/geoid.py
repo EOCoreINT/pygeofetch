@@ -134,8 +134,11 @@ def _download(dest: Path, timeout: int) -> Path:
 
     dest.parent.mkdir(parents=True, exist_ok=True)
     part = dest.with_name(f"{dest.name}.{os.getpid()}.part")
-    logger.info("Downloading the EGM2008 geoid grid (%.1f MB, once) from %s",
-                EGM2008_BYTES / 1e6, EGM2008_URL)
+    logger.info(
+        "Downloading the EGM2008 geoid grid (%.1f MB, once) from %s",
+        EGM2008_BYTES / 1e6,
+        EGM2008_URL,
+    )
     try:
         with requests.get(EGM2008_URL, stream=True, timeout=timeout) as r:
             r.raise_for_status()

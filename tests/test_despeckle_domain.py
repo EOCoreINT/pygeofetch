@@ -22,9 +22,18 @@ TRANSFORM = from_origin(400000.0, 5000000.0, 10.0, 10.0)
 
 
 def _write(path, data, units=None, nodata=None):
-    with rasterio.open(path, "w", driver="GTiff", height=data.shape[0],
-                       width=data.shape[1], count=1, dtype="float32",
-                       crs="EPSG:32631", transform=TRANSFORM, nodata=nodata) as dst:
+    with rasterio.open(
+        path,
+        "w",
+        driver="GTiff",
+        height=data.shape[0],
+        width=data.shape[1],
+        count=1,
+        dtype="float32",
+        crs="EPSG:32631",
+        transform=TRANSFORM,
+        nodata=nodata,
+    ) as dst:
         dst.write(data.astype("float32"), 1)
         if units:
             dst.update_tags(UNITS=units)
@@ -53,21 +62,28 @@ class TestDomain:
     def test_boxcar_enl_grows_with_window_area(self, tmp_path):
         """Averaging N independent L-look pixels gives ENL ~ N·L."""
         looks, window = 2, 5
-        src = _write(tmp_path / "s.tif", _speckle((300, 300), looks), units="linear power")
-        r = SARProcessor().despeckle(src, filter="boxcar", window=window,
-                                     output=str(tmp_path / "o.tif"))
+        src = _write(
+            tmp_path / "s.tif", _speckle((300, 300), looks), units="linear power"
+        )
+        r = SARProcessor().despeckle(
+            src, filter="boxcar", window=window, output=str(tmp_path / "o.tif")
+        )
         assert r.success, r.error
         out, *_ = _read(r.output_path)
         interior = out[window:-window, window:-window]
         assert _enl(interior) == pytest.approx(looks * window * window, rel=0.15)
 
-    @pytest.mark.parametrize("filt", ["boxcar", "lee", "enhanced_lee", "frost", "gamma"])
+    @pytest.mark.parametrize(
+        "filt", ["boxcar", "lee", "enhanced_lee", "frost", "gamma"]
+    )
     def test_db_and_linear_inputs_give_identical_results(self, tmp_path, filt):
         power = _speckle((60, 60), 3, mu=0.05, seed=1)
         lin = _write(tmp_path / "lin.tif", power, units="linear power")
         db = _write(tmp_path / "db.tif", 10 * np.log10(power), units="dB")
         p = SARProcessor()
-        r_lin = p.despeckle(lin, filter=filt, num_looks=3, output=str(tmp_path / "a.tif"))
+        r_lin = p.despeckle(
+            lin, filter=filt, num_looks=3, output=str(tmp_path / "a.tif")
+        )
         r_db = p.despeckle(db, filter=filt, num_looks=3, output=str(tmp_path / "b.tif"))
         out_lin, t_lin, *_ = _read(r_lin.output_path)
         out_db, t_db, *_ = _read(r_db.output_path)
@@ -80,12 +96,23 @@ class TestDomain:
         lin = _write(tmp_path / "lin.tif", power)
         amp = _write(tmp_path / "amp.tif", np.sqrt(power))
         p = SARProcessor()
-        a = p.despeckle(lin, filter="lee", num_looks=3, input_scale="linear",
-                        output=str(tmp_path / "a.tif"))
-        b = p.despeckle(amp, filter="lee", num_looks=3, input_scale="amplitude",
-                        output=str(tmp_path / "b.tif"))
-        np.testing.assert_allclose(_read(b.output_path)[0] ** 2,
-                                   _read(a.output_path)[0], rtol=1e-4)
+        a = p.despeckle(
+            lin,
+            filter="lee",
+            num_looks=3,
+            input_scale="linear",
+            output=str(tmp_path / "a.tif"),
+        )
+        b = p.despeckle(
+            amp,
+            filter="lee",
+            num_looks=3,
+            input_scale="amplitude",
+            output=str(tmp_path / "b.tif"),
+        )
+        np.testing.assert_allclose(
+            _read(b.output_path)[0] ** 2, _read(a.output_path)[0], rtol=1e-4
+        )
 
     def test_untagged_input_warns(self, tmp_path):
         src = _write(tmp_path / "s.tif", _speckle((10, 10), 2))
@@ -100,7 +127,9 @@ class TestDomain:
 
 
 class TestNodata:
-    @pytest.mark.parametrize("filt", ["boxcar", "lee", "enhanced_lee", "frost", "gamma"])
+    @pytest.mark.parametrize(
+        "filt", ["boxcar", "lee", "enhanced_lee", "frost", "gamma"]
+    )
     def test_nodata_does_not_bias_neighbours(self, tmp_path, filt):
         """A constant field next to a nodata block must stay constant."""
         data = np.full((30, 30), 0.2)
@@ -108,8 +137,9 @@ class TestNodata:
         src = _write(tmp_path / "s.tif", data, units="linear power", nodata=-9999.0)
         with warnings.catch_warnings():
             warnings.simplefilter("error", DeprecationWarning)
-            r = SARProcessor().despeckle(src, filter=filt, window=7,
-                                         output=str(tmp_path / "o.tif"))
+            r = SARProcessor().despeckle(
+                src, filter=filt, window=7, output=str(tmp_path / "o.tif")
+            )
         assert r.success, r.error
         out, _, nd, _ = _read(r.output_path)
         assert nd == -9999.0
@@ -120,8 +150,9 @@ class TestNodata:
         data = np.full((20, 20), 1.0)
         data[8:12, 8:12] = np.nan
         src = _write(tmp_path / "s.tif", 10 * np.log10(data), units="dB")
-        r = SARProcessor().despeckle(src, filter="boxcar", window=5,
-                                     output=str(tmp_path / "o.tif"))
+        r = SARProcessor().despeckle(
+            src, filter="boxcar", window=5, output=str(tmp_path / "o.tif")
+        )
         out, _, nd, _ = _read(r.output_path)
         ring = np.zeros_like(out, dtype=bool)
         ring[6:14, 6:14] = True
@@ -134,8 +165,9 @@ class TestMultilook:
     def test_averages_power_and_scales_transform(self, tmp_path):
         power = _speckle((40, 60), 1, seed=3)
         src = _write(tmp_path / "s.tif", 10 * np.log10(power), units="dB")
-        r = SARProcessor().multilook(src, looks_range=3, looks_azimuth=2,
-                                     output=str(tmp_path / "ml.tif"))
+        r = SARProcessor().multilook(
+            src, looks_range=3, looks_azimuth=2, output=str(tmp_path / "ml.tif")
+        )
         assert r.success, r.error
         out, tags, _, t = _read(r.output_path)
         assert out.shape == (20, 20)
@@ -145,8 +177,9 @@ class TestMultilook:
         assert tags["UNITS"] == "dB"
 
     def test_enl_grows_by_number_of_looks(self, tmp_path):
-        src = _write(tmp_path / "s.tif", _speckle((300, 300), 1, seed=4),
-                     units="linear power")
+        src = _write(
+            tmp_path / "s.tif", _speckle((300, 300), 1, seed=4), units="linear power"
+        )
         r = SARProcessor().multilook(src, 3, 3, output=str(tmp_path / "ml.tif"))
         out, *_ = _read(r.output_path)
         assert _enl(out) == pytest.approx(9.0, rel=0.15)
@@ -156,8 +189,9 @@ class TestMultilook:
         data[:2, :2] = np.nan
         data[2, 2] = np.nan
         src = _write(tmp_path / "s.tif", data, units="linear power")
-        r = SARProcessor().multilook(src, 2, 2, output=str(tmp_path / "ml.tif"),
-                                     min_valid_fraction=0.75)
+        r = SARProcessor().multilook(
+            src, 2, 2, output=str(tmp_path / "ml.tif"), min_valid_fraction=0.75
+        )
         out, _, nd, _ = _read(r.output_path)
         assert out[0, 0] == nd  # 0 of 4 valid
         assert out[1, 1] == pytest.approx(1.0)  # 3 of 4 valid

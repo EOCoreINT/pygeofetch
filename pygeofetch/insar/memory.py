@@ -5,6 +5,7 @@ check reads the two image headers, estimates the peak and compares it with the m
 reports as available, so a run that cannot fit stops with a message instead of being killed (taking the
 editor and the notebook kernel with it).
 """
+
 from __future__ import annotations
 
 import logging
@@ -48,14 +49,20 @@ def image_bytes(path: Union[str, Path]) -> Optional[int]:
         return None
 
 
-def estimate_peak_gb(reference: Union[str, Path], secondary: Union[str, Path], chunked: bool) -> Optional[float]:
+def estimate_peak_gb(
+    reference: Union[str, Path], secondary: Union[str, Path], chunked: bool
+) -> Optional[float]:
     sizes = [s for s in (image_bytes(reference), image_bytes(secondary)) if s]
     if not sizes:
         return None
-    return max(sizes) * (PEAK_FACTOR_CHUNKED if chunked else PEAK_FACTOR_UNCHUNKED) / 1e9
+    return (
+        max(sizes) * (PEAK_FACTOR_CHUNKED if chunked else PEAK_FACTOR_UNCHUNKED) / 1e9
+    )
 
 
-def check_memory(reference, secondary, chunked: bool, mode: str = "warn") -> Tuple[Optional[float], Optional[float]]:
+def check_memory(
+    reference, secondary, chunked: bool, mode: str = "warn"
+) -> Tuple[Optional[float], Optional[float]]:
     """Compare the estimated peak with the available memory. mode: "off" | "warn" | "raise".
 
     Returns (estimated_peak_gb, available_gb). Raises MemoryError in "raise" mode when the estimate exceeds what is
@@ -66,10 +73,14 @@ def check_memory(reference, secondary, chunked: bool, mode: str = "warn") -> Tup
     need, have = estimate_peak_gb(reference, secondary, chunked), available_gb()
     if need is None or have is None or need <= have:
         return need, have
-    how = "" if chunked else " Chunked processing (chunk_size / chunk_rows) would cut it."
-    msg = (f"this pair needs about {need:.1f} GB at its peak and the system reports {have:.1f} GB available "
-           f"(estimate: {PEAK_FACTOR_CHUNKED if chunked else PEAK_FACTOR_UNCHUNKED:g} x the larger SLC; not measured on "
-           f"real scenes).{how} Close other programs, restart the kernel, or crop the SLCs to the AOI before processing.")
+    how = (
+        "" if chunked else " Chunked processing (chunk_size / chunk_rows) would cut it."
+    )
+    msg = (
+        f"this pair needs about {need:.1f} GB at its peak and the system reports {have:.1f} GB available "
+        f"(estimate: {PEAK_FACTOR_CHUNKED if chunked else PEAK_FACTOR_UNCHUNKED:g} x the larger SLC; not measured on "
+        f"real scenes).{how} Close other programs, restart the kernel, or crop the SLCs to the AOI before processing."
+    )
     if mode == "raise":
         raise MemoryError(msg)
     logger.warning("memory: %s", msg)

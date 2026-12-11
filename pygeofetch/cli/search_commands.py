@@ -69,12 +69,23 @@ def search() -> None:
     default=None,
     help="SAR polarisation e.g. VV, VH, HH, HV. Same Copernicus-only caveat as --product-type.",
 )
-@click.option("--pass-direction", type=click.Choice(["ascending", "descending"]), default=None,
-              help="SAR orbit direction (Copernicus, ASF).")
-@click.option("--relative-orbit", default=None,
-              help="SAR track(s), comma-separated e.g. 37,139 (Copernicus, ASF).")
-@click.option("--mode", "instrument_mode", default=None,
-              help="SAR acquisition mode: IW, EW, SM, WV (Copernicus, ASF).")
+@click.option(
+    "--pass-direction",
+    type=click.Choice(["ascending", "descending"]),
+    default=None,
+    help="SAR orbit direction (Copernicus, ASF).",
+)
+@click.option(
+    "--relative-orbit",
+    default=None,
+    help="SAR track(s), comma-separated e.g. 37,139 (Copernicus, ASF).",
+)
+@click.option(
+    "--mode",
+    "instrument_mode",
+    default=None,
+    help="SAR acquisition mode: IW, EW, SM, WV (Copernicus, ASF).",
+)
 @click.option("--max-results", "-n", default=100, show_default=True)
 @click.option(
     "--sort-by",
