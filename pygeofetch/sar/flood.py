@@ -102,6 +102,11 @@ def flood_classify(
     increase_db: float = 3.0,
     layover_shadow_mask=None,
     min_area_m2: Optional[float] = None,
+    hand=None,
+    hand_max_m: float = 15.0,
+    reference_water=None,
+    reference_water_min: float = 80.0,
+    exclusion_mask=None,
     ratio_output=None,
     input_scale: Optional[str] = None,
     tile: int = 100,
@@ -124,6 +129,16 @@ def flood_classify(
         layover_shadow_mask: Mask from terrain correction; non-zero (1, 2, 3)
                         pixels become no data.
         min_area_m2:    Remove patches of classes 1 and 3 smaller than this.
+        hand, hand_max_m: Height Above Nearest Drainage raster (m, e.g.
+                        ``client.ancillary.get("hand", ...)``); flood (1) higher
+                        than ``hand_max_m`` above drainage becomes not flooded.
+        reference_water, reference_water_min: Water occurrence raster (%,
+                        e.g. JRC GSW ``gsw_occurrence``); flood (1) where water
+                        occurs at least ``reference_water_min`` % of the time
+                        becomes permanent water (2). Without a pre-event image
+                        this is the only way to tell them apart.
+        exclusion_mask: Raster whose non-zero pixels are not classified
+                        (no data), e.g. made from WorldCover classes.
         ratio_output:   Also write the VV ratio ``10 log10(post/pre)`` (dB).
         tile:           Tile size of the automatic thresholds (pixels).
 
@@ -232,7 +247,23 @@ def flood_classify(
         geom_bad = np.isfinite(m) & (m > 0) & (m != 255)
         masked = int((geom_bad & valid).sum())
         valid &= ~geom_bad
+    applied = {}
+    if exclusion_mask is not None:
+        ex, _ = read_on_grid(Path(exclusion_mask), grid, input_scale="categorical")
+        ex_bad = np.isfinite(ex) & (ex != 0)
+        applied["exclusion_mask_pixels"] = int((ex_bad & valid).sum())
+        valid &= ~ex_bad
     classes[~valid] = NODATA
+    if hand is not None:
+        hv, _ = read_on_grid(Path(hand), grid, resampling="bilinear", input_scale="linear")
+        high = (classes == FLOOD) & np.isfinite(hv) & (hv > hand_max_m)
+        classes[high] = NOT_FLOODED
+        applied["hand_removed_pixels"] = int(high.sum())
+    if reference_water is not None:
+        rw, _ = read_on_grid(Path(reference_water), grid, input_scale="categorical")
+        perm = (classes == FLOOD) & np.isfinite(rw) & (rw >= reference_water_min) & (rw <= 100)
+        classes[perm] = PERMANENT
+        applied["reference_water_pixels"] = int(perm.sum())
 
     cleanup = None
     if min_area_m2:
@@ -273,7 +304,7 @@ def flood_classify(
                  for k in (NOT_FLOODED, FLOOD, PERMANENT, INCREASE)}
     meta = {"classes": counts, "area_km2": areas_km2, "thresholds": thr, "combine": combine,
             "alignment": alignment, "input_scale": post_scale,
-            "layover_shadow_masked_pixels": masked, "mmu": cleanup,
+            "layover_shadow_masked_pixels": masked, "mmu": cleanup, "masks": applied,
             "ratio_output": str(extra[0]) if extra else None}
     logger.info("Flood classification: %.3f km² flood, %.3f km² permanent water → %s",
                 areas_km2["open flood water"], areas_km2["permanent water"], out.name)
@@ -283,7 +314,9 @@ def flood_classify(
 
     inputs = [("post", post)] + [(r, Path(p)) for r, p in (
         ("pre", pre), ("post_vh", post_vh), ("pre_vh", pre_vh),
-        ("layover_shadow_mask", layover_shadow_mask)) if p is not None]
+        ("layover_shadow_mask", layover_shadow_mask), ("hand", hand),
+        ("reference_water", reference_water), ("exclusion_mask", exclusion_mask))
+        if p is not None]
     return _provenance.record(
         ProcessingResult(success=True, operation="flood_classify", input_path=post,
                          output_path=out, metadata=meta),
@@ -291,5 +324,6 @@ def flood_classify(
         parameters={"threshold_db": threshold_db, "threshold_vh_db": threshold_vh_db,
                     "change_db": change_db, "change_vh_db": change_vh_db, "combine": combine,
                     "detect_increase": detect_increase, "increase_db": increase_db,
-                    "min_area_m2": min_area_m2, "tile": tile},
+                    "min_area_m2": min_area_m2, "tile": tile, "hand_max_m": hand_max_m,
+                    "reference_water_min": reference_water_min},
         inputs=inputs, ancillary={"thresholds": thr}, extra_outputs=extra)
