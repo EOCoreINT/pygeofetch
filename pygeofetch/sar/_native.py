@@ -25,11 +25,9 @@ class NativeSARBackend:
             str(path), output_type=output_type, in_db=in_db, output=output, **kw
         )
 
-    def terrain_correct(self, path: Path, dem="srtm", output=None, **kw):
-        raise NotImplementedError(
-            "Terrain correction requires the OST backend: "
-            "SARProcessor(backend='ost')  (requires SNAP)"
-        )
+    def terrain_correct(self, path: Path, dem=None, output=None, **kw):
+        """Range-Doppler terrain correction of a GRD .SAFE.zip (no SNAP)."""
+        return self._proc.terrain_correct(str(path), output=output, dem=dem, **kw)
 
     def flood_map(self, path: Path, threshold=-15.0, reference=None, output=None, **kw):
         return self._proc.flood_map(

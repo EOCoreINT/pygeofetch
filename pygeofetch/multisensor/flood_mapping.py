@@ -43,6 +43,7 @@ def multi_sensor_flood_pipeline(
     fusion_mode: str = "cloud_aware",
     optical_offset: float = 0.0,
     optical_scale: float = 1.0,
+    sar_despeckle_num_looks: float = 1,
 ) -> PipelineResult:
     """
     Real, end-to-end SAR + optical flood/water extent mapping.
@@ -96,6 +97,9 @@ def multi_sensor_flood_pipeline(
         ``(G - N) / (G + N)`` on those raw DNs biases NDWI toward 0 and moves
         pixels across the threshold. For such data pass
         ``optical_offset=-1000, optical_scale=1e-4``.
+    sar_despeckle_num_looks : float
+        Equivalent number of looks of the SAR input, passed through to
+        flood_mapping_pipeline() (``despeckle_num_looks``). Default 1.
 
     Optical pixels that are nodata (the raster's nodata value, or both bands
     exactly 0, or a non-finite NDWI) are treated like cloud: excluded from
@@ -134,6 +138,7 @@ def multi_sensor_flood_pipeline(
         reference_path=sar_reference_path,
         threshold=sar_threshold,
         output_dir=output_dir,
+        despeckle_num_looks=sar_despeckle_num_looks,
     )
     if not sar_result.success:
         return sar_result

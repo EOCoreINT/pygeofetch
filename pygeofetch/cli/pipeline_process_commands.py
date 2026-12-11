@@ -62,6 +62,13 @@ def proc_validate_cmd(yaml_file):
 
     try:
         pl = ProcessingPipeline.from_yaml(yaml_file)
+        problems = pl.check()
+        unknown = [p for p in problems if p.startswith("unknown:")]
+        for p in problems:
+            colour = "red" if p in unknown else "yellow"
+            console.print(f"[{colour}]{'✗' if p in unknown else '!'}[/] {p}")
+        if unknown:
+            sys.exit(1)
         console.print(f"[green]✓[/] Pipeline {pl.name!r} is valid")
         console.print(f"  Steps: {len(pl._steps)}")
         for i, s in enumerate(pl._steps, 1):
@@ -123,13 +130,20 @@ def proc_template_cmd(template_name, output):
         },
         "flood_map": {
             "name": "sar-flood-mapping",
-            "description": "Sentinel-1 SAR → despeckle → calibrate → flood map",
+            "description": (
+                "Sentinel-1 GRD (.SAFE/.zip) → calibration + terrain flattening + geocoding "
+                "(layover/shadow mask) → despeckle → flood classes with automatic thresholds "
+                "→ flood polygons. Run the first two steps on the pre-event product too and "
+                "put its path under flood_classify: pre."
+            ),
             "steps": [
-                {"despeckle": {"filter": "enhanced_lee", "window": 7}},
-                {"calibrate": {"output_type": "sigma0", "in_db": True}},
-                {"flood_map": {"threshold": -15.0}},
-                {"vectorize": {"threshold": 0.5, "format": "geojson"}},
-                {"smooth": {"tolerance": 0.5}},
+                {"terrain_correct": {"output_type": "gamma0_T", "mask": True,
+                                     "resolution": 20}},
+                {"despeckle": {"filter": "lee", "window": 5}},
+                {"flood_classify": {"pre": "pre_event_gamma0_T_lee.tif",
+                                    "layover_shadow_mask": "auto",
+                                    "min_area_m2": 2000}},
+                {"vectorize": {"values": [1], "format": "geojson"}},
             ],
         },
         "urban_mapping": {
@@ -147,12 +161,14 @@ def proc_template_cmd(template_name, output):
         },
         "sar_analysis": {
             "name": "sar-coherence-change",
-            "description": "SAR coherence-based change detection",
+            "description": (
+                "Interferometric coherence of two co-registered complex SLC images (the "
+                "pipeline input and image2). Coherence needs the complex data as it is: "
+                "no despeckling or intensity calibration before it."
+            ),
             "steps": [
-                {"despeckle": {"filter": "lee"}},
-                {"calibrate": {"output_type": "gamma0"}},
-                {"coherence": {"window": 7}},
-                {"vectorize": {"threshold": 0.3}},
+                {"coherence": {"image2": "secondary_coregistered_slc.tif", "window": 7}},
+                {"cog": {"compress": "deflate"}},
             ],
         },
         "land_cover": {

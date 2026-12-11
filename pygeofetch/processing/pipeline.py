@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import logging
 import time
+import warnings
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable
 
@@ -15,6 +16,37 @@ if TYPE_CHECKING:
     from pygeofetch.processing.base import ProcessingResult
 
 logger = logging.getLogger(__name__)
+
+
+_PRE = ("atmos", "cloud_mask", "cloud_fill", "clip", "reproject", "resample", "mosaic",
+        "composite", "tile", "pansharpen", "topo_correct")
+_IDX = ("ndvi", "evi", "savi", "ndwi", "mndwi", "ndbi", "ndsi", "ndmi", "nbr", "dnbr", "tct",
+        "pca", "texture", "lst", "albedo", "band_math", "stack")
+_POST = ("vectorize", "smooth", "regularize", "zonal_stats", "buffer", "centroids", "compress",
+         "cog", "clean_mask", "rasterize", "add_geometry_metrics")
+
+# step type -> (client namespace, method, keyword that receives the pipeline input or None)
+STEP_TYPES: dict[str, tuple[str, str, str | None]] = {
+    **{k: ("preprocess", k, None) for k in _PRE},
+    **{k: ("indices", k, None) for k in _IDX},
+    **{k: ("post", k, None) for k in _POST},
+    "accuracy": ("post", "accuracy", "prediction"),
+    "exposure": ("post", "exposure", "hazard"),
+    "despeckle": ("sar", "despeckle", None),
+    "calibrate": ("sar", "calibrate", None),
+    "terrain_correct": ("sar", "terrain_correct", None),
+    "threshold": ("sar", "threshold", None),
+    "flood_map": ("sar", "flood_map", None),
+    "flood_classify": ("sar", "flood_classify", "post"),
+    "coherence": ("sar", "coherence", "image1"),
+}
+
+# output file extension of steps that do not write a raster
+_OUTPUT_EXT = {"vectorize": None, "smooth": ".geojson", "regularize": ".geojson",
+               "buffer": ".geojson", "centroids": ".geojson", "zonal_stats": ".csv",
+               "exposure": ".csv", "accuracy": ".json"}
+_VECTOR_EXT = {"geojson": ".geojson", "gpkg": ".gpkg", "shp": ".shp"}
+_CALIBRATING = ("calibrate", "terrain_correct")
 
 
 class ProcessingStep:
@@ -78,6 +110,7 @@ class ProcessingPipeline:
         self.name = name
         self._engine = engine
         self._steps: list[ProcessingStep] = []
+        self._artifacts: dict[str, Any] = {}
         self._schedule: str | None = None
         self._description: str = ""
         self._output_dir: Path | None = None
@@ -228,6 +261,32 @@ class ProcessingPipeline:
         self._steps.append(ProcessingStep("flood_map", kwargs))
         return self
 
+    def terrain_correct(self, **kwargs) -> ProcessingPipeline:
+        self._steps.append(ProcessingStep("terrain_correct", kwargs))
+        return self
+
+    def threshold(self, **kwargs) -> ProcessingPipeline:
+        self._steps.append(ProcessingStep("threshold", kwargs))
+        return self
+
+    def flood_classify(self, **kwargs) -> ProcessingPipeline:
+        """Flood classes; ``layover_shadow_mask="auto"`` takes the mask of the
+        last ``terrain_correct(mask=True)`` step."""
+        self._steps.append(ProcessingStep("flood_classify", kwargs))
+        return self
+
+    def clean_mask(self, **kwargs) -> ProcessingPipeline:
+        self._steps.append(ProcessingStep("clean_mask", kwargs))
+        return self
+
+    def accuracy(self, **kwargs) -> ProcessingPipeline:
+        self._steps.append(ProcessingStep("accuracy", kwargs))
+        return self
+
+    def exposure(self, **kwargs) -> ProcessingPipeline:
+        self._steps.append(ProcessingStep("exposure", kwargs))
+        return self
+
     def coherence(self, **kwargs) -> ProcessingPipeline:
         self._steps.append(ProcessingStep("coherence", kwargs))
         return self
@@ -284,6 +343,10 @@ class ProcessingPipeline:
         out_dir.mkdir(parents=True, exist_ok=True)
 
         current_input = Path(input) if input else None
+        self._artifacts = {}
+        for problem in self.check():
+            if problem.startswith("order:"):
+                warnings.warn(problem[len("order: "):], UserWarning, stacklevel=2)
 
         logger.info(f"Pipeline '{self.name}': {len(self._steps)} steps")
 
@@ -339,9 +402,12 @@ class ProcessingPipeline:
             raise RuntimeError(msg)
 
         cfg = dict(step.config)
-        # Auto-set output dir
+        # Auto-set output dir, with the extension of what the step writes
         if "output" not in cfg and current_input:
-            cfg["output"] = str(out_dir / f"step{step_num:02d}_{step.step_type}.tif")
+            ext = _OUTPUT_EXT.get(step.step_type, ".tif")
+            if step.step_type == "vectorize":
+                ext = _VECTOR_EXT.get(cfg.get("format", "geojson"), ".geojson")
+            cfg["output"] = str(out_dir / f"step{step_num:02d}_{step.step_type}{ext}")
 
         # Auto-set input from pipeline state
         if current_input and "input" not in cfg:
@@ -349,67 +415,50 @@ class ProcessingPipeline:
 
         # Dispatch
         st = step.step_type
-        pre = self._engine.preprocess
-        idx = self._engine.indices
-        post = self._engine.post
-        sar = self._engine.sar
-
-        dispatch = {
-            # Preprocessing
-            "atmos": lambda: pre.atmos(**cfg),
-            "cloud_mask": lambda: pre.cloud_mask(**cfg),
-            "cloud_fill": lambda: pre.cloud_fill(**cfg),
-            "clip": lambda: pre.clip(**cfg),
-            "reproject": lambda: pre.reproject(**cfg),
-            "resample": lambda: pre.resample(**cfg),
-            "mosaic": lambda: pre.mosaic(**cfg),
-            "composite": lambda: pre.composite(**cfg),
-            "tile": lambda: pre.tile(**cfg),
-            "pansharpen": lambda: pre.pansharpen(**cfg),
-            "topo_correct": lambda: pre.topo_correct(**cfg),
-            # Indices
-            "ndvi": lambda: idx.ndvi(**cfg),
-            "evi": lambda: idx.evi(**cfg),
-            "savi": lambda: idx.savi(**cfg),
-            "ndwi": lambda: idx.ndwi(**cfg),
-            "mndwi": lambda: idx.mndwi(**cfg),
-            "ndbi": lambda: idx.ndbi(**cfg),
-            "ndsi": lambda: idx.ndsi(**cfg),
-            "ndmi": lambda: idx.ndmi(**cfg),
-            "nbr": lambda: idx.nbr(**cfg),
-            "dnbr": lambda: idx.dnbr(**cfg),
-            "tct": lambda: idx.tct(**cfg),
-            "pca": lambda: idx.pca(**cfg),
-            "texture": lambda: idx.texture(**cfg),
-            "lst": lambda: idx.lst(**cfg),
-            "albedo": lambda: idx.albedo(**cfg),
-            "band_math": lambda: idx.band_math(**cfg),
-            "stack": lambda: idx.stack(**cfg),
-            # Post-processing
-            "vectorize": lambda: post.vectorize(**cfg),
-            "smooth": lambda: post.smooth(**cfg),
-            "regularize": lambda: post.regularize(**cfg),
-            "zonal_stats": lambda: post.zonal_stats(**cfg),
-            "buffer": lambda: post.buffer(**cfg),
-            "centroids": lambda: post.centroids(**cfg),
-            "compress": lambda: post.compress(**cfg),
-            "cog": lambda: post.cog(**cfg),
-            # SAR
-            "despeckle": lambda: sar.despeckle(**cfg),
-            "calibrate": lambda: sar.calibrate(**cfg),
-            "flood_map": lambda: sar.flood_map(**cfg),
-            "coherence": lambda: sar.coherence(**cfg),
-        }
 
         if st == "custom":
             func = cfg.pop("func")
             return func(current_input, **cfg)
-
-        handler = dispatch.get(st)
-        if handler is None:
+        if st not in STEP_TYPES:
             msg = f"Unknown pipeline step type: {st!r}"
             raise ValueError(msg)
-        return handler()
+        ns, method, rename = STEP_TYPES[st]
+        if rename and "input" in cfg:
+            cfg[rename] = cfg.pop("input")
+        if st == "flood_classify" and cfg.get("layover_shadow_mask") == "auto":
+            m = self._artifacts.get("layover_shadow_mask")
+            if m is None:
+                raise ValueError("layover_shadow_mask: auto needs an earlier terrain_correct "
+                                 "step with mask: true")
+            cfg["layover_shadow_mask"] = m
+        result = getattr(getattr(self._engine, ns), method)(**cfg)
+        if st == "terrain_correct" and result.success and (result.metadata or {}).get("mask"):
+            self._artifacts["layover_shadow_mask"] = result.metadata["mask"]
+        return result
+
+    def check(self) -> list[str]:
+        """
+        Problems found without running: unknown step types (``"unknown: ..."``)
+        and SAR steps in the wrong order (``"order: ..."``; despeckling DN
+        before calibration mixes the calibration's range dependence into the
+        filter windows, and a terrain-corrected product is already
+        calibrated).
+        """
+        problems = []
+        seen = []
+        for s in self._steps:
+            t = s.step_type
+            if t != "custom" and t not in STEP_TYPES:
+                problems.append(f"unknown: step type {t!r}")
+            if t in _CALIBRATING and "despeckle" in seen:
+                problems.append(
+                    f"order: 'despeckle' runs before '{t}'. Calibrate (or terrain-correct) "
+                    "first, then despeckle the calibrated backscatter.")
+            if t == "calibrate" and "terrain_correct" in seen:
+                problems.append("order: 'calibrate' after 'terrain_correct': the terrain-"
+                                "corrected product is already calibrated.")
+            seen.append(t)
+        return problems
 
     # ── Persistence ───────────────────────────────────────────────────────
 

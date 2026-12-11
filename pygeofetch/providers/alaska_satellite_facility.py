@@ -86,6 +86,17 @@ def _bbox_to_wkt_polygon(
     )
 
 
+
+_ASF_LEVELS = {"GRD": "GRD_HD,GRD_HS,GRD_MD,GRD_MS,GRD_FD"}
+_ASF_POLARIZATIONS = {"VV": "VV,VV+VH", "VH": "VH,VV+VH", "HH": "HH,HH+HV", "HV": "HV,HH+HV"}
+
+
+def _int(v):
+    try:
+        return int(v) if v is not None and v != "" else None
+    except (TypeError, ValueError):
+        return None
+
 class _EarthdataSession:
     """``requests.Session`` that keeps credentials only for the Earthdata login host across redirects.
 
@@ -111,7 +122,11 @@ class _EarthdataSession:
                 if "Authorization" in headers:
                     original = urlparse(response.request.url).hostname
                     redirect = urlparse(prepared_request.url).hostname
-                    if original != redirect and redirect != auth_host:
+                    # ASF redirects between its own hosts (datapool -> sentinel1)
+                    # before the login host: keep the login on those too, or it
+                    # is gone by the time the login host asks for it.
+                    trusted = redirect == auth_host or (redirect or "").endswith(".asf.alaska.edu")
+                    if original != redirect and not trusted:
                         del headers["Authorization"]
 
         return _Session()
@@ -318,11 +333,25 @@ class AlaskaSatelliteFacilityProvider(AbstractBaseProvider):
         if query.satellites:
             params["platform"] = ",".join(query.satellites)
         if query.product_type:
-            # Real, direct compatibility: ASF's own processingLevel
-            # values (SLC, GRD, GRD-COG, OCN) match pygeofetch's
-            # SearchQuery.product_type values exactly -- no translation
-            # table needed, confirmed against ASF's real keyword docs.
-            params["processingLevel"] = query.product_type
+            # ASF names Sentinel-1 GRD by resolution (GRD_HD, GRD_HS, GRD_MD,
+            # GRD_MS, GRD_FD): processingLevel=GRD matches nothing (checked
+            # against the live API), so the generic "GRD" is expanded. SLC,
+            # OCN, RAW and explicit ASF levels pass through.
+            pt = query.product_type.upper()
+            params["processingLevel"] = _ASF_LEVELS.get(pt, query.product_type)
+            if pt == "GRD-COG":
+                self._logger.warning(f"{self.DISPLAY_NAME}: no GRD-COG product at ASF")
+        if query.polarisation:
+            # ASF matches the stored value exactly: "VV" alone misses the
+            # dual-pol "VV+VH" scenes (live API), so a channel is expanded.
+            pol = query.polarisation.upper().replace("&", "+").replace(" ", "+")
+            params["polarization"] = _ASF_POLARIZATIONS.get(pol, pol)
+        if query.pass_direction:
+            params["flightDirection"] = query.pass_direction.upper()
+        if getattr(query, "relative_orbits", None):
+            params["relativeOrbit"] = ",".join(str(o) for o in query.relative_orbits)
+        if getattr(query, "instrument_mode", None):
+            params["beamMode"] = query.instrument_mode
         if query.start_date:
             params["start"] = f"{query.start_date}T00:00:00UTC"
         if query.end_date:
@@ -402,6 +431,13 @@ class AlaskaSatelliteFacilityProvider(AbstractBaseProvider):
             bbox=bbox,
             geometry=geometry,
             properties=props,
+            product_type=props.get("processingLevel"),
+            polarisation=props.get("polarization"),
+            pass_direction=(props.get("flightDirection") or "").lower() or None,
+            relative_orbit=_int(props.get("pathNumber")),
+            orbit_number=_int(props.get("orbit")),
+            instrument_mode=props.get("beamModeType"),
+            frame_number=_int(props.get("frameNumber")),
             assets=(
                 {"data": {"key": "data", "href": props["url"], "roles": ["data"]}}
                 if props.get("url")

@@ -25,6 +25,7 @@ from pygeofetch import __version__
 from pygeofetch.cli.auth_commands import auth
 from pygeofetch.cli.classify_commands import classify
 from pygeofetch.cli.config_commands import config
+from pygeofetch.cli.dem_commands import dem
 from pygeofetch.cli.download_commands import download
 from pygeofetch.cli.index_commands import index
 from pygeofetch.cli.multisensor_commands import multisensor
@@ -106,6 +107,7 @@ cli.add_command(preprocess)
 cli.add_command(index)
 cli.add_command(post)
 cli.add_command(sar)
+cli.add_command(dem)
 cli.add_command(proc_pipeline)
 cli.add_command(optical)
 cli.add_command(multisensor)

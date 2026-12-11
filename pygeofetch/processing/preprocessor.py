@@ -13,6 +13,7 @@ import logging
 from pathlib import Path
 from typing import Any
 
+from pygeofetch.processing import provenance as _provenance
 from pygeofetch.processing.base import (
     ProcessingResult,
     _require_numpy,
@@ -1695,15 +1696,37 @@ class Preprocessor:
         inputs: list[str | Path],
         output: str | None = None,
         method: str = "first",
+        *,
+        input_scale: str | None = None,
+        resampling: str = "nearest",
+        crs=None,
+        resolution=None,
+        src_nodata=None,
+        align: str = "reproject",
     ) -> ProcessingResult:
         """
-        Merge multiple rasters into a single seamless mosaic.
+        Merge rasters covering different areas into one mosaic.
 
         Args:
-            inputs: List of raster paths (must share CRS and band count).
-            output: Output path.
-            method: ``"first"`` (first valid pixel wins), ``"last"``,
-                    ``"min"``, ``"max"``, ``"sum"``.
+            inputs:      Raster paths (same band count).
+            output:      Output path.
+            method:      ``"first"`` (first valid pixel wins), ``"last"``,
+                         ``"min"``, ``"max"``, ``"mean"``, ``"sum"``.
+            input_scale: ``"db"``, ``"amplitude"``, ``"linear"`` or
+                         ``"categorical"``; default the UNITS tag. dB and
+                         amplitude are combined (and resampled) in linear
+                         power.
+            resampling:  For inputs off the output grid (default nearest).
+            crs, resolution: Output grid (default the first input's).
+            src_nodata:  No-data value for inputs that declare none (e.g. 0
+                         for Sentinel-1 GRD borders).
+            align:       ``"reproject"`` (default): inputs in another CRS or
+                         on another pixel grid are warped onto the output
+                         grid. ``"strict"``: refuse them.
+
+        Inputs in another CRS used to be placed as if they were in the first
+        input's CRS; they are now reprojected. See
+        :mod:`pygeofetch.processing.mosaic`.
 
         Example::
 
@@ -1712,37 +1735,15 @@ class Preprocessor:
                 method="first"
             )
         """
-        rasterio = _require_rasterio()
-        from rasterio.merge import merge
+        from pygeofetch.processing.mosaic import mosaic_rasters
 
         src_paths = [Path(p) for p in inputs]
+        if not src_paths:
+            raise ValueError("no inputs")
         out_path = _resolve_output(src_paths[0], output, "mosaic")
-        out_path.parent.mkdir(parents=True, exist_ok=True)
-
-        src_files = [rasterio.open(p) for p in src_paths]
-        try:
-            mosaic_data, mosaic_transform = merge(
-                src_files, method=method if method != "sum" else "sum"
-            )
-            profile = src_files[0].profile.copy()
-            profile.update(
-                height=mosaic_data.shape[1],
-                width=mosaic_data.shape[2],
-                transform=mosaic_transform,
-            )
-            with rasterio.open(out_path, "w", **profile) as dst:
-                dst.write(mosaic_data)
-        finally:
-            for s in src_files:
-                s.close()
-
-        logger.info(f"Mosaicked {len(inputs)} rasters → {out_path}")
-        return ProcessingResult(
-            success=True,
-            operation=f"mosaic:{method}",
-            output_path=out_path,
-            metadata={"n_inputs": len(inputs), "method": method},
-        )
+        return mosaic_rasters(src_paths, out_path, method, input_scale=input_scale,
+                              resampling=resampling, crs=crs, resolution=resolution,
+                              src_nodata=src_nodata, align=align)
 
     @_timed
     def composite(
@@ -1751,16 +1752,35 @@ class Preprocessor:
         method: str = "median",
         output: str | None = None,
         cloud_masks: list[str | Path] | None = None,
+        *,
+        input_scale: str | None = None,
+        align: str = "reproject",
+        legacy: bool = False,
     ) -> ProcessingResult:
         """
         Create a multi-temporal composite from a stack of rasters.
 
         Args:
-            inputs:      List of rasters (same CRS, shape, bands).
+            inputs:      List of rasters (same bands).
             method:      ``"median"``, ``"mean"``, ``"max"`` (max NDVI),
                          ``"min"``, ``"best_pixel"`` (lowest cloud).
             output:      Output path.
             cloud_masks: Optional list of cloud mask rasters (0=clear, 1=cloud).
+            input_scale: ``"db"``, ``"linear"`` or ``"amplitude"`` for SAR
+                         backscatter; default the inputs' UNITS tag. dB and
+                         amplitude inputs are composited in linear power and
+                         written back in their scale (a mean of dB values is
+                         biased low). Untagged inputs (e.g. optical) are
+                         composited as they are.
+            align:       Inputs not on the first input's grid: ``"reproject"``
+                         (default; bilinear, in power for backscatter; masks
+                         nearest), ``"strict"`` (refuse) or ``"shape"``
+                         (deprecated: resample to the same shape only, which
+                         misregisters offset grids). Rasters without
+                         georeferencing can only be aligned by shape.
+            legacy:      Average dB values as dB (pre-2.8.0; deprecated).
+
+        For SAR time series see also :func:`pygeofetch.sar.multitemporal.temporal_composite`.
 
         Example::
 
@@ -1770,9 +1790,20 @@ class Preprocessor:
                 method="median"
             )
         """
+        import warnings
+
+        from pygeofetch.processing.grid import (
+            GridMismatchError,
+            grid_of,
+            read_on_grid,
+            same_grid,
+        )
+
         rasterio = _require_rasterio()
         np = _require_numpy()
 
+        if align not in ("reproject", "strict", "shape"):
+            raise ValueError(f"align must be 'reproject', 'strict' or 'shape', got {align!r}")
         src_paths = [Path(p) for p in inputs]
         out_path = _resolve_output(src_paths[0], output, f"composite_{method}")
         out_path.parent.mkdir(parents=True, exist_ok=True)
@@ -1783,15 +1814,74 @@ class Preprocessor:
             profile = ref.profile.copy()
             ref_shape = (ref.count, ref.height, ref.width)
             nodata = ref.nodata
+        target = grid_of(src_paths[0])
 
+        scales = []
         for p in src_paths:
-            with rasterio.open(p) as src:
-                data = src.read(
-                    out_shape=ref_shape, resampling=rasterio.enums.Resampling.bilinear
-                ).astype(np.float32)
+            if input_scale is not None:
+                scales.append(input_scale)
+            else:
+                with rasterio.open(p) as src:
+                    units = (src.tags().get("UNITS") or "").strip().lower()
+                scales.append({"db": "db", "linear power": "linear", "linear": "linear",
+                               "amplitude": "amplitude"}.get(units))
+        known = [sc for sc in scales if sc is not None]
+        if known and len(known) != len(scales):
+            raise ValueError("composite: some inputs carry a UNITS tag and some do not; "
+                             "pass input_scale")
+        if known and len(set(known)) > 1 and legacy:
+            raise ValueError("composite(legacy=True) needs inputs of one scale")
+        scale = known[0] if known and len(set(known)) == 1 else ("mixed" if known else None)
+        power_domain = scale not in (None, "linear") and not legacy
+        if scale == "db" and legacy and method in ("mean", "median"):
+            warnings.warn(
+                "composite(legacy=True) averages dB values as dB (the dB of a "
+                "geometric mean, biased low). This will be removed; drop legacy=True.",
+                DeprecationWarning, stacklevel=3)
+
+        alignment = []
+        for p, sc in zip(src_paths, scales):
+            on_grid = same_grid(p, target)
+            if on_grid:
+                with rasterio.open(p) as src:
+                    data = src.read().astype(np.float64)
+                    nd = src.nodata
+                if nd is not None and not np.isnan(nd):
+                    data = np.where(data == nd, np.nan, data)
+                alignment.append("same grid")
+            elif align == "strict":
+                raise GridMismatchError(
+                    f"composite: {p.name} is not on the grid of {src_paths[0].name} "
+                    f"({grid_of(p).describe()} vs {target.describe()})")
+            elif align == "shape" or not (grid_of(p).georeferenced and target.georeferenced):
+                warnings.warn(
+                    f"composite: {p.name} is resampled to the first input's shape "
+                    + ("as asked (align='shape')" if align == "shape" else
+                       "because it is not georeferenced")
+                    + ", with no check of where its pixels are; georeference and "
+                    "collocate the inputs instead.", DeprecationWarning, stacklevel=3)
+                with rasterio.open(p) as src:
+                    data = src.read(out_shape=ref_shape,
+                                    resampling=rasterio.enums.Resampling.bilinear
+                                    ).astype(np.float64)
                 if nodata is not None:
                     data = np.where(data == nodata, np.nan, data)
-                stack.append(data)
+                alignment.append("shape (unchecked)")
+            else:
+                rs = "db" if sc == "db" else ("linear" if sc else None)
+                if rs is None:
+                    rs = "linear"  # untagged continuous data: plain bilinear
+                data = np.stack([read_on_grid(p, target, band=b + 1, resampling="bilinear",
+                                              input_scale=rs)[0]
+                                 for b in range(ref_shape[0])])
+                alignment.append("reprojected")
+            if power_domain:
+                if sc == "db":
+                    with np.errstate(over="ignore", invalid="ignore"):
+                        data = np.power(10.0, data / 10.0)
+                elif sc == "amplitude":
+                    data = data ** 2
+            stack.append(data.astype(np.float64))
 
         arr = np.stack(stack, axis=0)  # (n_dates, bands, h, w)
 
@@ -1799,12 +1889,20 @@ class Preprocessor:
         if cloud_masks:
             for i, cm_path in enumerate(cloud_masks):
                 if cm_path and i < len(stack):
-                    with rasterio.open(Path(cm_path)) as cm_src:
-                        cm = cm_src.read(
-                            1,
-                            out_shape=ref_shape[1:],
-                            resampling=rasterio.enums.Resampling.nearest,
-                        ).astype(float)
+                    cmp = Path(cm_path)
+                    if same_grid(cmp, target) or align == "shape" or not grid_of(cmp).georeferenced:
+                        with rasterio.open(cmp) as cm_src:
+                            cm = cm_src.read(
+                                1,
+                                out_shape=ref_shape[1:],
+                                resampling=rasterio.enums.Resampling.nearest,
+                            ).astype(float)
+                    elif align == "strict":
+                        raise GridMismatchError(
+                            f"composite: cloud mask {cmp.name} is not on the input grid")
+                    else:
+                        cm, _ = read_on_grid(cmp, target, input_scale="categorical")
+                        cm = np.nan_to_num(cm, nan=1.0)  # outside the mask: treat as cloud
                     cm = np.where(cm > 0, np.nan, 1.0)
                     arr[i] = arr[i] * cm[np.newaxis, :, :]
 
@@ -1829,17 +1927,133 @@ class Preprocessor:
             msg = f"Unknown composite method: {method!r}"
             raise ValueError(msg)
 
+        out_scale = scale if scale in ("db", "linear", "amplitude") else None
+        if power_domain:
+            from pygeofetch.processing.sar import _from_power
+
+            out_scale = scales[0] if scale == "mixed" else scale
+            composite_data = _from_power(composite_data, out_scale, np)
+
         if nodata is not None:
             composite_data = np.where(np.isnan(composite_data), nodata, composite_data)
 
         profile.update(dtype="float32", nodata=nodata)
         with rasterio.open(out_path, "w", **profile) as dst:
             dst.write(composite_data.astype(np.float32))
+            if out_scale:
+                dst.update_tags(UNITS={"db": "dB", "linear": "linear power",
+                                       "amplitude": "amplitude"}[out_scale],
+                                COMPOSITE=method,
+                                COMPOSITE_DOMAIN="linear power" if power_domain or
+                                out_scale == "linear" else out_scale)
 
         logger.info(f"Composite ({method}) from {len(inputs)} scenes → {out_path}")
         return ProcessingResult(
             success=True,
             operation=f"composite:{method}",
             output_path=out_path,
-            metadata={"n_inputs": len(inputs), "method": method},
+            metadata={"n_inputs": len(inputs), "method": method, "alignment": alignment,
+                      "input_scale": scale,
+                      "domain": "linear power" if power_domain or scale == "linear"
+                      else (scale or "as given")},
+        )
+
+    @_timed
+    def collocate(
+        self,
+        rasters: list[str | Path],
+        master: str | Path,
+        output_dir: str | Path | None = None,
+        resampling: str = "bilinear",
+        input_scale: str | list[str | None] | None = None,
+        suffix: str = "collocated",
+    ) -> ProcessingResult:
+        """
+        Snap rasters onto the grid (CRS, transform, shape) of ``master``.
+
+        Rasters already on the master grid are copied through unchanged
+        (``resampled: False``). The others are reprojected with
+        :func:`pygeofetch.processing.grid.read_on_grid`, which interpolates
+        dB data in linear power and uses nearest neighbour for categorical
+        data. Invalid and outside-footprint pixels are written as NaN.
+
+        Args:
+            rasters:     Rasters to align (all bands are aligned).
+            master:      Raster whose grid is the target.
+            output_dir:  Output directory (default: each input's folder).
+            resampling:  ``"bilinear"`` (default), ``"cubic"``, ``"average"``,
+                         ``"nearest"``, ... for continuous data.
+            input_scale: ``"db"``, ``"linear"`` or ``"categorical"``, one for
+                         all rasters or a list with one entry per raster.
+                         None reads the raster's UNITS tag; with no tag,
+                         non-nearest resampling refuses to guess.
+            suffix:      Output file name suffix.
+
+        Returns:
+            ProcessingResult with ``metadata["outputs"]`` (one path per input,
+            in order) and ``metadata["details"]`` (per-input resampling info).
+
+        Example::
+
+            res = client.preprocess.collocate(
+                ["post_vv_db.tif"], master="pre_vv_db.tif", input_scale="db")
+            aligned = res.metadata["outputs"][0]
+        """
+        rasterio = _require_rasterio()
+        np = _require_numpy()
+        from pygeofetch.processing.grid import grid_of, read_on_grid
+
+        src_paths = [Path(p) for p in rasters]
+        if not src_paths:
+            raise ValueError("collocate: no rasters given")
+        scales = (
+            list(input_scale)
+            if isinstance(input_scale, (list, tuple))
+            else [input_scale] * len(src_paths)
+        )
+        if len(scales) != len(src_paths):
+            raise ValueError("collocate: input_scale list must match rasters")
+
+        master_path = Path(master)
+        target = grid_of(master_path)
+        outputs, details = [], []
+        for path, scale in zip(src_paths, scales):
+            with rasterio.open(path) as src:
+                count, tags = src.count, src.tags()
+            bands, info = [], {}
+            for b in range(1, count + 1):
+                arr, info = read_on_grid(
+                    path, target, band=b, resampling=resampling, input_scale=scale
+                )
+                bands.append(arr.astype(np.float32))
+            out_dir = Path(output_dir) if output_dir else path.parent
+            out_dir.mkdir(parents=True, exist_ok=True)
+            out_path = out_dir / f"{path.stem}_{suffix}.tif"
+            profile = {
+                "driver": "GTiff", "dtype": "float32", "count": count,
+                "height": target.shape[0], "width": target.shape[1],
+                "crs": target.crs, "transform": target.transform,
+                "nodata": float("nan"), "compress": "deflate", "tiled": True,
+            }
+            with rasterio.open(out_path, "w", **profile) as dst:
+                dst.write(np.stack(bands))
+                dst.update_tags(**tags, COLLOCATED_TO=master_path.name)
+            outputs.append(out_path)
+            details.append({"input": str(path), **info})
+
+        logger.info("Collocated %d raster(s) onto %s", len(outputs), master_path.name)
+        return _provenance.record(
+            ProcessingResult(
+                success=True,
+                operation="collocate",
+                input_path=master_path,
+                output_path=outputs[0],
+                metadata={"outputs": outputs, "details": details,
+                          "master": str(master_path)},
+            ),
+            'preprocess.collocate',
+            parameters={"resampling": resampling, "input_scale": input_scale, "suffix": suffix},
+            inputs=[("master", master_path)] + [("input", p_) for p_ in src_paths],
+            ancillary={"details": details},
+            extra_outputs=outputs[1:],
         )

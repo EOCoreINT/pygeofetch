@@ -39,8 +39,9 @@ A sensible order is to correct first, then mask, then cut and combine. Atmospher
 | `reproject()` | any target CRS | Change coordinate reference system |
 | `resample()` | nearest, bilinear, cubic, lanczos | Change spatial resolution |
 | `tile()` | — | Split a large raster into overlapping tiles |
+| `collocate()` | bilinear, cubic, average, nearest; dB / linear / categorical | Snap several rasters onto one master grid (CRS, transform and shape), interpolating dB in linear power |
 | `pansharpen()` | brovey, ihs, gram-schmidt | Sharpen multispectral bands using a higher-resolution panchromatic band |
-| `mosaic()` | first, last, min, max, sum | Merge scenes covering **different, adjacent areas** into one seamless image |
+| `mosaic()` | first, last, min, max, mean, sum | Merge scenes covering **different, adjacent areas** into one seamless image |
 | `composite()` | median, mean, max, min, best_pixel | Merge scenes covering the **same area on different dates** into one cloud-free image |
 
 :::{tip}
@@ -204,6 +205,25 @@ correctly — `reference=` guarantees an exact match.
 raster in its native UTM projection is reprojected to match before masking, so the intersection
 is computed in a common CRS.
 :::
+### `collocate()` — several rasters onto one grid
+
+```python
+res = client.preprocess.collocate(
+    ["post_vv_db.tif", "post_vh_db.tif"], master="pre_vv_db.tif", input_scale="db",
+)
+aligned = res.metadata["outputs"]  # one path per input, same order
+```
+
+`collocate()` compares CRS, transform and shape (not just shape) and reprojects only the
+rasters that differ; the others are written through unchanged. It differs from
+`resample(reference=...)` in three ways: it takes several rasters, it marks invalid and
+outside-footprint pixels as NaN instead of filling them, and it respects the data domain.
+`input_scale="db"` interpolates in linear power and converts back (averaging dB values would
+bias the result low), `"linear"` interpolates the values as they are, and `"categorical"`
+always uses nearest neighbour. When `input_scale` is omitted it is read from the raster's
+`UNITS` tag (written by `GRDExtractor.extract_sigma0`); if there is no tag and the method is
+not `nearest`, `collocate()` fails rather than guess.
+
 **Resampling method choice matters**: `"nearest"` preserves exact
 original values (use for categorical/classified data — resampling a
 land-cover class map with `"bilinear"` would create meaningless
@@ -254,11 +274,25 @@ result = client.preprocess.composite(
 )
 ```
 
-`mosaic()` is a direct wrapper over `rasterio.merge` — a
-well-tested library function, not a homegrown reimplementation.
-`method` controls how overlapping pixels between adjacent tiles are
-resolved: `"first"` (first input with valid data wins — fast, default),
-`"last"`, `"min"`, `"max"`, `"sum"`.
+`mosaic()` puts every input on one output grid: the first input's CRS, pixel size and grid
+origin, extended to the union of all footprints. It then resolves overlaps per pixel with
+`method`:
+
+- `"first"` (default): the first input with valid data wins.
+- `"last"`, `"min"`, `"max"`.
+- `"mean"`: overlaps are averaged.
+- `"sum"`.
+
+Further behaviour:
+
+- **Other CRSs.** Inputs in another CRS or on another pixel grid are reprojected onto the output
+  grid (`resampling="nearest"` by default; `align="strict"` refuses them). Before 2.8 they were
+  placed as if their coordinates were in the first input's CRS.
+- **SAR backscatter** tagged dB or amplitude (or given `input_scale=`) is combined in linear
+  power and written back in its scale. Averaging −10 and −20 dB gives −12.6 dB.
+- **No data.** The output declares a nodata value. Inputs that declare none can be given one with
+  `src_nodata=`, for example 0 for the zero borders of Sentinel-1 GRD, which would otherwise
+  overwrite real data in the overlaps.
 
 `composite()` stacks every input date, then reduces per-pixel across
 the time dimension: `"median"` (the standard choice — robust against
@@ -268,6 +302,12 @@ rasters as `inputs` to get the greenest pixel per location across the
 whole period), `"min"`, `"best_pixel"` (picks the least-cloudy pixel
 per location using `cloud_masks` if you supply them, rather than a
 blind statistical reduction).
+
+Inputs not on the first input's grid are reprojected onto it (`align="strict"` refuses them;
+`align="shape"`, the old behaviour, resamples to the same shape without checking where the
+pixels are, and is deprecated). SAR backscatter tagged dB or amplitude, or given `input_scale=`,
+is composited in linear power and written back in its scale. For SAR time series see
+[SAR processing](../sar-insar/sar.md#time-series-composites-quegan-yu-flood-extent-over-time).
 
 :::{tip}
 

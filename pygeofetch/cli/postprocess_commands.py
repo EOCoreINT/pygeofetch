@@ -59,7 +59,9 @@ def post() -> None:
     type=float,
     help="Minimum polygon area to keep (CRS units²).",
 )
-def vectorize_cmd(input, output, band, threshold, format, min_area):
+@click.option("--values", default=None,
+              help="Keep only these raster values, comma-separated (e.g. 1 for open flood).")
+def vectorize_cmd(input, output, band, threshold, format, min_area, values):
     """Convert raster to vector polygons (polygonize)."""
     e = _engine()
     r = e.post.vectorize(
@@ -69,6 +71,7 @@ def vectorize_cmd(input, output, band, threshold, format, min_area):
         threshold=threshold,
         format=format,
         min_area=min_area,
+        values=[float(v) for v in values.split(",")] if values else None,
     )
     _pr(r, "vectorize")
 
@@ -255,3 +258,112 @@ def spatial_join_cmd(left, right, output, how, predicate):
     e = _engine()
     r = e.post.spatial_join(left, right, output=output, how=how, predicate=predicate)
     _pr(r, f"spatial-join ({predicate})")
+
+
+@post.command("clean-mask")
+@click.argument("input")
+@click.option("--output", "-o", default=None)
+@click.option("--min-area", "min_area_m2", type=float, default=None,
+              help="Minimum mapping unit, m² of ground.")
+@click.option("--min-pixels", type=int, default=None, help="Minimum mapping unit, pixels.")
+@click.option("--fill-holes", is_flag=True, help="Also fill enclosed holes below the unit.")
+@click.option("--morphology", type=click.Choice(["open", "close"]), default=None)
+@click.option("--radius", type=int, default=1, show_default=True)
+@click.option("--connectivity", type=click.Choice(["4", "8"]), default="8", show_default=True)
+def clean_mask_cmd(input, output, min_area_m2, min_pixels, fill_holes, morphology, radius,
+                   connectivity):
+    """Clean a binary mask (1/0/255): morphology, then minimum mapping unit."""
+    r = _engine().post.clean_mask(input, output, min_area_m2=min_area_m2,
+                                  min_pixels=min_pixels, fill_holes=fill_holes,
+                                  morphology=morphology, radius=radius,
+                                  connectivity=int(connectivity))
+    _pr(r, "clean-mask")
+
+
+def _classes(spec):
+    """'dry=0,3;water=1,2' -> {'dry': [0, 3], 'water': [1, 2]}"""
+    if not spec:
+        return None
+    out = {}
+    for part in spec.split(";"):
+        name, vals = part.split("=")
+        out[name.strip()] = [int(v) for v in vals.split(",")]
+    return out
+
+
+@post.command("rasterize")
+@click.argument("vector")
+@click.argument("like")
+@click.option("--output", "-o", required=True)
+@click.option("--attribute", default=None)
+@click.option("--value", type=int, default=1, show_default=True)
+@click.option("--all-touched", is_flag=True)
+@click.option("--extent", default=None, help="Mapped area; outside becomes no data (255).")
+def rasterize_cmd(vector, like, output, attribute, value, all_touched, extent):
+    """Burn VECTOR onto the grid of LIKE."""
+    r = _engine().post.rasterize(vector, like, output, attribute=attribute, value=value,
+                                 all_touched=all_touched, extent=extent)
+    _pr(r, "rasterize")
+
+
+@post.command("accuracy")
+@click.argument("prediction")
+@click.argument("reference")
+@click.option("--prediction-classes", default=None, help="e.g. 'dry=0,3;water=1,2'")
+@click.option("--reference-classes", default=None, help="e.g. 'dry=0;water=1'")
+@click.option("--exclude", default=None, help="Raster; non-zero pixels are left out.")
+@click.option("--output", "-o", default=None, help="JSON report.")
+def accuracy_cmd(prediction, reference, prediction_classes, reference_classes, exclude, output):
+    """Accuracy of PREDICTION against REFERENCE (matrix in km², OA, kappa, F1, IoU)."""
+    r = _engine().post.accuracy(prediction, reference,
+                                prediction_classes=_classes(prediction_classes),
+                                reference_classes=_classes(reference_classes),
+                                exclude=exclude, output=output)
+    _pr(r, "accuracy")
+    if r.success:
+        m = r.metadata
+        console.print(f"  OA {m['overall_accuracy']:.4f}  kappa {m['kappa']:.4f}")
+        for k, v in m["classes"].items():
+            console.print(f"  {k}: UA {v['users_accuracy']:.3f} PA {v['producers_accuracy']:.3f}"
+                          f" F1 {v['f1']:.3f} IoU {v['iou']:.3f}")
+
+
+@post.command("exposure")
+@click.argument("hazard")
+@click.option("--output", "-o", default=None, help="CSV, one row per zone.")
+@click.option("--classes", "hazard_classes", default="1", show_default=True,
+              help="Comma-separated exposed values.")
+@click.option("--zones", default=None)
+@click.option("--zone-field", default=None)
+@click.option("--population", default=None, help="People per pixel raster.")
+@click.option("--landcover", default=None)
+def exposure_cmd(hazard, output, hazard_classes, zones, zone_field, population, landcover):
+    """Exposed ground area, population and land cover per zone."""
+    r = _engine().post.exposure(hazard, output,
+                                hazard_classes=[int(v) for v in hazard_classes.split(",")],
+                                zones=zones, zone_field=zone_field, population=population,
+                                landcover=landcover)
+    _pr(r, "exposure")
+    if r.success:
+        t = r.metadata["total"]
+        console.print(f"  exposed {t['exposed_km2']:.3f} km² of {t['mapped_km2']:.3f} km² mapped")
+        if "population_exposed" in t:
+            console.print(f"  population exposed {t['population_exposed']:.0f}")
+
+
+@post.command("water-reference")
+@click.argument("green")
+@click.argument("other")
+@click.option("--output", "-o", required=True)
+@click.option("--index", type=click.Choice(["mndwi", "ndwi"]), default="mndwi",
+              show_default=True)
+@click.option("--threshold", default="auto", show_default=True)
+@click.option("--scl", default=None, help="Sentinel-2 SCL raster (clouds, shadow, snow masked).")
+@click.option("--offset", type=float, default=0.0, show_default=True,
+              help="BOA offset (-1000 for processing baseline >= 04.00).")
+def water_reference_cmd(green, other, output, index, threshold, scl, offset):
+    """Sentinel-2 water mask (1/0/255) from GREEN and SWIR/NIR."""
+    r = _engine().post.water_reference(
+        green, other, output, index=index, scl=scl, offset=offset,
+        threshold=threshold if threshold == "auto" else float(threshold))
+    _pr(r, "water-reference")

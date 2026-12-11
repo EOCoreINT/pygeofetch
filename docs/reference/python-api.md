@@ -88,7 +88,9 @@ Describes what to search for. Every field is optional. Without an area (`bbox`, 
 | `timeout_seconds` | `int` | Per-provider timeout in seconds. Default 60. |
 | `ids` | `list[str]` | Retrieve specific item IDs. |
 | `geometry_geojson` | `dict \| None` | GeoJSON geometry dict (alternative to `bbox`). |
-| `pass_direction` | `str \| None` | SAR orbit pass, `"ASCENDING"` or `"DESCENDING"`. |
+| `pass_direction` | `str \| None` | SAR orbit pass, `"ascending"` or `"descending"` (any case; `asc`/`desc` accepted). Copernicus and ASF. |
+| `relative_orbit` | `int \| list[int] \| None` | Sentinel-1 track(s), e.g. `37` or `[37, 139]`. Copernicus and ASF. |
+| `instrument_mode` | `str \| None` | SAR acquisition mode: `"IW"`, `"EW"`, `"SM"`, `"WV"`. Copernicus and ASF. |
 | `page` / `page_size` | `int` | Pagination, default `1` / `100` (`page_size` 1-1000). |
 | `provider_filters` | `dict[str, dict]` | Extra filters per provider, keyed by provider ID. |
 
@@ -169,6 +171,7 @@ One scene returned by a search.
 | `processing_level`, `data_format` | enums | `UNKNOWN` when the provider does not say. |
 | `assets` | `dict[str, SatelliteAsset]` | Downloadable files, keyed by asset name. Each asset has `href`, `title`, `media_type`, `roles`, `size_bytes`, `checksum_md5` and `checksum_sha256`. |
 | `product_type`, `polarisation`, `pass_direction`, `relative_orbit`, `orbit_number`, `incidence_angle` | various | SAR metadata. |
+| `instrument_mode`, `slice_number`, `frame_number` | `str`, `int`, `int` | SAR acquisition mode; slice within the datatake (Copernicus); ASF frame. |
 | `resolution_m`, `gsd_m`, `off_nadir_angle` | `float \| None` | Resolution and viewing geometry. |
 | `score` | `float` | Relevance score assigned by the searcher. See [Searching](../data-access/search.md). |
 | `properties`, `links`, `stac_extensions` | | Raw provider metadata. |
@@ -231,6 +234,53 @@ GeoTIFFs, instead of downloading whole scenes. Supported for providers that serv
 
 **`fetch_orbit_file(product_name: str, output_dir: str = "./orbits/", orbit_type: str = "precise") -> str | None`**
 Downloads a Sentinel-1 precise/restituted orbit file, extracts the `.EOF` automatically.
+`orbit_type="auto"` takes the precise orbit if published, else the restituted one. For an
+`OrbitFile` (path, kind, id, validity) that raises instead of returning `None`, use
+`client.sar.get_orbit()` — see [SAR processing](../processing/sar-insar/sar.md#orbit-files).
+
+**`sar.temporal_composite(inputs, output, method="mean")`, `sar.quegan_yu(inputs, output_dir, window=7)`, `sar.max_extent(masks, output)`, `sar.persistence(masks, output)`**
+SAR time series: composites in linear power, the Quegan–Yu multitemporal filter, flood extent
+over time. See [SAR processing](../processing/sar-insar/sar.md#time-series-composites-quegan-yu-flood-extent-over-time).
+
+**`post.rasterize(vector, like, output, attribute=None, value=1, all_touched=False, extent=None)`**,
+**`post.accuracy(prediction, reference, prediction_classes=None, reference_classes=None, exclude=None, output=None)`**,
+**`post.exposure(hazard, output=None, hazard_classes=(1,), zones=None, zone_field=None, population=None, landcover=None)`**,
+**`post.water_reference(green, other, output, index="mndwi", threshold="auto", scl=None, offset=0)`**
+Reference maps, accuracy (with `validation.accuracy.stratified_sample` / `area_estimate` for
+sample-based area estimates) and exposure. See
+[Post-processing](../processing/optical/postprocessing.md#validation-and-exposure).
+
+**Case-study helpers** (module functions): `sar.grd_stack.select_stack` / `group_acquisitions` /
+`check_pair` (slice-aware GRD stacks), `processing.thresholds.otsu_kstd` / `bimodality`,
+`sar.flood.flood_sensitivity`, `sar.multitemporal.area_series`, `processing.masks.slope` /
+`from_layer` / `sea` / `mask_report`, `sar.quality.enl`, `processing.exposure.vector_exposure`.
+See [SAR processing](../processing/sar-insar/sar.md) and
+[Post-processing](../processing/optical/postprocessing.md#masks-and-what-they-remove).
+
+**`ancillary.get(layer, like, output, tile_url=None)`**
+Public layers (`gsw_occurrence`, `worldcover`, `hand`) on the grid of `like`. See
+[SAR processing](../processing/sar-insar/sar.md#ancillary-layers-and-flood-masks).
+
+**`sar.flood_classify(post, output, pre=None, post_vh=None, pre_vh=None, threshold_db="auto", change_db="auto", combine="both", layover_shadow_mask=None, min_area_m2=None, ...)`**
+Flood classes (not flooded, open flood water, permanent water, backscatter increase, no data)
+with automatic thresholds. See [SAR processing](../processing/sar-insar/sar.md#flood-classification-v2).
+
+**`sar.threshold(input, method="split", input_scale=None, tile=100, prior="scene")`**
+Automatic water/land threshold in dB (split-based, Kittler–Illingworth or Otsu); fails rather
+than guessing when the image is not bimodal. See
+[SAR processing](../processing/sar-insar/sar.md#automatic-thresholds).
+
+**`sar.terrain_correct(product, output=None, polarisation="VV", output_type="sigma0", dem=None, orbit="auto", resolution=10.0, aoi_bbox=None, ...)`**
+Calibrates and terrain-corrects a Sentinel-1 GRD `.SAFE.zip` (range-Doppler, no SNAP);
+`output_type="gamma0_T"` flattens the terrain (Small 2011), `mask=True` and
+`incidence_angle=True` add the layover/shadow mask and the local incidence angle; see
+[SAR processing](../processing/sar-insar/sar.md#terrain-correction-range-doppler).
+
+**`dem` → `DEMService`**
+`client.dem.get(bbox, output=None, height="ellipsoid", ...)` gives the Copernicus DEM GLO-30
+over an AOI, on WGS84 ellipsoidal heights for terrain correction; `to_ellipsoidal(dem)` converts
+an EGM2008-height DEM; `geoid_undulation(lon, lat)` gives N. See
+[SAR processing](../processing/sar-insar/sar.md#dems-and-the-geoid).
 
 **`pipeline(name: str) -> ProcessingPipeline`**
 Creates a chainable processing pipeline over one file — see

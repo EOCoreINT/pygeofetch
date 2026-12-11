@@ -61,6 +61,28 @@ def _real_product_unit(result: "SatelliteData") -> Optional[str]:
     return prefix if re.match(r"^S\d[A-D]$", prefix) else None
 
 
+def _track_of(r: Any) -> Any:
+    """The relative orbit of a search result, or an hour-of-day stand-in (as in
+    select_consistent_geometry) when the provider gives none."""
+    track = None
+    if hasattr(r, "properties") and r.properties:
+        track = r.properties.get("relativeOrbitNumber")
+    if track is None:
+        track = getattr(r, "relative_orbit", None)
+    if track is None:
+        dt = getattr(r, "datetime", None)
+        track = f"hour_{dt.hour}" if dt is not None else "hour_unknown"
+    return track
+
+
+def _aoi_coverage(r: Any, aoi_polygon: Any, shape: Any) -> float:
+    """Share of the AOI polygon inside a result's footprint (0 if it has none)."""
+    geom = getattr(r, "geometry", None)
+    if not geom:
+        return 0.0
+    return aoi_polygon.intersection(shape(geom)).area / aoi_polygon.area
+
+
 def select_consistent_geometry(
     search_results: List["SatelliteData"],
     max_scenes: Optional[int] = None,
@@ -184,14 +206,7 @@ def select_consistent_geometry(
 
     by_track: Dict[Any, List["SatelliteData"]] = defaultdict(list)
     for r in search_results:
-        track = None
-        if hasattr(r, "properties"):
-            track = r.properties.get("relativeOrbitNumber")
-        if track is None:
-            track = (
-                f"hour_{r.datetime.hour}" if r.datetime is not None else "hour_unknown"
-            )
-        by_track[track].append(r)
+        by_track[_track_of(r)].append(r)
 
     track_available = None
     if preferred_track is not None:
@@ -442,23 +457,47 @@ def search_and_select_consistent_stack(
         aoi_bbox.min_lon, aoi_bbox.min_lat, aoi_bbox.max_lon, aoi_bbox.max_lat
     )
 
-    raw_by_date: Dict[str, List[Any]] = defaultdict(list)
+    # Group by (track, date), not by date alone: two tracks can acquire on the
+    # same day, and deduplicating across tracks let the better-covering product
+    # of one track remove that date from another (Upper Silesia 2017, found by
+    # replaying the real catalogue against ASF's burst catalogue).
+    raw_by_date: Dict[Any, List[Any]] = defaultdict(list)
     for r in search_results:
-        raw_by_date[str(r.datetime)[:10]].append(r)
+        raw_by_date[(_track_of(r), str(r.datetime)[:10])].append(r)
 
-    multi_candidate_dates = {d: len(rs) for d, rs in raw_by_date.items() if len(rs) > 1}
+    multi_candidate_dates = {
+        f"{d} (track {k})": len(rs) for (k, d), rs in raw_by_date.items() if len(rs) > 1
+    }
 
-    by_date: Dict[str, Any] = {}
+    by_date: Dict[Any, Any] = {}
+    coverage_of: Dict[int, float] = {}
     picked_non_first = 0
     for label, candidates in raw_by_date.items():
-        scored = [
-            (r, aoi_polygon.intersection(shape(r.geometry)).area / aoi_polygon.area)
-            for r in candidates
-        ]
-        best, _ = max(scored, key=lambda rc: rc[1])
+        scored = [(r, _aoi_coverage(r, aoi_polygon, shape)) for r in candidates]
+        best, best_cov = max(scored, key=lambda rc: rc[1])
         by_date[label] = best
+        coverage_of[id(best)] = best_cov
         if len(candidates) > 1 and candidates[0] is not best:
             picked_non_first += 1
+
+    # Without a requested track, choose the track with the most dates that cover
+    # the AOI (>= min_coverage_fraction), not the track with the most products:
+    # a track that never covers the AOI would otherwise be chosen and every one of
+    # its dates dropped below, leaving nothing (Upper Silesia 2017: track 102).
+    auto_track = None
+    if preferred_track is None:
+        full_dates: Dict[Any, int] = defaultdict(int)
+        for (k, _d), best in by_date.items():
+            if coverage_of[id(best)] >= min_coverage_fraction:
+                full_dates[k] += 1
+        if full_dates:
+            auto_track = max(full_dates, key=lambda k: full_dates[k])
+            logger.info(
+                "Track chosen by AOI coverage: %s (%d covering dates; per track: %s)",
+                auto_track,
+                full_dates[auto_track],
+                dict(full_dates),
+            )
 
     if picked_non_first:
         logger.info(
@@ -472,9 +511,11 @@ def search_and_select_consistent_stack(
     selected, geometry_report = select_consistent_geometry(
         list(by_date.values()),
         max_scenes=max_scenes,
-        preferred_track=preferred_track,
+        preferred_track=preferred_track if preferred_track is not None else auto_track,
         preferred_satellite=preferred_satellite,
     )
+    if auto_track is not None:
+        geometry_report["chosen_by"] = "AOI coverage"
 
     final_coverage = {
         str(s.datetime)[:10]: aoi_polygon.intersection(shape(s.geometry)).area

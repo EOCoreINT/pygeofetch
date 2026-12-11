@@ -308,6 +308,9 @@ class SatelliteData(BaseModel):
     pass_direction: str | None = None  # "ascending" | "descending"
     relative_orbit: int | None = None  # Relative orbit number
     orbit_number: int | None = None  # Absolute orbit number
+    instrument_mode: str | None = None  # "IW", "EW", "SM", "WV"
+    slice_number: int | None = None  # Sentinel-1 slice within the datatake (CDSE)
+    frame_number: int | None = None  # ASF frame number
     incidence_angle: float | None = None  # Centre incidence angle (degrees)
     resolution_m: float | None = None  # Best resolution in metres
     gsd_m: float | None = None  # Ground sample distance in metres
