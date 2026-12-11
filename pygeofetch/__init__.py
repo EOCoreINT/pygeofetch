@@ -30,7 +30,7 @@ CLI::
     pygeofetch doctor
 """
 
-__version__ = "2.7.3.4"
+__version__ = "2.7.3.8"
 __author__ = "PyGeoFetch Contributors"
 __license__ = "MIT"
 

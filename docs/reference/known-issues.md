@@ -6,48 +6,28 @@ one is fixed, remove it here and note it in the [changelog](../project/changelog
 
 | Area | Issue | Impact |
 |---|---|---|
-| SAR | [Coherence fails on complex input](#sar-coherence-fails-on-complex-input) | `client.sar.coherence()` and `pygeofetch sar coherence` do not work |
 | SAR | [Backends are not wired in](#sar-backends-are-not-wired-in) | `SARProcessor(backend=...)` raises `TypeError` |
 | Configuration | [Settings layer is not applied](#settings-layer-is-not-applied-at-runtime) | Config files and `PYGEOFETCH_*` variables do not change behaviour |
 | Search | [`--on-provider-failure`](#on-provider-failure-has-no-effect) | `abort` and `retry` do nothing |
 | Download | [`extract_archives` and archives](#archives-are-not-extracted-by-extract-archives) | Option has no effect |
 | Download | [Checksum verification](#checksum-verification-is-advisory) | Mismatch is logged, not retried |
-| Install | [Undeclared dependencies](#undeclared-dependencies) | `import pygeofetch` fails after `pip install pygeofetch` 2.7.3.4 (needs shapely) |
+| Install | [Undeclared dependencies](#undeclared-dependencies) | `import pygeofetch` fails after `pip install pygeofetch` 2.7.3.8 (needs shapely) |
 | Providers | [Registered but unusable](#registered-but-unusable-providers) | Two providers cannot return data |
 | CLI | [`monitor` is not registered](#monitor-command-group-is-not-registered) | `pygeofetch monitor` does not exist |
-
-## SAR coherence fails on complex input
-
-**Symptom.** `client.sar.coherence(a, b)` and `pygeofetch sar coherence a.tif b.tif` raise
-`ValueError: cannot reshape array of size 2048 into shape (64,64)` for `complex64` SLC rasters.
-
-**Cause.** `pygeofetch.processing.sar.SARProcessor.coherence` reads complex bands through
-`_safe_read_band`, which casts to real `float32`, and then reinterprets that memory as complex.
-The standalone `pygeofetch.sar.SARProcessor` reads complex bands directly with `rasterio` and
-does not have this problem.
-
-**Workaround.**
-
-```python
-from pygeofetch.sar import SARProcessor
-SARProcessor().coherence("slc_a.tif", "slc_b.tif", window=7, output="coherence.tif")
-```
-
-Reproduced with a 64 x 64 `complex64` pair: the `client.sar` call fails and the standalone call
-returns a mean coherence of 1.0 for two identical-up-to-phase images.
 
 ## SAR backends are not wired in
 
 **Symptom.** `SARProcessor(backend="sarxarray")` raises
 `TypeError: SARProcessor() takes no arguments`.
 
-**Cause.** `pygeofetch.sar.processor.SARProcessor` has no `__init__`. The modules `_native.py`,
+**Cause.** `SARProcessor` (`pygeofetch.processing.sar`, re-exported by `pygeofetch.sar`) has no `__init__`. The modules `_native.py`,
 `_sarxarray.py` and `_ost.py` exist in `pygeofetch/sar/` but nothing imports them, so the
-`sarxarray` and `ost` backends, and `terrain_correct()`, are unreachable. The `pygeofetch[sar]`
-and `pygeofetch[ost]` extras install packages that are not currently used.
+`sarxarray` and `ost` backends are unreachable. The `pygeofetch[sar]` and `pygeofetch[ost]`
+extras install packages that are not currently used.
 
-**Workaround.** Use `SARProcessor()` with no arguments for despeckle, calibrate, flood mapping
-and coherence.
+**Workaround.** Use `SARProcessor()` with no arguments for despeckle, calibrate, flood mapping,
+coherence and range-Doppler terrain correction (`terrain_correct()`, which needs no backend or
+SNAP).
 
 ## Settings layer is not applied at runtime
 
@@ -92,12 +72,12 @@ Check `result.checksum_verified` and the logs yourself if integrity matters.
 
 ## Undeclared dependencies
 
-In release 2.7.3.4 on PyPI, `import pygeofetch` fails with `ModuleNotFoundError: No module named 'shapely'`
+In release 2.7.3.8 on PyPI, `import pygeofetch` fails with `ModuleNotFoundError: No module named 'shapely'`
 after a plain `pip install pygeofetch`: an import meant to load optical validation only when it is
 enabled ran when the package was imported, and `shapely` is only in the `geo` and `insar` extras.
 This is fixed in the source; optical validation (`validate_optical=True`) still needs `shapely`.
 
-**Workaround for 2.7.3.4.** `pip install shapely`, or install the `geo` extra.
+**Workaround for 2.7.3.8.** `pip install shapely`, or install the `geo` extra.
 
 ## Registered but unusable providers
 
@@ -129,10 +109,10 @@ command".
 
 **Packaging and code**
 
-- Release 2.7.3.4 on PyPI reports `pygeofetch.__version__` as `2.7.3.4`, and its CLI banner says `v2.4.0`. In the source, `pyproject.toml` now reads the version from `pygeofetch.__version__`, the banner no longer names a version (`pygeofetch --version` prints it), and the conda build checks that the two agree.
+- Release 2.7.3.8 on PyPI reports `pygeofetch.__version__` as `2.7.3.8`, and its CLI banner says `v2.4.0`. In the source, `pyproject.toml` now reads the version from `pygeofetch.__version__`, the banner no longer names a version (`pygeofetch --version` prints it), and the conda build checks that the two agree.
 - `Affine * tuple` arithmetic (deprecated in the `affine` library) remains in `insar/flatearth.py`, `insar/coregister.py`, `insar/extraction.py` and `processing/classification.py`. The multi-sensor modules no longer use it.
 - Two overlapping streaming implementations exist: `pygeofetch.stac_compute` (single-URL windowed reads and Sentinel-1 burst reads) and `pygeofetch.streaming` (scene-level). See [Streaming](../data-access/streaming.md#other-streaming-tools).
-- Release 2.7.3.4: importing `pygeofetch.insar` prints a SNAPHU message with an emoji, and on a Windows console using cp1252 the import fails with `UnicodeEncodeError` when SNAPHU is not installed. Fixed in the source: the check runs only when unwrapping needs it and logs instead of printing. Workaround for 2.7.3.4: `set PYTHONUTF8=1` before starting Python, or install SNAPHU.
+- Release 2.7.3.8: importing `pygeofetch.insar` prints a SNAPHU message with an emoji, and on a Windows console using cp1252 the import fails with `UnicodeEncodeError` when SNAPHU is not installed. Fixed in the source: the check runs only when unwrapping needs it and logs instead of printing. Workaround for 2.7.3.8: `set PYTHONUTF8=1` before starting Python, or install SNAPHU.
 
 **Processing limitations**
 

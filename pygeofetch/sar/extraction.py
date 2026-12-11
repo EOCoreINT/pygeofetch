@@ -442,7 +442,22 @@ class GRDExtractor:
             logger.error("Could not read %s: %s", zip_path.name, exc)
             return None
 
-        return georeference_via_gcps_if_needed(raw_path)
+        out = georeference_via_gcps_if_needed(raw_path)
+        try:
+            import rasterio
+
+            with rasterio.open(out, "r+") as ds:
+                # Lets calibrate() recognise a bare measurement band, which
+                # must not be "calibrated" without the product's LUTs.
+                ds.update_tags(
+                    SENSOR="SENTINEL-1",
+                    POLARISATION=self._pol.upper(),
+                    SOURCE_PRODUCT=zip_path.name,
+                    UNITS="DN",
+                )
+        except Exception as exc:  # noqa: BLE001 — tags are advisory
+            logger.warning("Could not tag %s: %s", Path(out).name, exc)
+        return out
 
     # ── Calibrated sigma0 (thermal-noise removal + radiometric calibration) ──
 
@@ -509,6 +524,7 @@ class GRDExtractor:
         Returns:
             Path to the verified COG, or None on failure (see logged errors).
         """
+        
         import rasterio
         import rasterio.shutil
 
@@ -558,8 +574,12 @@ class GRDExtractor:
                 with rasterio.open(geo, "r+") as ds:
                     ds.update_tags(**tags)
                 rasterio.shutil.copy(
-                    geo, partial, driver="COG", compress="DEFLATE",
-                    predictor="YES", blocksize=512,
+                    geo, 
+                    partial, 
+                    driver="COG", 
+                    compress="DEFLATE",
+                    predictor="YES", 
+                    blocksize=512,
                     overview_resampling="AVERAGE",
                 )
 
@@ -570,6 +590,22 @@ class GRDExtractor:
                                  "kept", final.name, why)
                     return None
                 os.replace(partial, final)
+                try:
+                    from pygeofetch.processing import provenance
+
+                    provenance.write_sidecar(
+                        final, "sar.extract_sigma0",
+                        parameters={
+                            "polarisation": self._pol.upper(), "lut": lut,
+                            "remove_noise": remove_noise, "out_db": out_db,
+                            "floor_db": floor_db, "aoi_bbox": aoi_bbox,
+                        },
+                        inputs=[("product", zip_path)],
+                        ancillary={"calibration_lut": lut, **tags},
+                    )
+                except Exception as exc:  # noqa: BLE001 — advisory
+                    logger.warning("Could not write provenance for %s: %s",
+                                   final.name, exc)
 
             ok = True
 
@@ -745,6 +781,9 @@ class GRDExtractor:
             "NONPOSITIVE_AFTER_NOISE_FRACTION": f"{neg_frac:.6f}",
             "NONPOSITIVE_POLICY": "NaN" if floor_db is None else f"floor {floor_db} dB",
             "TERRAIN_CORRECTED": "no (ellipsoid, GRD ground range)",
+            # full-scene line/sample of the raster's first row/column (AOI crops)
+            "RADAR_ROW_OFFSET": str(r_lo),
+            "RADAR_COL_OFFSET": str(c_lo),
         }
         if aoi_bbox is not None:
             tags["AOI_BBOX_LONLAT"] = ",".join(f"{v:.5f}" for v in aoi_bbox)

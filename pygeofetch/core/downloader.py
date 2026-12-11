@@ -1031,7 +1031,9 @@ class AdaptiveDownloader:
             parts = name.replace(".SAFE", "").split("_")
             chunk = parts[-1] if parts else None
         if not chunk and data.id:
-            chunk = str(data.id)[:8]
+            # The whole id: a prefix such as "S1A_IW_G" is shared by every
+            # Sentinel-1 product and would match another scene's file.
+            chunk = str(data.id).replace(".SAFE", "")
         if not chunk:
             return None
 

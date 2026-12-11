@@ -11,6 +11,17 @@
 [![Tests](https://github.com/EOCoreINT/pygeofetch/actions/workflows/tests.yml/badge.svg)](https://github.com/EOCoreINT/pygeofetch/actions/workflows/tests.yml)
 [![codecov](https://codecov.io/gh/appiahkubis14/pygeofetch/graph/badge.svg?token=2PS2A2VZL6)](https://codecov.io/gh/appiahkubis14/pygeofetch)
 
+[![Documentation](https://readthedocs.org/projects/pygeofetch/badge/?version=latest)](https://pygeofetch.readthedocs.io/en/latest/)
+[![conda package](https://github.com/EOCoreINT/pygeofetch/actions/workflows/conda.yml/badge.svg)](https://github.com/EOCoreINT/pygeofetch/actions/workflows/conda.yml)
+[![Downloads](https://static.pepy.tech/badge/pygeofetch)](https://pepy.tech/project/pygeofetch)
+[![PyPI status](https://img.shields.io/pypi/status/pygeofetch.svg)](https://pypi.org/project/pygeofetch/)
+[![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](https://pypi.org/project/pygeofetch/)
+[![Code style: ruff](https://img.shields.io/badge/code%20style-ruff-261230.svg)](https://github.com/astral-sh/ruff)
+[![GitHub stars](https://img.shields.io/github/stars/EOCoreINT/pygeofetch.svg?style=social)](https://github.com/EOCoreINT/pygeofetch/stargazers)
+[![Last commit](https://img.shields.io/github/last-commit/EOCoreINT/pygeofetch.svg)](https://github.com/EOCoreINT/pygeofetch/commits/main)
+[![Open issues](https://img.shields.io/github/issues/EOCoreINT/pygeofetch.svg)](https://github.com/EOCoreINT/pygeofetch/issues)
+[![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](https://github.com/EOCoreINT/pygeofetch/blob/main/CONTRIBUTING.md)
+
 [Statement of need](#statement-of-need) · [Install](#installation) · [Quick start](#quick-start) · [Case study](#case-study-portuguese-bend-landslide-palos-verdes) · [Documentation](https://pygeofetch.readthedocs.io/en/latest/)
 
 </div>
@@ -187,7 +198,7 @@ Built-in templates: `ndvi` · `change_detection` · `flood_map` · `urban_mappin
   title     = {pygeofetch: A Unified Python Framework for Multi-Provider Satellite Data Acquisition, Pre-download Quality Control, and Geospatial Processing},
   year      = {2026},
   publisher = {Zenodo},
-  version   = {2.7.3.4},
+  version   = {2.7.3.8},
   doi       = {10.5281/zenodo.22087230},
   url       = {https://doi.org/10.5281/zenodo.22087230}
 }

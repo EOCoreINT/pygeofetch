@@ -8,6 +8,7 @@ from __future__ import annotations
 import logging
 from pathlib import Path
 
+from pygeofetch.processing import provenance as _provenance
 from pygeofetch.processing.base import (
     ProcessingResult,
     _require_geopandas,
@@ -44,6 +45,7 @@ class PostProcessor:
         threshold: float | None = None,
         format: str = "geojson",
         min_area: float | None = None,
+        values: list | None = None,
     ) -> ProcessingResult:
         """
         Convert a raster (e.g. classification or binary mask) to vector polygons.
@@ -56,6 +58,12 @@ class PostProcessor:
             output:    Output vector file path.
             format:    ``"geojson"``, ``"gpkg"``, ``"shp"``.
             min_area:  Discard polygons smaller than this area (CRS units²).
+            values:    Keep only these raster values (e.g. ``[1]`` for open
+                       flood water in a flood_classify map).
+
+        No-data pixels are never vectorized, with or without ``threshold``
+        (a 1/0/255 mask thresholded at 0.5 used to vectorize the 255 no-data
+        pixels as part of the mask).
 
         Example::
 
@@ -81,9 +89,17 @@ class PostProcessor:
             crs = src.crs
             transform = src.transform
 
+        valid = np.isfinite(data)
+        if nodata is not None and np.isfinite(nodata):
+            valid &= data != nodata
+        if values is not None:
+            valid &= np.isin(data, list(values))
         if threshold is not None:
-            data = (data >= threshold).astype(np.uint8)
+            data = ((data >= threshold) & valid).astype(np.uint8)
             mask = data > 0
+        elif values is not None:
+            mask = valid
+            data = np.where(valid, data, 0).astype(np.int32)
         else:
             mask = (
                 (data != nodata)
@@ -122,7 +138,86 @@ class PostProcessor:
             operation="vectorize",
             input_path=inp,
             output_path=out_path,
-            metadata={"n_features": len(gdf), "threshold": threshold, "format": format},
+            metadata={"n_features": len(gdf), "threshold": threshold, "format": format,
+                      "values": values},
+        )
+
+    # ── Raster mask cleanup ──────────────────────────────────────────────
+
+    @_timed
+    def clean_mask(
+        self,
+        input: str | Path,
+        output: str | None = None,
+        *,
+        min_area_m2: float | None = None,
+        min_pixels: int | None = None,
+        fill_holes: bool = False,
+        morphology: str | None = None,
+        radius: int = 1,
+        connectivity: int = 8,
+        keep_touching_nodata: bool = True,
+    ) -> ProcessingResult:
+        """
+        Clean a binary class mask (1 class, 0 background, 255 no data), e.g. a
+        flood map: optional morphology, then the minimum mapping unit.
+
+        Args:
+            min_area_m2 / min_pixels: Minimum mapping unit (true ground area;
+                        geographic grids handled per row). Omit both to skip.
+            fill_holes: Also fill enclosed background holes smaller than it.
+            morphology: ``"open"`` (drop specks and thin protrusions) or
+                        ``"close"`` (fill narrow gaps), with a disk of
+                        ``radius`` pixels; applied first.
+            keep_touching_nodata: Keep patches touching no data or the edge
+                        (they may continue where nothing was observed).
+
+        See :mod:`pygeofetch.processing.cleanup`.
+        """
+        from pygeofetch.processing import cleanup as _cl
+
+        rasterio = _require_rasterio()
+        np = _require_numpy()
+        inp = Path(input)
+        out_path = _resolve_output(inp, output, "clean")
+        with rasterio.open(inp) as src:
+            m = src.read(1)
+            profile = src.profile.copy()
+            tags = src.tags()
+            nd = src.nodata
+        if nd is not None and nd != _cl.NODATA:
+            m = np.where(m == nd, _cl.NODATA, m)
+        m = m.astype(np.uint8) if np.isin(m, (0, 1, _cl.NODATA)).all() else m
+        meta = {"pixels_in": {"class": int((m == 1).sum()), "background": int((m == 0).sum()),
+                              "nodata": int((m == _cl.NODATA).sum())}}
+        if morphology:
+            m, st = _cl.morphology(m, morphology, radius)
+            meta["morphology"] = st
+        if min_area_m2 is not None or min_pixels is not None:
+            m, st = _cl.minimum_mapping_unit(
+                m, min_area_m2, min_pixels=min_pixels, transform=profile["transform"],
+                crs=profile.get("crs"), fill_holes=fill_holes, connectivity=connectivity,
+                keep_touching_nodata=keep_touching_nodata)
+            meta["mmu"] = st
+        elif fill_holes:
+            raise ValueError("fill_holes needs min_area_m2 or min_pixels (the hole size)")
+        meta["pixels_out"] = {"class": int((m == 1).sum()), "background": int((m == 0).sum())}
+        profile.update(dtype="uint8", nodata=_cl.NODATA, count=1)
+        out_path.parent.mkdir(parents=True, exist_ok=True)
+        with rasterio.open(out_path, "w", **profile) as dst:
+            dst.write(m.astype(np.uint8), 1)
+            dst.update_tags(**tags)
+            dst.update_tags(CLEANUP=str({k: v for k, v in meta.items()
+                                         if k in ("morphology", "mmu")}))
+        return _provenance.record(
+            ProcessingResult(success=True, operation="clean_mask", input_path=inp,
+                             output_path=out_path, metadata=meta),
+            "post.clean_mask",
+            parameters={"min_area_m2": min_area_m2, "min_pixels": min_pixels,
+                        "fill_holes": fill_holes, "morphology": morphology, "radius": radius,
+                        "connectivity": connectivity,
+                        "keep_touching_nodata": keep_touching_nodata},
+            inputs=[("mask", inp)],
         )
 
     # ── G1: Smooth ────────────────────────────────────────────────────────
@@ -367,6 +462,50 @@ class PostProcessor:
             output_path=out_path,
             metadata={"n_zones": len(gdf), "stats": stat_funcs},
         )
+
+    # ── Validation and exposure (hazard workflow P4) ──────────────────────
+
+    @_timed
+    def rasterize(self, vector, like, output, **kw) -> ProcessingResult:
+        """
+        Burn polygons onto the grid of ``like`` (``attribute=``, ``value=1``,
+        ``all_touched=``, ``extent=`` the mapped area: outside it is no data);
+        see :func:`pygeofetch.processing.rasterize.rasterize_vector`.
+        """
+        from pygeofetch.processing.rasterize import rasterize_vector
+
+        return rasterize_vector(vector, like, output, **kw)
+
+    @_timed
+    def accuracy(self, prediction, reference, **kw) -> ProcessingResult:
+        """
+        Confusion matrix (km² and pixels), overall accuracy, kappa, per-class
+        user's/producer's accuracy, F1 and IoU of a map against a reference;
+        see :func:`pygeofetch.validation.accuracy.assess`.
+        """
+        from pygeofetch.validation.accuracy import assess
+
+        return assess(prediction, reference, **kw)
+
+    @_timed
+    def exposure(self, hazard, output=None, **kw) -> ProcessingResult:
+        """
+        Exposed ground area, population and land cover per zone; see
+        :func:`pygeofetch.processing.exposure.exposure`.
+        """
+        from pygeofetch.processing.exposure import exposure
+
+        return exposure(hazard, output, **kw)
+
+    @_timed
+    def water_reference(self, green, other, output, **kw) -> ProcessingResult:
+        """
+        Sentinel-2 water mask (MNDWI/NDWI, SCL cloud mask) to validate SAR
+        maps against; see :func:`pygeofetch.validation.optical_reference.water_reference`.
+        """
+        from pygeofetch.validation.optical_reference import water_reference
+
+        return water_reference(green, other, output, **kw)
 
     # ── G4: Buffer ────────────────────────────────────────────────────────
 

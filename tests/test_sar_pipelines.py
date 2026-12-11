@@ -177,7 +177,12 @@ class TestFloodMappingPipeline:
         dn[10:20, 10:20] = np.abs(rng.normal(0.056, 0.005, (10, 10)))
         input_path = _write_raster(tmp_path / "flood_scene.tif", dn)
 
-        result = flood_mapping_pipeline(processor, input_path, output_dir=tmp_path)
+        # Power ENL of this synthetic DN is ~mu²/(4·sigma²) ~ 31 (see
+        # tests/multisensor/test_flood_mapping_pipeline.py::SYNTHETIC_ENL);
+        # despeckling runs in linear power and needs the data's real ENL.
+        result = flood_mapping_pipeline(
+            processor, input_path, output_dir=tmp_path, despeckle_num_looks=30
+        )
         assert result.success
 
         with rasterio.open(result.final_output) as src:
@@ -315,3 +320,18 @@ class TestBrightTargetDetectionPipeline:
         assert result.success
         assert len(result.stages) == 1
         assert result.stages[0].operation.startswith("calibrate")
+
+
+def test_pipeline_written_masks_get_sidecars(processor, tmp_path):
+    from pygeofetch.processing import provenance
+
+    data = np.abs(np.random.default_rng(3).normal(20, 3, (40, 40))).astype(np.float32)
+    data[20, 20] = 500.0
+    result = bright_target_detection_pipeline(
+        processor, _write_raster(tmp_path / "scene.tif", data), output_dir=tmp_path
+    )
+    assert result.success
+    doc = provenance.read_sidecar(result.metadata["detection_mask_path"])
+    assert doc["operation"] == "sar.bright_target.mask"
+    assert doc["parameters"]["k_factor"] is not None
+    assert doc["inputs"][0]["role"] == "calibrated"

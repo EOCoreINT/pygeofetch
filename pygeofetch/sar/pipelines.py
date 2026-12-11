@@ -10,20 +10,17 @@ raw, uncalibrated, non-despeckled DN values gives poor, unreliable
 results -- a real, common mistake this module's pipelines prevent by
 construction).
 
-Each pipeline uses the facade `pygeofetch.sar.SARProcessor` (not
-`pygeofetch.processing.sar` directly), so it transparently works with
-whichever backend (native/sarxarray/ost) the caller configures.
+Each pipeline takes a SARProcessor instance (`pygeofetch.sar.SARProcessor`,
+which is the same class as `pygeofetch.processing.sar.SARProcessor`) or
+any object with the same methods.
 
-Real, honest limitation carried over from the underlying `calibrate()`
-implementation, not introduced here: Sentinel-1 GRD radiometric
-calibration uses a real per-product calibration LUT from the scene's
-own annotation XML; the current `calibrate()` uses a simplified,
-identity calibration constant (documented in its own code) rather than
-reading that real LUT. Every pipeline here that calls calibrate()
-inherits that same simplification -- adequate for relative,
-same-sensor comparisons (which is what change detection, flood
-mapping, and bright-target detection all are), but not yet
-publication-grade absolute radiometry.
+Calibration: for absolute radiometry, start from a Sentinel-1 product
+(calibrate('<product>.zip') or GRDExtractor.extract_sigma0, which use the
+product's annotation LUTs and thermal-noise removal) and pass the
+calibrated raster in; the pipelines detect it from its CALIBRATION tag and
+do not calibrate it again. A generic DN raster without a
+calibration_constant is still accepted, but calibrate() then computes DN²
+(A = 1) and warns: adequate only for relative, same-sensor comparisons.
 """
 
 from __future__ import annotations
@@ -47,6 +44,57 @@ class PipelineResult:
     stages: list = field(default_factory=list)  # list of ProcessingResult
     metadata: dict[str, Any] = field(default_factory=dict)
     error: str | None = None
+
+
+def _read_valid(src: Any, np: Any) -> tuple:
+    """Read band 1 as float64 plus a validity mask (finite and != nodata)."""
+    data = src.read(1).astype(np.float64)
+    valid = np.isfinite(data)
+    if src.nodata is not None and np.isfinite(src.nodata):
+        valid &= data != float(src.nodata)
+    return data, valid
+
+
+def _sidecar(output: Path, operation: str, parameters: dict, inputs: list) -> None:
+    """Provenance sidecar for a file a pipeline writes itself (never raises)."""
+    from pygeofetch.processing import provenance
+
+    try:
+        provenance.write_sidecar(output, operation, parameters, inputs)
+    except Exception as exc:  # noqa: BLE001
+        logger.warning("Could not write provenance for %s: %s", output, exc)
+
+
+def _raster_tags(path: Path) -> dict:
+    """Dataset tags, or {} if the file cannot be opened (the stage that
+    actually reads it then reports the failure)."""
+    import rasterio
+
+    try:
+        with rasterio.open(path) as src:
+            return dict(src.tags())
+    except (rasterio.errors.RasterioIOError, OSError):
+        return {}
+
+
+def _linear_to_db(src_path: Path, out_path: Path) -> Path:
+    """Write 10*log10 of a linear-power raster (non-positive/nodata -> NaN)."""
+    import numpy as np
+    import rasterio
+
+    with rasterio.open(src_path) as src:
+        data, valid = _read_valid(src, np)
+        profile = src.profile.copy()
+        tags = src.tags()
+    valid &= data > 0
+    with np.errstate(divide="ignore", invalid="ignore"):
+        out = np.where(valid, 10.0 * np.log10(data), np.nan).astype(np.float32)
+    profile.update(dtype="float32", nodata=float("nan"))
+    with rasterio.open(out_path, "w", **profile) as dst:
+        dst.write(out, 1)
+        dst.update_tags(**{**tags, "UNITS": "dB"})
+    _sidecar(Path(out_path), "sar.linear_to_db", {}, [("input", Path(src_path))])
+    return Path(out_path)
 
 
 def _stage_failed(
@@ -73,21 +121,21 @@ def standard_grd_preprocessing_pipeline(
     despeckle_filter: str = "lee",
     despeckle_window: int = 5,
     output_dir: str | Path | None = None,
+    input_is_calibrated: bool | None = None,
+    calibration_constant: float | None = None,
+    despeckle_num_looks: float = 1,
 ) -> PipelineResult:
     """
     The real, standard Sentinel-1 GRD preprocessing chain nearly every
     real SAR analysis starts with: radiometric calibration (DN ->
     sigma0/gamma0/beta0), then speckle filtering.
 
-    This is the real, textbook-standard order (calibrate before
-    despeckle, not the reverse) -- despeckling raw, uncalibrated DN
-    values conflates the real backscatter signal with the sensor's own
-    raw digital-number scaling, and filtering in dB space (which
-    calibrate() with in_db=True produces) is the real, standard
-    practice since speckle noise is closer to multiplicative in linear
-    power and closer to additive once log-converted to dB, which
-    boxcar/Lee-style filters (designed for additive noise) handle
-    better.
+    This is the textbook order (calibrate before despeckle, not the
+    reverse): despeckling raw, uncalibrated DN conflates the backscatter
+    signal with the sensor's digital-number scaling. calibrate() writes
+    dB; despeckle() reads the UNITS tag, filters in linear power (speckle
+    is multiplicative in power, which is what the Lee-family filters
+    model) and writes dB again, so the final output is dB.
 
     Parameters
     ----------
@@ -103,6 +151,20 @@ def standard_grd_preprocessing_pipeline(
     output_dir : str or Path, optional
         Real directory for intermediate + final outputs. Defaults to
         the input file's own directory.
+    input_is_calibrated : bool, optional
+        Skip calibration because the input is already a backscatter
+        coefficient (e.g. from ``GRDExtractor.extract_sigma0``). None
+        (default) detects it from the raster's ``CALIBRATION`` tag. The
+        input's quantity must match ``output_type`` and its ``UNITS`` tag
+        must say dB or linear power; a linear input is converted to dB
+        after despeckling, so the final output is always dB.
+    calibration_constant : float, optional
+        Passed to calibrate() for generic DN rasters (``DN² / A²``).
+    despeckle_num_looks : float
+        Equivalent number of looks of the calibrated input, passed to
+        despeckle() as ``num_looks``. Default 1 (single-look). Sentinel-1
+        IW GRDH is about 4.4 per the product specification; too low a
+        value makes Lee-type filters smooth across real edges.
 
     Returns
     -------
@@ -113,36 +175,76 @@ def standard_grd_preprocessing_pipeline(
     """
     input_path = Path(input_path)
     out_dir = Path(output_dir) if output_dir else input_path.parent
+    name = "standard_grd_preprocessing_pipeline"
 
-    cal_result = processor.calibrate(
-        input_path,
-        output_type=output_type,
-        output=str(out_dir / f"{input_path.stem}_cal.tif"),
-    )
-    failure = _stage_failed(
-        cal_result, "standard_grd_preprocessing_pipeline", "calibrate"
-    )
-    if failure:
-        return failure
+    tags = _raster_tags(input_path)
+    if input_is_calibrated is None:
+        input_is_calibrated = "CALIBRATION" in tags
+    stages: list = []
+    if input_is_calibrated:
+        quantity = tags.get("CALIBRATION")
+        units = (tags.get("UNITS") or "").strip().lower()
+        problem = None
+        if quantity is not None and quantity != output_type:
+            problem = (
+                f"input is already calibrated as {quantity!r} but "
+                f"output_type={output_type!r}"
+            )
+        elif units not in ("db", "linear power"):
+            problem = (
+                "input is marked calibrated but has no UNITS tag ('dB' or "
+                "'linear power'), so its scale is unknown"
+            )
+        if problem:
+            return PipelineResult(success=False, error=f"{name}: {problem}")
+        cal_output = input_path
+        calibration_note = f"skipped (input already calibrated: {quantity}, {units})"
+    else:
+        cal_kwargs = {}
+        if calibration_constant is not None:
+            cal_kwargs["calibration_constant"] = calibration_constant
+        cal_result = processor.calibrate(
+            input_path,
+            output_type=output_type,
+            output=str(out_dir / f"{input_path.stem}_cal.tif"),
+            **cal_kwargs,
+        )
+        failure = _stage_failed(cal_result, name, "calibrate")
+        if failure:
+            return failure
+        stages.append(cal_result)
+        cal_output = cal_result.output_path
+        units = "db"
+        calibration_note = cal_result.metadata.get("calibration", "calibrate()")
 
     despeck_result = processor.despeckle(
-        cal_result.output_path,
+        cal_output,
         filter=despeckle_filter,
         window=despeckle_window,
+        num_looks=despeckle_num_looks,
         output=str(out_dir / f"{input_path.stem}_cal_despeckled.tif"),
     )
-    failure = _stage_failed(
-        despeck_result, "standard_grd_preprocessing_pipeline", "despeckle"
-    )
+    failure = _stage_failed(despeck_result, name, "despeckle")
     if failure:
-        failure.stages.insert(0, cal_result)
+        failure.stages = stages + failure.stages
         return failure
+    stages.append(despeck_result)
+
+    final = despeck_result.output_path
+    if units == "linear power":
+        final = _linear_to_db(final, out_dir / f"{input_path.stem}_cal_despeckled_db.tif")
 
     return PipelineResult(
         success=True,
-        final_output=despeck_result.output_path,
-        stages=[cal_result, despeck_result],
-        metadata={"output_type": output_type, "despeckle_filter": despeckle_filter},
+        final_output=final,
+        stages=stages,
+        metadata={
+            "output_type": output_type,
+            "despeckle_filter": despeckle_filter,
+            "despeckle_num_looks": despeckle_num_looks,
+            "calibration": calibration_note,
+            "input_is_calibrated": bool(input_is_calibrated),
+        },
     )
 
 
@@ -152,6 +254,9 @@ def flood_mapping_pipeline(
     reference_path: str | Path | None = None,
     threshold: float = -15.0,
     output_dir: str | Path | None = None,
+    change_threshold_db: float | None = None,
+    input_is_calibrated: bool | None = None,
+    despeckle_num_looks: float = 1,
 ) -> PipelineResult:
     """
     Real, standard flood mapping: calibrate + despeckle the flood-event
@@ -171,19 +276,33 @@ def flood_mapping_pipeline(
         real flooding from permanently-low-backscatter surfaces like
         bare sand or smooth pavement).
     threshold : float
-        Passed through to flood_map().
+        Passed through to flood_map() (absolute water threshold, dB).
     output_dir : str or Path, optional
+    change_threshold_db : float, optional
+        Passed through to flood_map(). Minimum change in dB that flags a
+        pixel when ``reference_path`` is given. Omitting it in change mode
+        falls back to flood_map()'s deprecated ``abs(threshold * 0.5)``.
+    input_is_calibrated : bool, optional
+        Passed to standard_grd_preprocessing_pipeline() for both dates
+        (None detects already-calibrated inputs from their tags).
+    despeckle_num_looks : float
+        Equivalent number of looks of the calibrated input, passed to
+        despeckle() as ``num_looks``. Default 1 (single-look). Sentinel-1
+        IW GRDH is about 4.4 per the product specification; too low a
+        value makes Lee-type filters smooth across real edges.
 
     Returns
     -------
     PipelineResult
-        `final_output` is the real binary flood mask (1=water, 0=land).
+        `final_output` is the flood mask (1=water, 0=land, 255=nodata).
     """
     input_path = Path(input_path)
     out_dir = Path(output_dir) if output_dir else input_path.parent
 
     prep = standard_grd_preprocessing_pipeline(
-        processor, input_path, output_type="sigma0", output_dir=out_dir
+        processor, input_path, output_type="sigma0", output_dir=out_dir,
+        input_is_calibrated=input_is_calibrated,
+        despeckle_num_looks=despeckle_num_looks,
     )
     if not prep.success:
         return prep
@@ -192,7 +311,9 @@ def flood_mapping_pipeline(
     reference_prepared = None
     if reference_path is not None:
         ref_prep = standard_grd_preprocessing_pipeline(
-            processor, Path(reference_path), output_type="sigma0", output_dir=out_dir
+            processor, Path(reference_path), output_type="sigma0", output_dir=out_dir,
+            input_is_calibrated=input_is_calibrated,
+            despeckle_num_looks=despeckle_num_looks,
         )
         if not ref_prep.success:
             ref_prep.stages = stages + ref_prep.stages
@@ -205,6 +326,7 @@ def flood_mapping_pipeline(
         threshold=threshold,
         reference=reference_prepared,
         output=str(out_dir / f"{input_path.stem}_flood_mask.tif"),
+        change_threshold_db=change_threshold_db,
     )
     failure = _stage_failed(flood_result, "flood_mapping_pipeline", "flood_map")
     if failure:
@@ -218,6 +340,7 @@ def flood_mapping_pipeline(
         stages=stages,
         metadata={
             "threshold": threshold,
+            "change_threshold_db": flood_result.metadata.get("change_threshold_db"),
             "change_based": reference_prepared is not None,
         },
     )
@@ -229,6 +352,8 @@ def change_detection_pipeline(
     post_path: str | Path,
     change_threshold_db: float = 3.0,
     output_dir: str | Path | None = None,
+    input_is_calibrated: bool | None = None,
+    despeckle_num_looks: float = 1,
 ) -> PipelineResult:
     """
     Real, standard bi-temporal SAR amplitude change detection: calibrate
@@ -258,6 +383,13 @@ def change_detection_pipeline(
         default -- lower values are more sensitive but more prone to
         false positives from residual speckle even after filtering.
     output_dir : str or Path, optional
+    input_is_calibrated : bool, optional
+        Passed to standard_grd_preprocessing_pipeline() for both dates.
+    despeckle_num_looks : float
+        Equivalent number of looks of the calibrated input, passed to
+        despeckle() as ``num_looks``. Default 1 (single-look). Sentinel-1
+        IW GRDH is about 4.4 per the product specification; too low a
+        value makes Lee-type filters smooth across real edges.
 
     Returns
     -------
@@ -274,12 +406,16 @@ def change_detection_pipeline(
     out_dir = Path(output_dir) if output_dir else pre_path.parent
 
     pre_prep = standard_grd_preprocessing_pipeline(
-        processor, pre_path, output_dir=out_dir
+        processor, pre_path, output_dir=out_dir,
+        input_is_calibrated=input_is_calibrated,
+        despeckle_num_looks=despeckle_num_looks,
     )
     if not pre_prep.success:
         return pre_prep
     post_prep = standard_grd_preprocessing_pipeline(
-        processor, post_path, output_dir=out_dir
+        processor, post_path, output_dir=out_dir,
+        input_is_calibrated=input_is_calibrated,
+        despeckle_num_looks=despeckle_num_looks,
     )
     if not post_prep.success:
         post_prep.stages = pre_prep.stages + post_prep.stages
@@ -287,10 +423,10 @@ def change_detection_pipeline(
     stages = pre_prep.stages + post_prep.stages
 
     with rasterio.open(pre_prep.final_output) as src:
-        pre_data = src.read(1).astype(np.float64)
+        pre_data, pre_valid = _read_valid(src, np)
         profile = src.profile.copy()
     with rasterio.open(post_prep.final_output) as src:
-        post_data = src.read(1).astype(np.float64)
+        post_data, post_valid = _read_valid(src, np)
 
     if pre_data.shape != post_data.shape:
         return PipelineResult(
@@ -303,20 +439,26 @@ def change_detection_pipeline(
             ),
         )
 
-    change_db = post_data - pre_data
-    change_mask = (np.abs(change_db) > change_threshold_db).astype(np.uint8)
+    valid = pre_valid & post_valid
+    change_db = np.where(valid, post_data - pre_data, np.nan)
+    change_mask = ((np.abs(change_db) > change_threshold_db) & valid).astype(np.uint8)
+    change_mask[~valid] = 255  # nodata, never "unchanged"
 
     change_path = out_dir / f"{post_path.stem}_change_db.tif"
     mask_path = out_dir / f"{post_path.stem}_change_mask.tif"
-    profile.update(dtype="float32", count=1, nodata=None)
+    profile.update(dtype="float32", count=1, nodata=float("nan"))
     with rasterio.open(change_path, "w", **profile) as dst:
         dst.write(change_db.astype(np.float32), 1)
     mask_profile = dict(profile)
     mask_profile.update(dtype="uint8", nodata=255)
     with rasterio.open(mask_path, "w", **mask_profile) as dst:
         dst.write(change_mask, 1)
+    _inputs = [("pre", Path(pre_prep.final_output)), ("post", Path(post_prep.final_output))]
+    _sidecar(change_path, "sar.change_detection.change_db", {}, _inputs)
+    _sidecar(mask_path, "sar.change_detection.mask",
+             {"change_threshold_db": change_threshold_db}, _inputs)
 
-    n_changed = int(change_mask.sum())
+    n_changed = int((change_mask == 1).sum())
     logger.info(
         "change_detection_pipeline: %d/%d pixels changed by >%.1f dB",
         n_changed,
@@ -332,7 +474,8 @@ def change_detection_pipeline(
             "change_threshold_db": change_threshold_db,
             "change_mask_path": mask_path,
             "n_changed_pixels": n_changed,
-            "pct_changed": round(100.0 * n_changed / change_mask.size, 2),
+            "pct_changed": round(100.0 * n_changed / max(int(valid.sum()), 1), 2),
+            "n_nodata_pixels": int((~valid).sum()),
         },
     )
 
@@ -399,17 +542,21 @@ def coherence_disturbance_pipeline(
         return failure
 
     with rasterio.open(coh_result.output_path) as src:
-        coh = src.read(1)
+        coh, coh_valid = _read_valid(src, np)
         profile = src.profile.copy()
 
-    disturbance_mask = (coh < coherence_threshold).astype(np.uint8)
+    disturbance_mask = ((coh < coherence_threshold) & coh_valid).astype(np.uint8)
+    disturbance_mask[~coh_valid] = 255
     mask_path = out_dir / f"{slc_path_1.stem}_disturbance_mask.tif"
     mask_profile = dict(profile)
     mask_profile.update(dtype="uint8", nodata=255)
     with rasterio.open(mask_path, "w", **mask_profile) as dst:
         dst.write(disturbance_mask, 1)
+    _sidecar(mask_path, "sar.coherence_disturbance.mask",
+             {"coherence_threshold": coherence_threshold},
+             [("coherence", Path(coh_result.output_path))])
 
-    n_disturbed = int(disturbance_mask.sum())
+    n_disturbed = int((disturbance_mask == 1).sum())
     logger.info(
         "coherence_disturbance_pipeline: %d/%d pixels below coherence %.2f",
         n_disturbed,
@@ -425,7 +572,10 @@ def coherence_disturbance_pipeline(
             "coherence_threshold": coherence_threshold,
             "disturbance_mask_path": mask_path,
             "n_disturbed_pixels": n_disturbed,
-            "pct_disturbed": round(100.0 * n_disturbed / disturbance_mask.size, 2),
+            "pct_disturbed": round(
+                100.0 * n_disturbed / max(int(coh_valid.sum()), 1), 2
+            ),
+            "n_nodata_pixels": int((~coh_valid).sum()),
         },
     )
 
@@ -518,7 +668,7 @@ def bright_target_detection_pipeline(
         return failure
 
     with rasterio.open(cal_result.output_path) as src:
-        data = src.read(1).astype(np.float64)
+        data, data_valid = _read_valid(src, np)
         profile = src.profile.copy()
 
     # Real CA-CFAR: background stats from the annulus between the guard
@@ -544,15 +694,20 @@ def bright_target_detection_pipeline(
     annulus_std = np.sqrt(annulus_var)
 
     cfar_threshold = annulus_mean + k_factor * annulus_std
-    detection_mask = (data > cfar_threshold).astype(np.uint8)
+    detection_mask = ((data > cfar_threshold) & data_valid).astype(np.uint8)
+    detection_mask[~data_valid] = 255
 
     mask_path = out_dir / f"{input_path.stem}_target_mask.tif"
     mask_profile = dict(profile)
     mask_profile.update(dtype="uint8", nodata=255)
     with rasterio.open(mask_path, "w", **mask_profile) as dst:
         dst.write(detection_mask, 1)
+    _sidecar(mask_path, "sar.bright_target.mask",
+             {"guard_window": guard_window, "background_window": background_window,
+              "k_factor": k_factor},
+             [("calibrated", Path(cal_result.output_path))])
 
-    n_targets = int(detection_mask.sum())
+    n_targets = int((detection_mask == 1).sum())
     logger.info(
         "bright_target_detection_pipeline: %d candidate target pixels (k=%.1f)",
         n_targets,
@@ -569,5 +724,6 @@ def bright_target_detection_pipeline(
             "k_factor": k_factor,
             "detection_mask_path": mask_path,
             "n_candidate_target_pixels": n_targets,
+            "n_nodata_pixels": int((~data_valid).sum()),
         },
     )

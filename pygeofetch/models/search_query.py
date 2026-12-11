@@ -154,6 +154,9 @@ class SearchQuery(BaseModel):
     product_type: str | None = None  # "GRD"|"SLC"|"GRD-COG"
     polarisation: str | None = None
     pass_direction: str | None = None
+    # Sentinel-1 track (relative orbit, 1-175) and acquisition mode (IW, EW, SM, WV)
+    relative_orbit: int | list[int] | None = None
+    instrument_mode: str | None = None
     max_results: int = Field(default=100, ge=1, le=10000)
     page: int = Field(default=1, ge=1)
     page_size: int = Field(default=100, ge=1, le=1000)
@@ -211,6 +214,37 @@ class SearchQuery(BaseModel):
                 return parse(v)
         msg = f"Cannot parse date from {type(v)}"
         raise ValueError(msg)
+
+    @field_validator("relative_orbit", mode="before")
+    @classmethod
+    def coerce_relative_orbit(cls, v: Any) -> int | list[int] | None:
+        """One track or several; each a positive integer."""
+        if v is None or v == []:
+            return None
+        if isinstance(v, str):
+            v = [int(x) for x in v.replace(" ", "").split(",") if x]
+        vals = [int(x) for x in (v if isinstance(v, (list, tuple, set)) else [v])]
+        if any(x < 1 for x in vals):
+            raise ValueError(f"relative_orbit must be positive, got {vals}")
+        return vals[0] if len(vals) == 1 else sorted(set(vals))
+
+    @field_validator("instrument_mode", "pass_direction", mode="before")
+    @classmethod
+    def normalise_mode(cls, v: Any, info) -> str | None:
+        if v is None or v == "":
+            return None
+        v = str(v).strip()
+        if info.field_name == "instrument_mode":
+            return v.upper()
+        if v.lower() not in ("ascending", "descending", "asc", "desc"):
+            raise ValueError(f"pass_direction must be ascending or descending, got {v!r}")
+        return {"asc": "ascending", "desc": "descending"}.get(v.lower(), v.lower())
+
+    @property
+    def relative_orbits(self) -> list[int]:
+        """``relative_orbit`` as a list (empty when not set)."""
+        r = self.relative_orbit
+        return [] if r is None else ([r] if isinstance(r, int) else list(r))
 
     @model_validator(mode="after")
     def validate_cloud_cover_range(self) -> SearchQuery:

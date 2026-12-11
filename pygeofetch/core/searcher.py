@@ -55,28 +55,25 @@ class SearchCache:
         self._cache: dict[str, tuple[float, list[SatelliteData]]] = {}
 
     def _key(self, query: SearchQuery, provider: str) -> str:
-        """Generate cache key from query and provider."""
+        """Generate cache key from query and provider.
+
+        Every field that can change what a provider returns is part of the key. The key used to cover only the bbox,
+        dates, cloud range, satellites, collections and max_results, so two searches that differed only in
+        ``product_type`` (S2MSI1C vs S2MSI2A, SLC vs GRD), polarisation, pass direction, processing levels or
+        geometry got the first search's results back from the cache.
+        """
         import hashlib
 
-        # FIX: Check for both 'cloud_cover_max' and 'cloud_cover' to ensure
-        # the cache key is consistent regardless of the model's exact field name.
-        cloud_limit = (
-            getattr(query, "cloud_cover_max", getattr(query, "cloud_cover", 100)) or 100
-        )
-
+        try:
+            fields = query.model_dump(
+                mode="json", exclude={"timeout_seconds", "on_provider_failure"}
+            )
+        except (
+            AttributeError
+        ):  # not a pydantic model (duck-typed query objects in tests)
+            fields = {k: v for k, v in vars(query).items() if not k.startswith("_")}
         data = json.dumps(
-            {
-                "provider": provider,
-                "bbox": list(query.bbox.to_tuple()) if query.bbox else None,
-                "start": str(query.start_date),
-                "end": str(query.end_date),
-                "cloud_min": getattr(query, "cloud_cover_min", 0),
-                "cloud_max": cloud_limit,
-                "max_results": query.max_results,
-                "satellites": sorted(query.satellites),
-                "collections": sorted(query.collections),
-            },
-            sort_keys=True,
+            {"provider": provider, "query": fields}, sort_keys=True, default=str
         )
         return hashlib.md5(data.encode()).hexdigest()
 

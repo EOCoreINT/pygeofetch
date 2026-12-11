@@ -140,14 +140,34 @@ pygeofetch post cog scene.tif --compress deflate
 ```bash
 pygeofetch sar despeckle sentinel1_vv.tif --filter enhanced_lee --window 5
 pygeofetch sar calibrate sentinel1_dn.tif --output-type sigma0 --db
-pygeofetch sar flood-map post_event.tif --reference pre_event.tif --threshold -15
+pygeofetch sar flood-map post_event.tif --reference pre_event.tif --change-threshold-db 3
 pygeofetch sar coherence slc_20260601.tif slc_20260613.tif --window 7
+pygeofetch sar orbit S1A_IW_GRDH_1SDV_20250721T004837_20250721T004904_060175_077A35_EF47
+pygeofetch sar terrain-correct S1A_IW_GRDH_...SAFE.zip -o sigma0_vv_tc.tif --bbox 19.8,49.8,20.2,50.2
+pygeofetch sar terrain-correct S1A_IW_GRDH_...SAFE.zip -o gamma0t_vv.tif --output-type gamma0_T --mask --lia
 ```
 
+`sar terrain-correct` calibrates and geocodes a GRD product with the orbit (downloaded) and the
+Copernicus DEM (fetched over the scene) unless `--orbit`/`--dem` are given.
+
+```bash
+pygeofetch dem get --bbox 19.8,49.8,20.2,50.2 -o dem.tif   # ellipsoidal heights
+pygeofetch dem get --bbox 19.8,49.8,20.2,50.2 -o dem_egm.tif --height orthometric
+pygeofetch dem geoid
+```
+
+`dem get` mosaics the Copernicus DEM GLO-30 tiles over the bbox and converts to WGS84
+ellipsoidal heights with the EGM2008 geoid (downloaded once, 80.6 MB, unless `--no-download`).
+
+`sar orbit` prints the orbit file it found or downloaded (precise if published, else restituted;
+`--kind` to choose).
+
 `sar calibrate` writes decibels by default; pass `--linear` for linear power.
-`sar coherence` currently fails on complex SLC input (see [Known issues](known-issues.md#sar-coherence-fails-on-complex-input)).
-`sar flood-map` uses a fixed backscatter threshold (dB) on its own, and change
-detection against the pre-event image when `--reference` is given.
+`sar coherence` accepts complex (`complex64`) SLC pairs on the same grid.
+`sar flood-map` uses a fixed backscatter threshold (`--threshold`, dB) on its own, and change
+detection against the pre-event image when `--reference` is given. In change mode, set the
+minimum change with `--change-threshold-db`; without it the deprecated rule `abs(threshold * 0.5)`
+applies.
 
 ## Optical offset tracking
 

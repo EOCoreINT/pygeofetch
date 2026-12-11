@@ -203,11 +203,27 @@ class TestAuthentication:
         assert kwargs["auth"] == ("realuser", "realpass")
         assert session.session_data["auth_mode"] == "basic"
 
-    def test_rejected_credentials_raise_not_silently_succeed(self):
+    def test_precheck_401_does_not_block_the_download_decides(self):
+        # The /api/users/user pre-check can answer 401 for a login that works
+        # for downloads, so it only warns; the download is the real test and
+        # raises AuthenticationError itself when Earthdata refuses it.
         provider = AlaskaSatelliteFacilityProvider()
         mock_resp = MagicMock(status_code=401)
         with patch("httpx.get", return_value=mock_resp):
-            with pytest.raises(AuthenticationError, match="401"):
+            session = provider.authenticate(
+                Credentials(
+                    provider="alaska_satellite_facility",
+                    username="someuser",
+                    password="somepass",
+                )
+            )
+        assert session.session_data["auth_mode"] == "basic"
+
+    def test_unexpected_precheck_status_raises(self):
+        provider = AlaskaSatelliteFacilityProvider()
+        mock_resp = MagicMock(status_code=500)
+        with patch("httpx.get", return_value=mock_resp):
+            with pytest.raises(AuthenticationError, match="500"):
                 provider.authenticate(
                     Credentials(
                         provider="alaska_satellite_facility",

@@ -42,6 +42,8 @@ from pygeofetch.processing.classification import Classifier
 from pygeofetch.processing.indices import SpectralIndices
 from pygeofetch.processing.postprocessor import PostProcessor
 from pygeofetch.processing.preprocessor import Preprocessor
+from pygeofetch.processing.ancillary import AncillaryService
+from pygeofetch.processing.dem import DEMService
 from pygeofetch.processing.sar import SARProcessor
 from pygeofetch.utils.geo_utils import _normalise_satellite_name
 
@@ -159,6 +161,8 @@ class PyGeoFetch:
         self.post = PostProcessor()
         self.classify = Classifier()
         self.sar = SARProcessor()
+        self.dem = DEMService()
+        self.ancillary = AncillaryService()
         self.batch = BatchProcessor(engine=self)
 
         # Optical preflight validation is opt-in and its dependency
@@ -752,6 +756,10 @@ class PyGeoFetch:
             output_dir:   Cache directory for orbit files. Created if absent.
             orbit_type:   "precise" (recommended for InSAR, 21-day delay)
                           | "restituted" (~3-hour delay, near-real-time)
+                          | "auto" (precise if published, else restituted)
+
+        ``client.sar.get_orbit()`` returns an OrbitFile (path, kind, id,
+        validity window) and raises instead of returning None.
 
         Returns:
             Absolute path to orbit file as string, or None if not available.

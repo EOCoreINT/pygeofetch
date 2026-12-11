@@ -265,6 +265,9 @@ pygeofetch search run [OPTIONS]
 | `--satellites` | text |  | Comma-separated satellite names e.g. Sentinel-2,Landsat-8. |
 | `--product-type` | text |  | SAR product type e.g. GRD, SLC, GRD-COG. Currently only meaningfully filters Copernicus (OData-based, not STAC) — STAC providers like planetary_computer/element84 offer only pre-processed Sentinel-1 RTC via their collection mapping, not raw GRD/SLC, so this has no effect there regardless of value. |
 | `--polarisation` | text |  | SAR polarisation e.g. VV, VH, HH, HV. Same Copernicus-only caveat as --product-type. |
+| `--pass-direction` | one of: ascending, descending |  | SAR orbit direction (Copernicus, ASF). |
+| `--relative-orbit` | text |  | SAR track(s), comma-separated e.g. 37,139 (Copernicus, ASF). |
+| `--mode` | text |  | SAR acquisition mode: IW, EW, SM, WV (Copernicus, ASF). |
 | `--max-results`, `-n` | integer | `100` |  |
 | `--sort-by` | one of: datetime, cloud_cover, score, satellite | `datetime` | Sort field. |
 | `--sort-order` | one of: asc, desc | `desc` |  |
@@ -812,8 +815,12 @@ pygeofetch preprocess mosaic [OPTIONS] [INPUTS]...
 
 | Option | Type | Default | Description |
 |---|---|---|---|
-| `--method`, `-m` | one of: first, last, min, max | `first` |  |
+| `--method`, `-m` | one of: first, last, min, max, mean, sum | `first` |  |
 | `--output`, `-o` | text |  |  |
+| `--input-scale` | one of: db, amplitude, linear, categorical |  | Default: the inputs' UNITS tag. dB/amplitude combine in power. |
+| `--resampling` | text | `nearest` | For inputs off the output grid. |
+| `--src-nodata` | float |  | No-data value for inputs that declare none (e.g. 0 for GRD borders). |
+| `--strict` | flag |  | Refuse inputs in another CRS or pixel grid. |
 
 ### `preprocess composite`
 
@@ -1361,6 +1368,11 @@ Vector and raster post-processing.
 | [`post overlay`](#post-overlay) | Real polygon overlay between two vector layers. |
 | [`post dissolve`](#post-dissolve) | Merge polygons sharing the same attribute value into single geometries. |
 | [`post spatial-join`](#post-spatial-join) | Attach attributes from one vector layer to another by real spatial relationship. |
+| [`post clean-mask`](#post-clean-mask) | Clean a binary mask (1/0/255): morphology, then minimum mapping unit. |
+| [`post rasterize`](#post-rasterize) | Burn VECTOR onto the grid of LIKE. |
+| [`post accuracy`](#post-accuracy) | Accuracy of PREDICTION against REFERENCE (matrix in km², OA, kappa, F1, IoU). |
+| [`post exposure`](#post-exposure) | Exposed ground area, population and land cover per zone. |
+| [`post water-reference`](#post-water-reference) | Sentinel-2 water mask (1/0/255) from GREEN and SWIR/NIR. |
 
 ### `post vectorize`
 
@@ -1381,6 +1393,7 @@ pygeofetch post vectorize [OPTIONS] INPUT
 | `--threshold`, `-t` | float |  | Binary threshold before vectorizing. |
 | `--format`, `-f` | one of: geojson, gpkg, shp | `geojson` |  |
 | `--min-area` | float |  | Minimum polygon area to keep (CRS units²). |
+| `--values` | text |  | Keep only these raster values, comma-separated (e.g. 1 for open flood). |
 
 ### `post smooth`
 
@@ -1587,6 +1600,111 @@ pygeofetch post spatial-join [OPTIONS] LEFT RIGHT
 | `--how` | one of: inner, left, right | `inner` |  |
 | `--predicate` | one of: intersects, contains, within, touches, crosses, overlaps | `intersects` |  |
 
+### `post clean-mask`
+
+Clean a binary mask (1/0/255): morphology, then minimum mapping unit.
+
+```text
+pygeofetch post clean-mask [OPTIONS] INPUT
+```
+
+| Argument | |
+|---|---|
+| `INPUT` | required |
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| `--output`, `-o` | text |  |  |
+| `--min-area` | float |  | Minimum mapping unit, m² of ground. |
+| `--min-pixels` | integer |  | Minimum mapping unit, pixels. |
+| `--fill-holes` | flag |  | Also fill enclosed holes below the unit. |
+| `--morphology` | one of: open, close |  |  |
+| `--radius` | integer | `1` |  |
+| `--connectivity` | one of: 4, 8 | `8` |  |
+
+### `post rasterize`
+
+Burn VECTOR onto the grid of LIKE.
+
+```text
+pygeofetch post rasterize [OPTIONS] VECTOR LIKE
+```
+
+| Argument | |
+|---|---|
+| `VECTOR` | required |
+| `LIKE` | required |
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| `--output`, `-o` | text | required |  |
+| `--attribute` | text |  |  |
+| `--value` | integer | `1` |  |
+| `--all-touched` | flag |  |  |
+| `--extent` | text |  | Mapped area; outside becomes no data (255). |
+
+### `post accuracy`
+
+Accuracy of PREDICTION against REFERENCE (matrix in km², OA, kappa, F1, IoU).
+
+```text
+pygeofetch post accuracy [OPTIONS] PREDICTION REFERENCE
+```
+
+| Argument | |
+|---|---|
+| `PREDICTION` | required |
+| `REFERENCE` | required |
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| `--prediction-classes` | text |  | e.g. 'dry=0,3;water=1,2' |
+| `--reference-classes` | text |  | e.g. 'dry=0;water=1' |
+| `--exclude` | text |  | Raster; non-zero pixels are left out. |
+| `--output`, `-o` | text |  | JSON report. |
+
+### `post exposure`
+
+Exposed ground area, population and land cover per zone.
+
+```text
+pygeofetch post exposure [OPTIONS] HAZARD
+```
+
+| Argument | |
+|---|---|
+| `HAZARD` | required |
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| `--output`, `-o` | text |  | CSV, one row per zone. |
+| `--classes` | text | `1` | Comma-separated exposed values. |
+| `--zones` | text |  |  |
+| `--zone-field` | text |  |  |
+| `--population` | text |  | People per pixel raster. |
+| `--landcover` | text |  |  |
+
+### `post water-reference`
+
+Sentinel-2 water mask (1/0/255) from GREEN and SWIR/NIR.
+
+```text
+pygeofetch post water-reference [OPTIONS] GREEN OTHER
+```
+
+| Argument | |
+|---|---|
+| `GREEN` | required |
+| `OTHER` | required |
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| `--output`, `-o` | text | required |  |
+| `--index` | one of: mndwi, ndwi | `mndwi` |  |
+| `--threshold` | text | `auto` |  |
+| `--scl` | text |  | Sentinel-2 SCL raster (clouds, shadow, snow masked). |
+| `--offset` | float | `0.0` | BOA offset (-1000 for processing baseline >= 04.00). |
+
 ## `sar`
 
 SAR despeckling, calibration, flood mapping and coherence.
@@ -1597,6 +1715,14 @@ SAR despeckling, calibration, flood mapping and coherence.
 | [`sar calibrate`](#sar-calibrate) | Radiometric calibration: DN → sigma0/gamma0/beta0 backscatter coefficient. |
 | [`sar flood-map`](#sar-flood-map) | Flood mapping from SAR backscatter (simple threshold or change-based). |
 | [`sar coherence`](#sar-coherence) | Interferometric coherence between two co-registered SAR images. |
+| [`sar orbit`](#sar-orbit) | Download (or reuse) the orbit file for a Sentinel-1 product name. |
+| [`sar terrain-correct`](#sar-terrain-correct) | Calibrate and terrain-correct a Sentinel-1 GRD .SAFE.zip (range-Doppler). |
+| [`sar threshold`](#sar-threshold) | Automatic water/land threshold (dB) of a backscatter raster. |
+| [`sar composite`](#sar-composite) | Per-pixel composite over time of backscatter rasters (in linear power). |
+| [`sar quegan-yu`](#sar-quegan-yu) | Quegan-Yu multitemporal speckle filter (one output per date). |
+| [`sar max-extent`](#sar-max-extent) | Maximum flood extent of a series of masks (1 water, 0 dry, 255 no data). |
+| [`sar persistence`](#sar-persistence) | Water frequency of a series of flood masks (band 1), observations (band 2). |
+| [`sar flood-classify`](#sar-flood-classify) | Flood classes from post- (and pre-) event backscatter, automatic thresholds. |
 
 ### `sar despeckle`
 
@@ -1614,7 +1740,9 @@ pygeofetch sar despeckle [OPTIONS] INPUT
 |---|---|---|---|
 | `--filter`, `-f` | one of: lee, enhanced_lee, frost, gamma, boxcar | `lee` |  |
 | `--window`, `-w` | integer | `5` |  |
-| `--looks` | integer | `1` |  |
+| `--looks` | float | `1.0` | Equivalent number of looks (ENL) of the input power image. |
+| `--input-scale` | one of: linear, amplitude, db |  | What the file holds. Default: read the UNITS tag. Filtering is always done in linear power. |
+| `--damping` | float | `1.0` | Damping factor K for enhanced_lee and frost. |
 | `--output`, `-o` | text |  |  |
 
 ### `sar calibrate`
@@ -1633,6 +1761,10 @@ pygeofetch sar calibrate [OPTIONS] INPUT
 |---|---|---|---|
 | `--output-type` | one of: sigma0, gamma0, beta0 | `sigma0` |  |
 | `--db`, `--linear` | flag | `True` |  |
+| `--calibration-constant` | float |  | Calibration constant A for a generic DN raster (sigma0 = DN^2 / A^2). Not needed for a Sentinel-1 .zip/.SAFE, which uses its own LUTs. |
+| `--incidence-angle` | text |  | Incidence angle for gamma0/beta0 on a generic raster: degrees, or a raster path. |
+| `--approximate` | flag |  | Allow gamma0/beta0 with a fixed nominal 38 deg incidence angle. |
+| `--polarisation` | text | `VV` | Band to calibrate from a Sentinel-1 product. |
 | `--output`, `-o` | text |  |  |
 
 ### `sar flood-map`
@@ -1651,6 +1783,7 @@ pygeofetch sar flood-map [OPTIONS] INPUT
 |---|---|---|---|
 | `--threshold`, `-t` | float | `-15.0` | Backscatter threshold below which pixels = water (dB). |
 | `--reference`, `-r` | path |  | Pre-event reference image for change-based detection. |
+| `--change-threshold-db` | float |  | With --reference: minimum backscatter change (dB) that flags a pixel. If omitted, the deprecated legacy rule abs(threshold * 0.5) is used. |
 | `--output`, `-o` | text |  |  |
 
 ### `sar coherence`
@@ -1670,6 +1803,237 @@ pygeofetch sar coherence [OPTIONS] IMAGE1 IMAGE2
 |---|---|---|---|
 | `--window`, `-w` | integer | `7` |  |
 | `--output`, `-o` | text |  |  |
+
+### `sar orbit`
+
+Download (or reuse) the orbit file for a Sentinel-1 product name.
+
+```text
+pygeofetch sar orbit [OPTIONS] PRODUCT
+```
+
+| Argument | |
+|---|---|
+| `PRODUCT` | required |
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| `--kind` | one of: auto, precise, restituted | `auto` | auto: precise (POEORB) if published, else restituted (RESORB). |
+| `--cache-dir` | text |  | Orbit cache. Default: $PYGEOFETCH_ORBIT_DIR or ~/.pygeofetch/orbits. |
+
+### `sar terrain-correct`
+
+Calibrate and terrain-correct a Sentinel-1 GRD .SAFE.zip (range-Doppler).
+
+```text
+pygeofetch sar terrain-correct [OPTIONS] PRODUCT
+```
+
+| Argument | |
+|---|---|
+| `PRODUCT` | required |
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| `--output`, `-o` | text |  |  |
+| `--polarisation`, `-p` | text | `VV` |  |
+| `--output-type` | one of: sigma0, beta0, gamma0, gamma0_T | `sigma0` | gamma0_T: terrain-flattened gamma0 (Small 2011). |
+| `--db`, `--linear` | flag | `True` |  |
+| `--dem` | text |  | DEM file. Default: Copernicus GLO-30 over the scene (ellipsoidal). |
+| `--dem-height` | one of: auto, ellipsoid, orthometric | `auto` | Heights of --dem; auto reads its HEIGHT tag. |
+| `--orbit` | text | `auto` | auto, precise, restituted, annotation, or an .EOF file. |
+| `--resolution` | float | `10.0` | Output pixel size in metres. |
+| `--crs` | text |  | Output CRS. Default: UTM zone of the scene. |
+| `--bbox` | text |  | west,south,east,north: process only this AOI. |
+| `--no-noise-removal` | flag |  | Keep thermal noise. |
+| `--mask` | flag |  | Also write the layover/shadow mask (<output>_mask.tif). |
+| `--lia` | flag |  | Also write the local incidence angle (<output>_lia.tif). |
+| `--oversample` | integer | `1` | DEM facets per output pixel and axis for gamma0_T and the mask. |
+
+### `sar threshold`
+
+Automatic water/land threshold (dB) of a backscatter raster.
+
+```text
+pygeofetch sar threshold [OPTIONS] INPUT
+```
+
+| Argument | |
+|---|---|
+| `INPUT` | required |
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| `--method` | one of: split, ki, otsu, otsu_kstd | `split` |  |
+| `--scale` | one of: db, linear, amplitude |  | Input scale; default the UNITS tag. |
+| `--tile` | integer | `100` | split: tile size in pixels. |
+| `--prior` | one of: scene, balanced | `scene` | split: class proportions of the threshold. |
+| `--k` | float | `1.0` | otsu_kstd: standard deviations below Otsu. |
+| `--spread` | one of: low, image | `low` | otsu_kstd: std of the low class or of the image. |
+
+### `sar composite`
+
+Per-pixel composite over time of backscatter rasters (in linear power).
+
+```text
+pygeofetch sar composite [OPTIONS] INPUTS...
+```
+
+| Argument | |
+|---|---|
+| `INPUTS` | required |
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| `--output`, `-o` | text | required |  |
+| `--method` | one of: mean, median, min, max, std | `mean` |  |
+| `--scale` | one of: db, linear, amplitude |  | Input scale; default each input's UNITS tag. |
+| `--min-observations` | integer | `1` |  |
+
+### `sar quegan-yu`
+
+Quegan-Yu multitemporal speckle filter (one output per date).
+
+```text
+pygeofetch sar quegan-yu [OPTIONS] INPUTS...
+```
+
+| Argument | |
+|---|---|
+| `INPUTS` | required |
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| `--output-dir`, `-o` | text | required |  |
+| `--window` | integer | `7` |  |
+| `--scale` | one of: db, linear, amplitude |  | Input scale; default each input's UNITS tag. |
+
+### `sar max-extent`
+
+Maximum flood extent of a series of masks (1 water, 0 dry, 255 no data).
+
+```text
+pygeofetch sar max-extent [OPTIONS] MASKS...
+```
+
+| Argument | |
+|---|---|
+| `MASKS` | required |
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| `--output`, `-o` | text | required |  |
+
+### `sar persistence`
+
+Water frequency of a series of flood masks (band 1), observations (band 2).
+
+```text
+pygeofetch sar persistence [OPTIONS] MASKS...
+```
+
+| Argument | |
+|---|---|
+| `MASKS` | required |
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| `--output`, `-o` | text | required |  |
+
+### `sar flood-classify`
+
+Flood classes from post- (and pre-) event backscatter, automatic thresholds.
+
+```text
+pygeofetch sar flood-classify [OPTIONS] POST
+```
+
+| Argument | |
+|---|---|
+| `POST` | required |
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| `--output`, `-o` | text | required |  |
+| `--pre` | text |  | Pre-event backscatter (VV). |
+| `--post-vh` | text |  |  |
+| `--pre-vh` | text |  |  |
+| `--threshold` | text | `auto` | Water threshold of VV in dB, or auto. |
+| `--threshold-vh` | text | `auto` |  |
+| `--change` | text | `auto` | Drop of 10 log10(post/pre) in dB (negative), or auto. |
+| `--change-vh` | text | `auto` |  |
+| `--combine` | one of: both, either, vv, vh | `both` |  |
+| `--increase` | float |  | Also flag rises above this many dB (class 3). |
+| `--layover-shadow-mask` | text |  |  |
+| `--min-area` | float |  | Drop flood patches below this many m². |
+| `--ratio-output` | text |  | Also write 10 log10(post/pre), dB. |
+| `--ratio-vh-output` | text |  | Also write the VH ratio, dB. |
+| `--disagreement` | flag |  | Class 4 where VV and VH disagree. |
+| `--hand` | text |  | HAND raster (m); flood above --hand-max is dropped. |
+| `--hand-max` | float | `15.0` |  |
+| `--reference-water` | text |  | Water occurrence raster (%). |
+| `--reference-water-min` | float | `80.0` |  |
+| `--exclusion-mask` | text |  | Non-zero pixels are not classified. |
+
+## `dem`
+
+DEMs for terrain correction: Copernicus GLO-30 tiles and the EGM2008 geoid.
+
+| Command | Purpose |
+|---|---|
+| [`dem get`](#dem-get) | Copernicus DEM GLO-30 over a bbox, as a GeoTIFF (EPSG:4326). |
+| [`dem geoid`](#dem-geoid) | Locate (or download once) the EGM2008 geoid grid and print its path. |
+| [`dem ancillary`](#dem-ancillary) | Read a public ancillary layer (GSW, WorldCover, HAND) onto LIKE's grid. |
+
+### `dem get`
+
+Copernicus DEM GLO-30 over a bbox, as a GeoTIFF (EPSG:4326).
+
+```text
+pygeofetch dem get [OPTIONS]
+```
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| `--bbox` | text | required | west,south,east,north in degrees, e.g. 19.8,49.8,20.2,50.2 |
+| `--output`, `-o` | text |  |  |
+| `--height` | one of: ellipsoid, orthometric | `ellipsoid` | ellipsoid: WGS84 ellipsoidal heights (for geocoding); orthometric: EGM2008 heights as published. |
+| `--resolution` | float | `0.0002777777777777778` | Pixel size in degrees. |
+| `--buffer` | float | `0.02` | Margin around the bbox, degrees. |
+| `--missing` | one of: sea, error | `sea` | Absent tiles (open ocean): fill with sea level, or fail. |
+| `--geoid-path` | text |  | EGM2008 grid (us_nga_egm08_25.tif). Default: found or downloaded once. |
+| `--no-download` | flag |  | Never download the geoid grid; fail if it is not on disk. |
+
+### `dem geoid`
+
+Locate (or download once) the EGM2008 geoid grid and print its path.
+
+```text
+pygeofetch dem geoid [OPTIONS]
+```
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| `--geoid-path` | text |  | Use this grid instead of searching. |
+| `--no-download` | flag |  | Only report; never download. |
+
+### `dem ancillary`
+
+Read a public ancillary layer (GSW, WorldCover, HAND) onto LIKE's grid.
+
+```text
+pygeofetch dem ancillary [OPTIONS] {gsw_occurrence|worldcover|hand} LIKE
+```
+
+| Argument | |
+|---|---|
+| `LAYER` | required |
+| `LIKE` | required |
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| `--output`, `-o` | text | required |  |
+| `--tile-url` | text |  | Template with {name}, or a local tile folder. |
 
 ## `optical`
 
