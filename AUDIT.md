@@ -229,6 +229,8 @@ backend not wired in; P1.5 test fallout resolved by declaring the synthetic data
 | 5.1 `relative_orbit`, `instrument_mode` filters (Copernicus, ASF); ASF GRD/polarisation/direction fixes | DONE | `f9a4e35` | `tests/test_search_mosaic.py`; parameter names checked on the live catalogues |
 | 5.3 Mosaic: reprojection, mean, power domain, nodata | DONE | `f9a4e35` | `tests/test_search_mosaic.py` |
 | 5.2 GRD slice-aware stack | OPEN | — | waits for your uncommitted `insar/stack_selection.py` |
+| 6.1 YAML `flood_map` template (order, automatic thresholds, mask), `sar_analysis` fix, order check | DONE | `77cd7a1` | `tests/test_pipeline_p6.py` (template runs end to end) |
+| 6.2 CLI parity: every workflow step has a command; walkthrough page checked by a test | DONE | `77cd7a1` | `tests/test_pipeline_p6.py::test_walkthrough_commands_exist` |
 
 Suite after P1: 986 passed, 2 skipped, the same 5 pre-existing failures (§0).
 Suite after 2.1: 1016 passed, 2 skipped, the same 5 pre-existing failures.
@@ -238,6 +240,7 @@ Suite after 3.1: 1127 passed, 6 skipped, the same 5 pre-existing failures.
 Suite after 3.4: 1134 passed, 7 skipped, the same 5 pre-existing failures.
 Suite after P4: 1148 passed, 7 skipped, the same 5 pre-existing failures.
 Suite after P5.1/5.3: 1165 passed, 7 skipped, the same 5 pre-existing failures.
+Suite after P6: 1178 passed, 7 skipped, the same 5 pre-existing failures.
 
 ### Behaviour changes users will see
 
@@ -280,6 +283,11 @@ Suite after P5.1/5.3: 1165 passed, 7 skipped, the same 5 pre-existing failures.
   `reference_water_min` defaults (15 m, 80 %) are common starting values, not tuned.
 - **ASF search behaviour change (5.1):** `product_type="GRD"` now returns GRD scenes (it returned
   none), and `polarisation`/`pass_direction` now filter ASF results (they were ignored).
+- **P6 behaviour changes:** `vectorize(threshold=...)` no longer turns no-data pixels into
+  polygons; pipeline steps without raster output are written with their real extension; the
+  `flood_map` and `sar_analysis` templates changed (see the pipelines page).
+- **Still open:** 5.2 (waits for `insar/stack_selection.py`); the CHANGELOG entry for P0-P6 (waits
+  for your CHANGELOG.md edits); the real-data checks listed above.
 - **Mosaic behaviour change (5.3):** inputs in another CRS are reprojected (were misplaced); the
   output declares nodata; dB inputs combine in power.
 - **Deferred real-data checks (P4):** `water_reference` on a real L2A scene (band files, SCL,
