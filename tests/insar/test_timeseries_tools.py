@@ -17,7 +17,7 @@ BBOX = (-118.405, 33.715, -118.315, 33.785)
 def _gunw(folder: Path, d1: str, d2: str, version: str = "001", slide_rad: float = 3.0, iono: float = 0.5) -> Path:
     """A GUNW with a 20 m wrapped layer (coordinates at group level) and an 80 m unwrapped layer (coordinates in
     the polarisation group): a ramp plus a slide that moves by ``slide_rad`` radians."""
-    import h5py
+    h5py = pytest.importorskip("h5py")
     from pyproj import Transformer
 
     to = Transformer.from_crs("EPSG:4326", "EPSG:32611", always_xy=True)

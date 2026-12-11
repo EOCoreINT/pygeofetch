@@ -221,7 +221,7 @@ def _truth(x, y, x0):
 
 
 def _gunw(folder: Path, d1: str, d2: str, track=71, direction="A", frame=9, pol="HH") -> Path:
-    import h5py
+    h5py = pytest.importorskip("h5py")
     from pyproj import Transformer
 
     to = Transformer.from_crs("EPSG:4326", "EPSG:32611", always_xy=True)
