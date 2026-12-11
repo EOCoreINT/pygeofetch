@@ -299,7 +299,8 @@ def test_matches_geocode_grd_without_flattening(tmp_path, geom, orbit):
         x, y = a.read(1), b.read(1)
     both = np.isfinite(x) & np.isfinite(y)
     assert both.sum() > 0.99 * np.isfinite(x).sum()
-    np.testing.assert_allclose(y[both], x[both], rtol=1e-6)
+    # float32 output: older numpy/scipy/rasterio (CI on Python 3.10) differ by up to ~2e-4
+    np.testing.assert_allclose(y[both], x[both], rtol=5e-4)
 
 
 def test_disk_accumulators_match_memory(tmp_path, geom, orbit, range_axis, monkeypatch):
