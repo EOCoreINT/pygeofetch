@@ -642,9 +642,15 @@ class SARProcessor:
         mask: bool | str | Path = False,
         incidence_angle: bool | str | Path = False,
         oversample: int = 1,
+        noise_floor_db: float | None = None,
     ) -> ProcessingResult:
         """
         Calibrate and terrain-correct a Sentinel-1 GRD product (range-Doppler).
+
+        ``noise_floor_db``: pixels whose power is <= 0 after thermal-noise
+        removal are NaN by default; give a value (e.g. -30) to set them to that
+        floor instead. Calm water is often at the noise floor, so flood mapping
+        should use a floor or those pixels become no-data.
 
         Calibration uses the product's LUTs (and thermal noise), in radar
         geometry; then every output map pixel is located in the radar image
@@ -741,7 +747,7 @@ class SARProcessor:
             radar, raw = work / "radar.tif", work / "raw.tif"
             with zipfile.ZipFile(inp) as zf:
                 tags, _ = GRDExtractor(polarisation=pol)._calibrate_to_radar_tif(
-                    zf, raw, radar, lut, quantity, remove_noise, False, None, 512,
+                    zf, raw, radar, lut, quantity, remove_noise, False, noise_floor_db, 512,
                     aoi_bbox)
             if tags is None:
                 raise RuntimeError(f"Calibration of {inp.name} failed (see the log)")
