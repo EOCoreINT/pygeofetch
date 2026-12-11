@@ -222,6 +222,10 @@ backend not wired in; P1.5 test fallout resolved by declaring the synthetic data
 | 3.6 Mask cleanup: MMU (true ground area), morphology, nodata-aware | DONE | `d92cfd9` | `tests/test_cleanup.py` |
 | 3.1 Flood classification v2 (classes, auto thresholds, dual-pol, ratio, layover/shadow) | DONE | `9a11170` | `tests/test_flood_classify.py` (16-look event: flood 99.7/100 % R/P) |
 | 3.3/3.4 Ancillary layers (GSW, WorldCover, HAND) and flood masks | DONE | `fc32bbc` | `tests/test_ancillary.py` (offline tiles) |
+| 4.1 `post.rasterize` (extent → no data) | DONE | `0338260` | `tests/test_validation_exposure.py` |
+| 4.2 Accuracy: km² confusion matrix, OA/kappa/F1/IoU; Olofsson 2014 sample-based area estimates | DONE | `0338260` | reproduces Olofsson et al. worked example |
+| 4.3 Exposure: ground areas, population (counts not interpolated), land cover, zones | DONE | `0338260` | population conserved at finer and coarser grids; Web Mercator /4 at 60° |
+| 4.4 Sentinel-2 water reference (MNDWI/NDWI, SCL, BOA offset) | BUILT | `0338260` | synthetic only; real L2A scene deferred |
 
 Suite after P1: 986 passed, 2 skipped, the same 5 pre-existing failures (§0).
 Suite after 2.1: 1016 passed, 2 skipped, the same 5 pre-existing failures.
@@ -229,6 +233,7 @@ Suite after 2.3: 1047 passed, 6 skipped (live/real-data opt-ins), the same 5 pre
 Suite after 2.5: 1061 passed, 6 skipped, the same 5 pre-existing failures.
 Suite after 3.1: 1127 passed, 6 skipped, the same 5 pre-existing failures.
 Suite after 3.4: 1134 passed, 7 skipped, the same 5 pre-existing failures.
+Suite after P4: 1148 passed, 7 skipped, the same 5 pre-existing failures.
 
 ### Behaviour changes users will see
 
@@ -269,6 +274,9 @@ Suite after 3.4: 1134 passed, 7 skipped, the same 5 pre-existing failures.
 - **Deferred real-data checks (P3):** flood_classify on a real event against a reference map;
   the live ancillary tiles (only headers checked, `PYGEOFETCH_LIVE_TESTS=1`); `hand_max_m` and
   `reference_water_min` defaults (15 m, 80 %) are common starting values, not tuned.
+- **Deferred real-data checks (P4):** `water_reference` on a real L2A scene (band files, SCL,
+  offset from `BOA_ADD_OFFSET`); `exposure` with a real population raster (WorldPop/GHS-POP) and
+  admin zones; an end-to-end flood map scored against a reference (e.g. a Copernicus EMS outline).
 - **P3 validated on synthetic scenes only** (speckle simulated as gamma intensities). Split-based
   thresholds are 0.4–0.6 % of the scene above the oracle error, because speckle in dB is not
   Gaussian. Flood v2 needs despeckled input: raw 4-look change detection loses ~10 % of the flood.
