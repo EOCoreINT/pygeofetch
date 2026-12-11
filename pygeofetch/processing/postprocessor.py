@@ -447,6 +447,50 @@ class PostProcessor:
             metadata={"n_zones": len(gdf), "stats": stat_funcs},
         )
 
+    # ── Validation and exposure (hazard workflow P4) ──────────────────────
+
+    @_timed
+    def rasterize(self, vector, like, output, **kw) -> ProcessingResult:
+        """
+        Burn polygons onto the grid of ``like`` (``attribute=``, ``value=1``,
+        ``all_touched=``, ``extent=`` the mapped area: outside it is no data);
+        see :func:`pygeofetch.processing.rasterize.rasterize_vector`.
+        """
+        from pygeofetch.processing.rasterize import rasterize_vector
+
+        return rasterize_vector(vector, like, output, **kw)
+
+    @_timed
+    def accuracy(self, prediction, reference, **kw) -> ProcessingResult:
+        """
+        Confusion matrix (km² and pixels), overall accuracy, kappa, per-class
+        user's/producer's accuracy, F1 and IoU of a map against a reference;
+        see :func:`pygeofetch.validation.accuracy.assess`.
+        """
+        from pygeofetch.validation.accuracy import assess
+
+        return assess(prediction, reference, **kw)
+
+    @_timed
+    def exposure(self, hazard, output=None, **kw) -> ProcessingResult:
+        """
+        Exposed ground area, population and land cover per zone; see
+        :func:`pygeofetch.processing.exposure.exposure`.
+        """
+        from pygeofetch.processing.exposure import exposure
+
+        return exposure(hazard, output, **kw)
+
+    @_timed
+    def water_reference(self, green, other, output, **kw) -> ProcessingResult:
+        """
+        Sentinel-2 water mask (MNDWI/NDWI, SCL cloud mask) to validate SAR
+        maps against; see :func:`pygeofetch.validation.optical_reference.water_reference`.
+        """
+        from pygeofetch.validation.optical_reference import water_reference
+
+        return water_reference(green, other, output, **kw)
+
     # ── G4: Buffer ────────────────────────────────────────────────────────
 
     @_timed

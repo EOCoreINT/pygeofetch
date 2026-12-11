@@ -289,6 +289,12 @@ whole period), `"min"`, `"best_pixel"` (picks the least-cloudy pixel
 per location using `cloud_masks` if you supply them, rather than a
 blind statistical reduction).
 
+Inputs not on the first input's grid are reprojected onto it (`align="strict"` refuses them;
+`align="shape"`, the old behaviour, resamples to the same shape without checking where the
+pixels are, and is deprecated). SAR backscatter tagged dB or amplitude, or given `input_scale=`,
+is composited in linear power and written back in its scale. For SAR time series see
+[SAR processing](../sar-insar/sar.md#time-series-composites-quegan-yu-flood-extent-over-time).
+
 :::{tip}
 
 **common workflow**: cloud-mask each date individually first

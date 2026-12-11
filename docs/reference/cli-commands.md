@@ -1362,6 +1362,10 @@ Vector and raster post-processing.
 | [`post dissolve`](#post-dissolve) | Merge polygons sharing the same attribute value into single geometries. |
 | [`post spatial-join`](#post-spatial-join) | Attach attributes from one vector layer to another by real spatial relationship. |
 | [`post clean-mask`](#post-clean-mask) | Clean a binary mask (1/0/255): morphology, then minimum mapping unit. |
+| [`post rasterize`](#post-rasterize) | Burn VECTOR onto the grid of LIKE. |
+| [`post accuracy`](#post-accuracy) | Accuracy of PREDICTION against REFERENCE (matrix in km², OA, kappa, F1, IoU). |
+| [`post exposure`](#post-exposure) | Exposed ground area, population and land cover per zone. |
+| [`post water-reference`](#post-water-reference) | Sentinel-2 water mask (1/0/255) from GREEN and SWIR/NIR. |
 
 ### `post vectorize`
 
@@ -1609,6 +1613,89 @@ pygeofetch post clean-mask [OPTIONS] INPUT
 | `--morphology` | one of: open, close |  |  |
 | `--radius` | integer | `1` |  |
 | `--connectivity` | one of: 4, 8 | `8` |  |
+
+### `post rasterize`
+
+Burn VECTOR onto the grid of LIKE.
+
+```text
+pygeofetch post rasterize [OPTIONS] VECTOR LIKE
+```
+
+| Argument | |
+|---|---|
+| `VECTOR` | required |
+| `LIKE` | required |
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| `--output`, `-o` | text | required |  |
+| `--attribute` | text |  |  |
+| `--value` | integer | `1` |  |
+| `--all-touched` | flag |  |  |
+| `--extent` | text |  | Mapped area; outside becomes no data (255). |
+
+### `post accuracy`
+
+Accuracy of PREDICTION against REFERENCE (matrix in km², OA, kappa, F1, IoU).
+
+```text
+pygeofetch post accuracy [OPTIONS] PREDICTION REFERENCE
+```
+
+| Argument | |
+|---|---|
+| `PREDICTION` | required |
+| `REFERENCE` | required |
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| `--prediction-classes` | text |  | e.g. 'dry=0,3;water=1,2' |
+| `--reference-classes` | text |  | e.g. 'dry=0;water=1' |
+| `--exclude` | text |  | Raster; non-zero pixels are left out. |
+| `--output`, `-o` | text |  | JSON report. |
+
+### `post exposure`
+
+Exposed ground area, population and land cover per zone.
+
+```text
+pygeofetch post exposure [OPTIONS] HAZARD
+```
+
+| Argument | |
+|---|---|
+| `HAZARD` | required |
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| `--output`, `-o` | text |  | CSV, one row per zone. |
+| `--classes` | text | `1` | Comma-separated exposed values. |
+| `--zones` | text |  |  |
+| `--zone-field` | text |  |  |
+| `--population` | text |  | People per pixel raster. |
+| `--landcover` | text |  |  |
+
+### `post water-reference`
+
+Sentinel-2 water mask (1/0/255) from GREEN and SWIR/NIR.
+
+```text
+pygeofetch post water-reference [OPTIONS] GREEN OTHER
+```
+
+| Argument | |
+|---|---|
+| `GREEN` | required |
+| `OTHER` | required |
+
+| Option | Type | Default | Description |
+|---|---|---|---|
+| `--output`, `-o` | text | required |  |
+| `--index` | one of: mndwi, ndwi | `mndwi` |  |
+| `--threshold` | text | `auto` |  |
+| `--scl` | text |  | Sentinel-2 SCL raster (clouds, shadow, snow masked). |
+| `--offset` | float | `0.0` | BOA offset (-1000 for processing baseline >= 04.00). |
 
 ## `sar`
 

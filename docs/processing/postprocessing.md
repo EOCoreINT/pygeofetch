@@ -81,6 +81,111 @@ default; pass `stats` to compute a subset. `all_touched=True` includes
 any pixel touching a zone's boundary, not just pixels whose center
 falls inside it — matters for small zones relative to pixel size.
 
+## Validation and exposure
+
+These steps score a hazard map against a reference and report what it affects. Areas everywhere are
+**true ground areas**: exact per row on geographic grids, and corrected for the projection's areal
+scale on projected grids. Web Mercator at 60° latitude would otherwise overstate areas fourfold;
+UTM changes them by under 0.1%.
+
+### Reference maps
+
+```python
+# Polygons → raster on the map's grid. Outside `extent` (the mapped area) is no data (255),
+# so ground the reference never mapped is not scored as "no flood".
+client.post.rasterize("reference_flood.gpkg", "flood_classes.tif", "reference.tif",
+                      extent="reference_extent.gpkg")
+
+# Or a Sentinel-2 L2A water mask: MNDWI (B03, B11) with clouds, shadow and snow masked by SCL
+client.post.water_reference("B03.tif", "B11.tif", "s2_water.tif", scl="SCL.tif",
+                            offset=-1000)   # processing baseline >= 04.00 (from 25 Jan 2022)
+```
+
+Two notes on `water_reference`:
+
+- **The threshold** is found automatically from the scene (split-based), or is given. If the scene
+  has no separable water the call fails rather than guess; 0 is the usual manual value.
+- **The offset.** Sentinel-2 L2A products from processing baseline 04.00 add 1000 to every value.
+  Without `offset=-1000`, the index keeps its sign, so a threshold of 0 still works. But its
+  magnitude shrinks toward 0, and any other threshold, including the automatic one, goes wrong.
+  In the test, water at an MNDWI of 0.71 read as 0.24.
+
+Pick an optical scene close in time to the SAR acquisition; flood water recedes within days.
+
+### Accuracy
+
+```python
+r = client.post.accuracy(
+    "flood_classes.tif", "reference.tif",
+    prediction_classes={"dry": [0, 3], "water": [1, 2]},   # map values per class
+    reference_classes={"dry": [0], "water": [1]},
+    exclude="permanent_water.tif",          # optional: score only new flooding
+    output="accuracy.json",
+)
+r.metadata["overall_accuracy"], r.metadata["kappa"], r.metadata["classes"]["water"]["iou"]
+```
+
+- **The matrix** has rows for the map and columns for the reference, as in Olofsson et al. 2014.
+  It is given in km² and in pixels. The measures come from the km² matrix, so on a geographic grid
+  a pixel weighs the ground it covers.
+- **Measures per class:** user's and producer's accuracy (precision and recall), F1, IoU (the
+  critical success index for a binary map), commission and omission error, and bias (map area over
+  reference area). Overall: accuracy, kappa, and Matthews correlation for two classes.
+- **No data** on either side is left out and counted separately.
+
+Counting mapped pixels gives a biased area estimate. To estimate area with confidence intervals,
+use a stratified sample instead:
+
+```python
+from pygeofetch.validation.accuracy import stratified_sample, area_estimate
+
+points, strata = stratified_sample("flood_classes.tif", {0: 100, 1: 100, 2: 50},
+                                   output="sample.gpkg")   # interpret each point
+est = area_estimate(counts, [strata[c]["area_km2"] for c in (0, 1, 2)], ["dry", "flood", "permanent"])
+est["classes"]["flood"]["area"], est["classes"]["flood"]["area_ci"]   # km², ± 95 %
+```
+
+`counts` is the matrix of interpreted sample points, with rows for the map class and columns for
+the reference class. The estimators are those of Olofsson et al. (2014, *Remote Sensing of
+Environment* 148:42–57); the tests reproduce their worked example (21,158 ± 6,158 ha).
+
+### Exposure
+
+```python
+r = client.post.exposure(
+    "flood_classes.tif", "exposure.csv",
+    hazard_classes=[1],                     # open flood water
+    zones="districts.gpkg", zone_field="name",
+    population="worldpop_100m.tif",         # people per pixel
+    landcover="worldcover.tif",             # e.g. client.ancillary.get("worldcover", ...)
+)
+```
+
+There is one row per zone (or one for the whole map), with:
+
+- the zone, mapped, no-data and exposed areas (km²);
+- the exposed fraction of the mapped area;
+- the exposed area per land-cover class;
+- the people exposed, in the mapped area, and in unmapped (no-data) ground.
+
+**Population** counts are never interpolated:
+
+- **Hazard pixels finer than the population pixels:** each hazard pixel takes the density of the
+  population pixel it falls in.
+- **Otherwise:** the hazard class is read at each population pixel's centre.
+- Either way each person is counted once, which the tests check at both resolutions.
+- People in no-data areas are reported as unmapped, not as safe.
+
+Command line:
+
+```bash
+pygeofetch post accuracy flood_classes.tif reference.tif --prediction-classes "dry=0,3;water=1,2" --reference-classes "dry=0;water=1"
+```
+
+```bash
+pygeofetch post exposure flood_classes.tif -o exposure.csv --zones districts.gpkg --zone-field name --population pop.tif
+```
+
 ## Compression & Cloud Optimized GeoTIFF
 
 ```python
