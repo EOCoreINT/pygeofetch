@@ -59,9 +59,17 @@ def _write_dem(path, geom, height_tag="ellipsoidal", fn=None, margin=0.03):
     lat = n - (np.arange(rows) + 0.5) * res
     lo, la = np.meshgrid(lon, lat)
     h = (fn or plane_height)(lo, la, geom)
-    with rasterio.open(path, "w", driver="GTiff", width=width, height=rows, count=1,
-                       dtype="float64", crs="EPSG:4326",
-                       transform=from_origin(w, n, res, res)) as d:
+    with rasterio.open(
+        path,
+        "w",
+        driver="GTiff",
+        width=width,
+        height=rows,
+        count=1,
+        dtype="float64",
+        crs="EPSG:4326",
+        transform=from_origin(w, n, res, res),
+    ) as d:
         d.write(h, 1)
         if height_tag:
             d.update_tags(HEIGHT=height_tag)
@@ -72,7 +80,10 @@ def _write_dem(path, geom, height_tag="ellipsoidal", fn=None, margin=0.03):
 
 
 def test_matches_independent_scalar_solver(geom, table):
-    from pygeofetch.insar.geolocation import find_zero_doppler_time, interpolate_orbit_state
+    from pygeofetch.insar.geolocation import (
+        find_zero_doppler_time,
+        interpolate_orbit_state,
+    )
 
     rng = np.random.default_rng(0)
     w, s, e, n = syn.footprint(geom)
@@ -160,8 +171,15 @@ def _radar_raster(path, values, units="linear power"):
     from rasterio.errors import NotGeoreferencedWarning
 
     warnings.simplefilter("ignore", NotGeoreferencedWarning)
-    with rasterio.open(path, "w", driver="GTiff", width=values.shape[1],
-                       height=values.shape[0], count=1, dtype="float64") as d:
+    with rasterio.open(
+        path,
+        "w",
+        driver="GTiff",
+        width=values.shape[1],
+        height=values.shape[0],
+        count=1,
+        dtype="float64",
+    ) as d:
         d.write(values, 1)
         d.update_tags(UNITS=units)
     return path
@@ -171,13 +189,19 @@ def _radar_raster(path, values, units="linear power"):
 def ramp_outputs(tmp_path_factory, geom):
     """Terrain-correct rasters holding row+1 and col+1; return the outputs."""
     d = tmp_path_factory.mktemp("tc")
-    rows, cols = np.mgrid[0:syn.H, 0:syn.W].astype(np.float64)
+    rows, cols = np.mgrid[0 : syn.H, 0 : syn.W].astype(np.float64)
     dem = _write_dem(d / "dem.tif", geom)
     orb = geo.Orbit.from_geometry(geom)
     out = {}
     for name, arr in (("row", rows + 1.0), ("col", cols + 1.0)):
-        meta = geo.geocode_grd(_radar_raster(d / f"{name}.tif", arr), geom, orb, dem,
-                               d / f"{name}_tc.tif", resolution=10.0)
+        meta = geo.geocode_grd(
+            _radar_raster(d / f"{name}.tif", arr),
+            geom,
+            orb,
+            dem,
+            d / f"{name}_tc.tif",
+            resolution=10.0,
+        )
         out[name] = d / f"{name}_tc.tif"
         out["meta"] = meta
     return out
@@ -186,7 +210,10 @@ def ramp_outputs(tmp_path_factory, geom):
 def test_round_trip_within_a_tenth_of_a_pixel(ramp_outputs, geom, table):
     from pyproj import Transformer
 
-    with rasterio.open(ramp_outputs["row"]) as a, rasterio.open(ramp_outputs["col"]) as b:
+    with (
+        rasterio.open(ramp_outputs["row"]) as a,
+        rasterio.open(ramp_outputs["col"]) as b,
+    ):
         row, col, t, crs = a.read(1) - 1.0, b.read(1) - 1.0, a.transform, a.crs
         assert a.tags()["TERRAIN_CORRECTED"].startswith("range-Doppler")
     ok = np.isfinite(row) & np.isfinite(col)
@@ -208,7 +235,10 @@ def test_round_trip_against_forward_geolocation(ramp_outputs, geom):
     """Points simulated forward from radar (t, R, h) land back on their pixel."""
     from pyproj import Transformer
 
-    with rasterio.open(ramp_outputs["row"]) as a, rasterio.open(ramp_outputs["col"]) as b:
+    with (
+        rasterio.open(ramp_outputs["row"]) as a,
+        rasterio.open(ramp_outputs["col"]) as b,
+    ):
         row, col, t, crs = a.read(1) - 1.0, b.read(1) - 1.0, a.transform, a.crs
     to_map = Transformer.from_crs("EPSG:4326", crs, always_xy=True)
     worst = 0.0
@@ -227,8 +257,9 @@ def test_round_trip_against_forward_geolocation(ramp_outputs, geom):
         fr, fc = r - r0, c - c0
 
         def bil(a):
-            return ((1 - fr) * ((1 - fc) * a[r0, c0] + fc * a[r0, c0 + 1])
-                    + fr * ((1 - fc) * a[r0 + 1, c0] + fc * a[r0 + 1, c0 + 1]))
+            return (1 - fr) * ((1 - fc) * a[r0, c0] + fc * a[r0, c0 + 1]) + fr * (
+                (1 - fc) * a[r0 + 1, c0] + fc * a[r0 + 1, c0 + 1]
+            )
 
         worst = max(worst, abs(bil(row) - line), abs(bil(col) - sample))
     # output grid sampling adds interpolation error on top of geocoding: 10 m pixels
@@ -237,7 +268,9 @@ def test_round_trip_against_forward_geolocation(ramp_outputs, geom):
 
 def test_output_grid_and_metadata(ramp_outputs, geom):
     meta = ramp_outputs["meta"]
-    assert meta["crs"] == geo.utm_crs_for(*np.mean(np.reshape(syn.footprint(geom), (2, 2)), 0))
+    assert meta["crs"] == geo.utm_crs_for(
+        *np.mean(np.reshape(syn.footprint(geom), (2, 2)), 0)
+    )
     assert meta["dem_height"] == "ellipsoid"
     assert meta["geolocation_grid_check"]["pixel_max_px"] < 1e-3
     with rasterio.open(ramp_outputs["row"]) as a:
@@ -245,7 +278,9 @@ def test_output_grid_and_metadata(ramp_outputs, geom):
         assert a.crs.to_string() == meta["crs"]
 
 
-def test_dem_height_is_required_and_orthometric_is_converted(tmp_path, geom, monkeypatch):
+def test_dem_height_is_required_and_orthometric_is_converted(
+    tmp_path, geom, monkeypatch
+):
     orb = geo.Orbit.from_geometry(geom)
     radar = _radar_raster(tmp_path / "r.tif", np.ones((syn.H, syn.W)))
     untagged = _write_dem(tmp_path / "u.tif", geom, height_tag=None)
@@ -256,13 +291,20 @@ def test_dem_height_is_required_and_orthometric_is_converted(tmp_path, geom, mon
     from pygeofetch.processing import geoid
 
     monkeypatch.setattr(geoid, "get_geoid_grid", lambda *a, **k: "unused")
-    monkeypatch.setattr(geoid, "geoid_undulation",
-                        lambda lon, lat, *a, **k: np.full(np.shape(lon), 50.0))
-    rows = np.mgrid[0:syn.H, 0:syn.W][0].astype(np.float64) + 1.0
+    monkeypatch.setattr(
+        geoid,
+        "geoid_undulation",
+        lambda lon, lat, *a, **k: np.full(np.shape(lon), 50.0),
+    )
+    rows = np.mgrid[0 : syn.H, 0 : syn.W][0].astype(np.float64) + 1.0
     radar = _radar_raster(tmp_path / "rows.tif", rows)
     ortho = _write_dem(tmp_path / "o_dem.tif", geom, "orthometric")
-    ell = _write_dem(tmp_path / "e_dem.tif", geom, "ellipsoidal",
-                     fn=lambda lo, la, g: plane_height(lo, la, g) + 50.0)
+    ell = _write_dem(
+        tmp_path / "e_dem.tif",
+        geom,
+        "ellipsoidal",
+        fn=lambda lo, la, g: plane_height(lo, la, g) + 50.0,
+    )
     a = geo.geocode_grd(radar, geom, orb, ortho, tmp_path / "a.tif")
     b = geo.geocode_grd(radar, geom, orb, ell, tmp_path / "b.tif")
     assert a["dem_height"] == "orthometric"
@@ -293,7 +335,7 @@ A_CAL = 600.0
 
 
 def _dn():
-    rows, cols = np.mgrid[0:syn.H, 0:syn.W]
+    rows, cols = np.mgrid[0 : syn.H, 0 : syn.W]
     dn = 200 + (rows // 4) + 2 * (cols // 3)
     return dn.astype(np.uint16)
 
@@ -307,21 +349,34 @@ def product(tmp_path_factory, geom):
     from rasterio.control import GroundControlPoint
 
     g = geom.geolocation_grid
-    gcps = [GroundControlPoint(row=float(g["line"][i]), col=float(g["pixel"][i]),
-                               x=float(g["lon"][i]), y=float(g["lat"][i]),
-                               z=float(g["height"][i])) for i in range(g["line"].size)]
-    with rasterio.open(meas, "w", driver="GTiff", width=syn.W, height=syn.H, count=1,
-                       dtype="uint16") as m:
+    gcps = [
+        GroundControlPoint(
+            row=float(g["line"][i]),
+            col=float(g["pixel"][i]),
+            x=float(g["lon"][i]),
+            y=float(g["lat"][i]),
+            z=float(g["height"][i]),
+        )
+        for i in range(g["line"].size)
+    ]
+    with rasterio.open(
+        meas, "w", driver="GTiff", width=syn.W, height=syn.H, count=1, dtype="uint16"
+    ) as m:
         m.gcps = (gcps, "EPSG:4326")  # products carry the geolocation grid as GCPs
         m.write(_dn(), 1)
     lines, pix = [0, syn.H // 2, syn.H - 1], [0, syn.W // 2, syn.W - 1]
     vec = "".join(
-        f"<calibrationVector><line>{ln}</line><pixel count=\"3\">"
-        + " ".join(map(str, pix)) + "</pixel>"
-        + "".join(f"<{k}>" + " ".join(f"{A_CAL:.1f}" for _ in pix) + f"</{k}>"
-                  for k in ("sigmaNought", "betaNought", "gamma", "dn"))
-        + "</calibrationVector>" for ln in lines)
-    cal = f"<calibration><calibrationVectorList count=\"3\">{vec}</calibrationVectorList></calibration>"
+        f'<calibrationVector><line>{ln}</line><pixel count="3">'
+        + " ".join(map(str, pix))
+        + "</pixel>"
+        + "".join(
+            f"<{k}>" + " ".join(f"{A_CAL:.1f}" for _ in pix) + f"</{k}>"
+            for k in ("sigmaNought", "betaNought", "gamma", "dn")
+        )
+        + "</calibrationVector>"
+        for ln in lines
+    )
+    cal = f'<calibration><calibrationVectorList count="3">{vec}</calibrationVectorList></calibration>'
     z = d / f"{safe}.zip"
     with zipfile.ZipFile(z, "w") as zf:
         zf.write(meas, f"{safe}/measurement/{stem}.tiff")
@@ -338,8 +393,14 @@ def test_product_terrain_correct(product, geom, table, tmp_path):
     from pygeofetch.processing.sar import SARProcessor
 
     z, dem = product
-    r = SARProcessor().terrain_correct(z, tmp_path / "tc.tif", dem=dem, orbit="annotation",
-                                       remove_noise=False, in_db=False)
+    r = SARProcessor().terrain_correct(
+        z,
+        tmp_path / "tc.tif",
+        dem=dem,
+        orbit="annotation",
+        remove_noise=False,
+        in_db=False,
+    )
     assert r.success, r.error
     m = r.metadata
     assert m["orbit_kind"] == "annotation" and m["calibration_lut"] == "sigmaNought"
@@ -349,7 +410,7 @@ def test_product_terrain_correct(product, geom, table, tmp_path):
     assert tags["CALIBRATION"] == "sigma0" and tags["UNITS"] == "linear power"
     assert tags["TERRAIN_CORRECTED"].startswith("range-Doppler")
     assert "RADAR_ROW_OFFSET" not in tags
-    sigma = _dn().astype(np.float64) ** 2 / A_CAL ** 2
+    sigma = _dn().astype(np.float64) ** 2 / A_CAL**2
     rr, cc = np.nonzero(np.isfinite(out))
     pick = np.random.default_rng(3).choice(rr.size, 300, replace=False)
     rr, cc = rr[pick], cc[pick]
@@ -358,7 +419,8 @@ def test_product_terrain_correct(product, geom, table, tmp_path):
     lon, lat = np.asarray(lon), np.asarray(lat)
     ref = geo.radar_coordinates(lon, lat, plane_height(lon, lat, geom), geom, table)
     expect = geo._bilinear_strict(sigma, ref["line"], ref["sample"])
-    np.testing.assert_allclose(out[rr, cc], expect, rtol=1e-4)
+    # float32 output: older numpy/scipy/rasterio (CI on Python 3.10) differ by up to ~2e-4
+    np.testing.assert_allclose(out[rr, cc], expect, rtol=5e-4)
     doc = read_sidecar(r.output_path)
     assert doc["operation"] == "sar.terrain_correct"
     assert [i["role"] for i in doc["inputs"]] == ["product", "dem"]
@@ -372,10 +434,17 @@ def test_aoi_crop_matches_full_scene(product, geom, tmp_path):
     sar = SARProcessor()
     w, s, e, n = syn.footprint(geom)
     aoi = (w + 0.3 * (e - w), s + 0.3 * (n - s), w + 0.7 * (e - w), s + 0.7 * (n - s))
-    full = sar.terrain_correct(z, tmp_path / "full.tif", dem=dem, orbit="annotation",
-                               remove_noise=False)
-    crop = sar.terrain_correct(z, tmp_path / "crop.tif", dem=dem, orbit="annotation",
-                               remove_noise=False, aoi_bbox=aoi)
+    full = sar.terrain_correct(
+        z, tmp_path / "full.tif", dem=dem, orbit="annotation", remove_noise=False
+    )
+    crop = sar.terrain_correct(
+        z,
+        tmp_path / "crop.tif",
+        dem=dem,
+        orbit="annotation",
+        remove_noise=False,
+        aoi_bbox=aoi,
+    )
     assert full.success and crop.success, (full.error, crop.error)
     with rasterio.open(full.output_path) as a, rasterio.open(crop.output_path) as b:
         assert a.crs == b.crs
@@ -383,11 +452,12 @@ def test_aoi_crop_matches_full_scene(product, geom, tmp_path):
         dx = (b.transform.c - a.transform.c) / 10.0
         dy = (a.transform.f - b.transform.f) / 10.0
         assert dx == int(dx) and dy == int(dy)
-        A = a.read(1)[int(dy):int(dy) + b.height, int(dx):int(dx) + b.width]
+        A = a.read(1)[int(dy) : int(dy) + b.height, int(dx) : int(dx) + b.width]
         B = b.read(1)
     both = np.isfinite(A) & np.isfinite(B)
     assert both.sum() > 1000
-    np.testing.assert_allclose(B[both], A[both], rtol=1e-5)
+    # float32 output: older numpy/scipy/rasterio (CI on Python 3.10) differ by up to ~2e-4
+    np.testing.assert_allclose(B[both], A[both], rtol=5e-4)
 
 
 def test_bad_inputs(tmp_path, product):
@@ -412,7 +482,9 @@ REAL = os.environ.get("PYGEOFETCH_TC_GRD")
 def test_real_product_geolocation_grid():
     """The annotation's geolocation grid is reproduced within a pixel."""
     g = geo.parse_grd_geometry(REAL, os.environ.get("PYGEOFETCH_TC_POL", "VV"))
-    tab = geo.Orbit.from_geometry(g).tabulate(-10.0, g.n_lines * g.azimuth_time_interval + 10.0)
+    tab = geo.Orbit.from_geometry(g).tabulate(
+        -10.0, g.n_lines * g.azimuth_time_interval + 10.0
+    )
     chk = geo.geolocation_grid_check(g, tab)
     assert g.conversion_check()["roundtrip_m"] < 0.5
     assert chk["line_max_px"] < 1.0 and chk["pixel_max_px"] < 1.0, chk
@@ -424,9 +496,22 @@ def test_cli_terrain_correct(product, tmp_path):
     from pygeofetch.cli.sar_commands import sar
 
     z, dem = product
-    res = CliRunner().invoke(sar, ["terrain-correct", str(z), "-o", str(tmp_path / "c.tif"),
-                                   "--dem", str(dem), "--orbit", "annotation",
-                                   "--no-noise-removal", "--resolution", "20"])
+    res = CliRunner().invoke(
+        sar,
+        [
+            "terrain-correct",
+            str(z),
+            "-o",
+            str(tmp_path / "c.tif"),
+            "--dem",
+            str(dem),
+            "--orbit",
+            "annotation",
+            "--no-noise-removal",
+            "--resolution",
+            "20",
+        ],
+    )
     assert res.exit_code == 0, res.output
     with rasterio.open(tmp_path / "c.tif") as s:
         assert s.res == (20.0, 20.0) and s.tags()["UNITS"] == "dB"

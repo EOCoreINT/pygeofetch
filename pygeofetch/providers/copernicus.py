@@ -533,11 +533,16 @@ class CopernicusProvider(AbstractBaseProvider):
         # separate any() calls at the top level (see the polarisation note).
         orbits = getattr(query, "relative_orbits", None) or []
         if orbits:
-            filters.append("(" + " or ".join(
-                f"Attributes/OData.CSC.IntegerAttribute/any("
-                f"att:att/Name eq 'relativeOrbitNumber' and "
-                f"att/OData.CSC.IntegerAttribute/Value eq {int(o)})"
-                for o in orbits) + ")")
+            filters.append(
+                "("
+                + " or ".join(
+                    f"Attributes/OData.CSC.IntegerAttribute/any("
+                    f"att:att/Name eq 'relativeOrbitNumber' and "
+                    f"att/OData.CSC.IntegerAttribute/Value eq {int(o)})"
+                    for o in orbits
+                )
+                + ")"
+            )
 
         # Acquisition mode (IW, EW, SM, WV): CDSE attribute 'operationalMode'
         mode = getattr(query, "instrument_mode", None)
@@ -662,7 +667,9 @@ class CopernicusProvider(AbstractBaseProvider):
         polarisation = attributes.get("polarisationChannels")  # "VV VH", "HH", etc.
         pass_direction = attributes.get("orbitDirection")  # "ASCENDING", "DESCENDING"
         rel_orbit = attributes.get("relativeOrbitNumber")
-        abs_orbit = attributes.get("absoluteOrbitNumber") or attributes.get("orbitNumber")
+        abs_orbit = attributes.get("absoluteOrbitNumber") or attributes.get(
+            "orbitNumber"
+        )
         instrument_mode = attributes.get("operationalMode")
         slice_number = attributes.get("sliceNumber")
         incidence_angle = attributes.get("incidenceAngleMax")

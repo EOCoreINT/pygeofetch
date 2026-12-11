@@ -152,8 +152,9 @@ class _VectorLut:
     the first/last vector line take the nearest vector (no extrapolation).
     """
 
-    def __init__(self, entries: List[Tuple[int, np.ndarray, np.ndarray]],
-                 width: int) -> None:
+    def __init__(
+        self, entries: List[Tuple[int, np.ndarray, np.ndarray]], width: int
+    ) -> None:
         if not entries:
             raise ValueError("no LUT vectors found")
         entries = sorted(entries, key=lambda e: e[0])
@@ -174,12 +175,14 @@ class _VectorLut:
         i0 = i1 - 1
         span = self.lines[i1] - self.lines[i0]
         w = np.clip((r - self.lines[i0]) / np.where(span > 0, span, 1.0), 0, 1)
-        w = w.astype(np.float32)[:, None]
+        w = w.astype(np.float32)[:, None]  # type: ignore[assignment]
         return self.grid[i0] * (1.0 - w) + self.grid[i1] * w
 
 
 def _parse_vector_lut(
-    xml_bytes: bytes, vector_tags: Tuple[str, ...], lut_tags: Tuple[str, ...],
+    xml_bytes: bytes,
+    vector_tags: Tuple[str, ...],
+    lut_tags: Tuple[str, ...],
     width: int,
 ) -> _VectorLut:
     """
@@ -227,10 +230,10 @@ class _AzimuthNoise:
         self.blocks: List[Tuple[int, int, int, int, np.ndarray, np.ndarray]] = []
         for v in ET.fromstring(xml_bytes).iter("noiseAzimuthVector"):
             try:
-                first_az = int(v.findtext("firstAzimuthLine"))
-                last_az = int(v.findtext("lastAzimuthLine"))
-                first_rs = int(v.findtext("firstRangeSample"))
-                last_rs = int(v.findtext("lastRangeSample"))
+                first_az = int(v.findtext("firstAzimuthLine"))  # type: ignore[arg-type]
+                last_az = int(v.findtext("lastAzimuthLine"))  # type: ignore[arg-type]
+                first_rs = int(v.findtext("firstRangeSample"))  # type: ignore[arg-type]
+                last_rs = int(v.findtext("lastRangeSample"))  # type: ignore[arg-type]
             except (TypeError, ValueError):
                 continue
             lines = _split_floats(v.findtext("line"))
@@ -252,15 +255,14 @@ class _AzimuthNoise:
             f = np.interp(ra, lines, lut) if lines.size else np.full(ra.size, lut[0])
             c0, c1 = max(first_rs, 0), min(last_rs, width - 1)
             if c0 <= c1:
-                out[lo - r0: hi - r0 + 1, c0: c1 + 1] = f.astype(np.float32)[:, None]
+                out[lo - r0 : hi - r0 + 1, c0 : c1 + 1] = f.astype(np.float32)[:, None]
         return out
 
 
 class _NoiseModel:
     """Thermal-noise power N(i, j) = range LUT x azimuth LUT, per row block."""
 
-    def __init__(self, range_lut: _VectorLut,
-                 azimuth: Optional[_AzimuthNoise]) -> None:
+    def __init__(self, range_lut: _VectorLut, azimuth: Optional[_AzimuthNoise]) -> None:
         self.range_lut = range_lut
         self.azimuth = azimuth
 
@@ -273,8 +275,7 @@ class _NoiseModel:
         return noise
 
 
-def _pick_member(names: List[str], folder: str, prefix: str,
-                 pol: str) -> Optional[str]:
+def _pick_member(names: List[str], folder: str, prefix: str, pol: str) -> Optional[str]:
     """
     Find ``<SAFE>/annotation/<folder>/<prefix>-...-<pol>-...xml`` in a zip.
 
@@ -282,7 +283,8 @@ def _pick_member(names: List[str], folder: str, prefix: str,
     the prefix match.
     """
     hits = [
-        n for n in names
+        n
+        for n in names
         if f"/annotation/{folder}/" in n
         and os.path.basename(n).startswith(f"{prefix}-")
         and f"-{pol}-" in os.path.basename(n)
@@ -315,8 +317,9 @@ def _aoi_window(gcps, bbox, width: int, height: int):
     pts = np.array([[g.x, g.y] for g in gcps], dtype=np.float64)
     rc = np.array([[g.row, g.col] for g in gcps], dtype=np.float64)
     min_lon, min_lat, max_lon, max_lat = bbox
-    lon, lat = np.meshgrid(np.linspace(min_lon, max_lon, 5),
-                           np.linspace(min_lat, max_lat, 5))
+    lon, lat = np.meshgrid(
+        np.linspace(min_lon, max_lon, 5), np.linspace(min_lat, max_lat, 5)
+    )
     q = np.column_stack([lon.ravel(), lat.ravel()])
     out = griddata(pts, rc, q, method="linear")
     near = griddata(pts, rc, q, method="nearest")
@@ -524,7 +527,7 @@ class GRDExtractor:
         Returns:
             Path to the verified COG, or None on failure (see logged errors).
         """
-        
+
         import rasterio
         import rasterio.shutil
 
@@ -539,13 +542,18 @@ class GRDExtractor:
         output_dir = Path(output_dir)
         output_dir.mkdir(parents=True, exist_ok=True)
 
-        quantity = {"sigmaNought": "sigma0", "betaNought": "beta0",
-                    "gamma": "gamma0", "dn": "dn"}[lut]
+        quantity = {
+            "sigmaNought": "sigma0",
+            "betaNought": "beta0",
+            "gamma": "gamma0",
+            "dn": "dn",
+        }[lut]
         stem = f"{label}_{self._pol}" if label else self._pol
         final = output_dir / self.sigma0_filename(
-            label, lut=lut, out_db=out_db, aoi_bbox=aoi_bbox)
+            label, lut=lut, out_db=out_db, aoi_bbox=aoi_bbox
+        )
         partial = final.with_name(final.name + ".partial")
-        raw = output_dir / f"{stem}_raw.tif"          # extracted measurement
+        raw = output_dir / f"{stem}_raw.tif"  # extracted measurement
         radar = output_dir / f"{stem}_{quantity}_radar.tif"
         geo: Optional[Path] = None
         ok = False
@@ -558,15 +566,26 @@ class GRDExtractor:
                 if reusable:
                     logger.info("Reusing verified %s", final.name)
                 else:
-                    logger.warning("Existing %s failed verification (%s); "
-                                   "recomputing", final.name, why)
+                    logger.warning(
+                        "Existing %s failed verification (%s); " "recomputing",
+                        final.name,
+                        why,
+                    )
 
             if not reusable:
                 # TRY: calibrate in radar geometry, georeference, write COG.
                 with zipfile.ZipFile(zip_path) as zf:
                     tags, had_gcps = self._calibrate_to_radar_tif(
-                        zf, raw, radar, lut, quantity, remove_noise,
-                        out_db, floor_db, block_rows, aoi_bbox,
+                        zf,
+                        raw,
+                        radar,
+                        lut,
+                        quantity,
+                        remove_noise,
+                        out_db,
+                        floor_db,
+                        block_rows,
+                        aoi_bbox,
                     )
                 if tags is None:
                     return None
@@ -574,11 +593,11 @@ class GRDExtractor:
                 with rasterio.open(geo, "r+") as ds:
                     ds.update_tags(**tags)
                 rasterio.shutil.copy(
-                    geo, 
-                    partial, 
-                    driver="COG", 
+                    geo,
+                    partial,
+                    driver="COG",
                     compress="DEFLATE",
-                    predictor="YES", 
+                    predictor="YES",
                     blocksize=512,
                     overview_resampling="AVERAGE",
                 )
@@ -586,26 +605,34 @@ class GRDExtractor:
                 # VERIFY before anything irreversible happens.
                 good, why = _verify_product(partial, require_crs=had_gcps)
                 if not good:
-                    logger.error("Verification of %s failed (%s) — raw data "
-                                 "kept", final.name, why)
+                    logger.error(
+                        "Verification of %s failed (%s) — raw data " "kept",
+                        final.name,
+                        why,
+                    )
                     return None
                 os.replace(partial, final)
                 try:
                     from pygeofetch.processing import provenance
 
                     provenance.write_sidecar(
-                        final, "sar.extract_sigma0",
+                        final,
+                        "sar.extract_sigma0",
                         parameters={
-                            "polarisation": self._pol.upper(), "lut": lut,
-                            "remove_noise": remove_noise, "out_db": out_db,
-                            "floor_db": floor_db, "aoi_bbox": aoi_bbox,
+                            "polarisation": self._pol.upper(),
+                            "lut": lut,
+                            "remove_noise": remove_noise,
+                            "out_db": out_db,
+                            "floor_db": floor_db,
+                            "aoi_bbox": aoi_bbox,
                         },
                         inputs=[("product", zip_path)],
                         ancillary={"calibration_lut": lut, **tags},
                     )
                 except Exception as exc:  # noqa: BLE001 — advisory
-                    logger.warning("Could not write provenance for %s: %s",
-                                   final.name, exc)
+                    logger.warning(
+                        "Could not write provenance for %s: %s", final.name, exc
+                    )
 
             ok = True
 
@@ -619,8 +646,9 @@ class GRDExtractor:
             return final
 
         except Exception as exc:  # noqa: BLE001 — keep raw data on ANY error
-            logger.error("sigma0 extraction of %s failed: %s — raw data kept",
-                         zip_path.name, exc)
+            logger.error(
+                "sigma0 extraction of %s failed: %s — raw data kept", zip_path.name, exc
+            )
             return None
         finally:
             # Scratch files are reproducible from the zip: always removed.
@@ -635,7 +663,11 @@ class GRDExtractor:
             gc.collect()
 
     def sigma0_filename(
-        self, label: str = "", *, lut: str = "sigmaNought", out_db: bool = True,
+        self,
+        label: str = "",
+        *,
+        lut: str = "sigmaNought",
+        out_db: bool = True,
         aoi_bbox: Optional[Tuple[float, float, float, float]] = None,
     ) -> str:
         """Name extract_sigma0() gives its output, so a caller can check whether
@@ -644,20 +676,32 @@ class GRDExtractor:
         mistaken for a full-scene one (or for another box)."""
         import hashlib
 
-        quantity = {"sigmaNought": "sigma0", "betaNought": "beta0",
-                    "gamma": "gamma0", "dn": "dn"}[lut]
+        quantity = {
+            "sigmaNought": "sigma0",
+            "betaNought": "beta0",
+            "gamma": "gamma0",
+            "dn": "dn",
+        }[lut]
         stem = f"{label}_{self._pol}" if label else self._pol
         crop = ""
         if aoi_bbox is not None:
             digest = hashlib.md5(
-                ",".join(f"{v:.5f}" for v in aoi_bbox).encode()).hexdigest()[:6]
+                ",".join(f"{v:.5f}" for v in aoi_bbox).encode()
+            ).hexdigest()[:6]
             crop = f"_aoi{digest}"
         return f"{stem}_{quantity}_{'db' if out_db else 'lin'}{crop}.tif"
 
     def _calibrate_to_radar_tif(
-        self, zf: zipfile.ZipFile, raw: Path, radar: Path, lut: str,
-        quantity: str, remove_noise: bool, out_db: bool,
-        floor_db: Optional[float], block_rows: int,
+        self,
+        zf: zipfile.ZipFile,
+        raw: Path,
+        radar: Path,
+        lut: str,
+        quantity: str,
+        remove_noise: bool,
+        out_db: bool,
+        floor_db: Optional[float],
+        block_rows: int,
         aoi_bbox: Optional[Tuple[float, float, float, float]] = None,
     ) -> Tuple[Optional[dict], bool]:
         """
@@ -675,9 +719,9 @@ class GRDExtractor:
 
         names = zf.namelist()
         measurement = [
-            n for n in names
-            if "/measurement/" in n and f"-{self._pol}-" in n
-            and n.endswith(".tiff")
+            n
+            for n in names
+            if "/measurement/" in n and f"-{self._pol}-" in n and n.endswith(".tiff")
         ]
         if not measurement:
             logger.error("No %s measurement band found", self._pol.upper())
@@ -686,8 +730,10 @@ class GRDExtractor:
         # rather than silently writing uncalibrated numbers.
         cal_member = _pick_member(names, "calibration", "calibration", self._pol)
         if cal_member is None:
-            logger.error("No %s calibration annotation in product — cannot "
-                         "calibrate", self._pol.upper())
+            logger.error(
+                "No %s calibration annotation in product — cannot " "calibrate",
+                self._pol.upper(),
+            )
             return None, False
         noise_member = _pick_member(names, "calibration", "noise", self._pol)
 
@@ -704,7 +750,8 @@ class GRDExtractor:
                 if win is None:
                     logger.error(
                         "Cannot crop to the AOI (no GCPs, or the box lies "
-                        "outside this scene)")
+                        "outside this scene)"
+                    )
                     return None, False
                 r_lo, r_hi, c_lo, c_hi = win
                 # keep only the GCPs nearest the window, shifted to the crop
@@ -714,7 +761,8 @@ class GRDExtractor:
                 )[:_AOI_KEEP_GCPS]
                 gcps = [
                     rasterio.control.GroundControlPoint(
-                        row=g.row - r_lo, col=g.col - c_lo, x=g.x, y=g.y, z=g.z)
+                        row=g.row - r_lo, col=g.col - c_lo, x=g.x, y=g.y, z=g.z
+                    )
                     for g in gcps
                 ]
             out_w, out_h = c_hi - c_lo, r_hi - r_lo
@@ -726,10 +774,18 @@ class GRDExtractor:
                 noise, noise_note = self._load_noise(zf, noise_member, width)
 
             profile = {
-                "driver": "GTiff", "dtype": "float32", "count": 1,
-                "width": out_w, "height": out_h, "nodata": float("nan"),
-                "tiled": True, "blockxsize": 512, "blockysize": 512,
-                "compress": "deflate", "predictor": 3, "BIGTIFF": "IF_SAFER",
+                "driver": "GTiff",
+                "dtype": "float32",
+                "count": 1,
+                "width": out_w,
+                "height": out_h,
+                "nodata": float("nan"),
+                "tiled": True,
+                "blockxsize": 512,
+                "blockysize": 512,
+                "compress": "deflate",
+                "predictor": 3,
+                "BIGTIFF": "IF_SAFER",
             }
             n_valid = n_neg = 0
             floor_lin = None if floor_db is None else 10.0 ** (floor_db / 10.0)
@@ -745,7 +801,7 @@ class GRDExtractor:
                         win = Window(c_lo, r0, out_w, r1 - r0)
                         dn = src.read(1, window=win).astype(np.float32)
 
-                        valid = dn > 0                      # DN 0 = no data
+                        valid = dn > 0  # DN 0 = no data
                         power = dn * dn
                         if noise is not None:
                             power -= noise.power(r0, r1, width)[:, c_lo:c_hi]
@@ -765,17 +821,24 @@ class GRDExtractor:
                         if out_db:
                             with np.errstate(divide="ignore", invalid="ignore"):
                                 value = 10.0 * np.log10(value)
-                        dst.write(value.astype(np.float32), 1,
-                                  window=Window(0, r0 - r_lo, out_w, r1 - r0))
+                        dst.write(
+                            value.astype(np.float32),
+                            1,
+                            window=Window(0, r0 - r_lo, out_w, r1 - r0),
+                        )
 
         neg_frac = n_neg / n_valid if n_valid else 0.0
         logger.info(
             "%s calibrated (%s, noise: %s); %.2f%% of valid pixels <= 0 "
-            "after noise subtraction", quantity, self._pol.upper(),
-            noise_note, 100 * neg_frac,
+            "after noise subtraction",
+            quantity,
+            self._pol.upper(),
+            noise_note,
+            100 * neg_frac,
         )
         tags = {
-            "CALIBRATION": quantity, "CALIBRATION_LUT": lut,
+            "CALIBRATION": quantity,
+            "CALIBRATION_LUT": lut,
             "NOISE_REMOVED": noise_note,
             "UNITS": "dB" if out_db else "linear power",
             "NONPOSITIVE_AFTER_NOISE_FRACTION": f"{neg_frac:.6f}",
@@ -795,19 +858,26 @@ class GRDExtractor:
     ) -> Tuple[Optional[_NoiseModel], str]:
         """Parse the noise annotation; degrade gracefully when unusable."""
         if member is None:
-            logger.warning("No noise annotation in product — calibrating "
-                           "WITHOUT thermal-noise removal")
+            logger.warning(
+                "No noise annotation in product — calibrating "
+                "WITHOUT thermal-noise removal"
+            )
             return None, "unavailable: no noise annotation"
         try:
             xml = zf.read(member)
             rng = _parse_vector_lut(
-                xml, ("noiseRangeVector", "noiseVector"),
-                ("noiseRangeLut", "noiseLut"), width,
+                xml,
+                ("noiseRangeVector", "noiseVector"),
+                ("noiseRangeLut", "noiseLut"),
+                width,
             )
             azimuth = _AzimuthNoise(xml)
         except (ET.ParseError, ValueError, KeyError) as exc:
-            logger.warning("Noise annotation unreadable (%s) — calibrating "
-                           "WITHOUT thermal-noise removal", exc)
+            logger.warning(
+                "Noise annotation unreadable (%s) — calibrating "
+                "WITHOUT thermal-noise removal",
+                exc,
+            )
             return None, f"unavailable: unreadable ({exc})"
         if azimuth.blocks:
             return _NoiseModel(rng, azimuth), "range+azimuth"

@@ -88,7 +88,7 @@ def structure_function(
         d = phase[i2[ok], j2[ok]] - phase[i[ok], j[ok]]
         if wrapped:
             d = wrap(d)
-        out[int(lag)] = float(np.sqrt(np.mean(d ** 2))) if d.size >= 100 else float("nan")
+        out[int(lag)] = float(np.sqrt(np.mean(d**2))) if d.size >= 100 else float("nan")
     return out
 
 
@@ -107,12 +107,20 @@ def variance_reduction(
     """
     sb = structure_function(before, valid, lags_px, wrapped, seed=seed)
     sa = structure_function(after, valid, lags_px, wrapped, seed=seed)
-    red = {lag: (1.0 - (sa[lag] ** 2) / (sb[lag] ** 2)) if sb[lag] and np.isfinite(sb[lag]) and np.isfinite(sa[lag]) else float("nan")
-           for lag in lags_px}
+    red = {
+        lag: (
+            (1.0 - (sa[lag] ** 2) / (sb[lag] ** 2))
+            if sb[lag] and np.isfinite(sb[lag]) and np.isfinite(sa[lag])
+            else float("nan")
+        )
+        for lag in lags_px
+    }
     finite = [v for v in red.values() if np.isfinite(v)]
     return {
-        "lags_px": [int(l) for l in lags_px],
-        "rms_before": sb, "rms_after": sa, "reduction": red,
+        "lags_px": [int(lag) for lag in lags_px],
+        "rms_before": sb,
+        "rms_after": sa,
+        "reduction": red,
         "median_reduction": float(np.median(finite)) if finite else float("nan"),
     }
 
@@ -138,7 +146,9 @@ class GeoGrid:
 
         with rasterio.open(str(path)) as src:
             if src.crs is not None and not src.crs.is_geographic:
-                raise ValueError(f"{path}: expected a geographic (lon/lat) grid, found {src.crs}")
+                raise ValueError(
+                    f"{path}: expected a geographic (lon/lat) grid, found {src.crs}"
+                )
             return cls(src.read(band), src.transform, src.nodata)
 
     def sample(self, lon: np.ndarray, lat: np.ndarray) -> np.ndarray:
@@ -151,7 +161,9 @@ class GeoGrid:
         inside = (col >= 0) & (col <= w - 1) & (row >= 0) & (row <= h - 1)
         out = np.full(col.shape, np.nan)
         if inside.any():
-            out[inside] = map_coordinates(self.array, [row[inside], col[inside]], order=1, mode="nearest")
+            out[inside] = map_coordinates(
+                self.array, [row[inside], col[inside]], order=1, mode="nearest"
+            )
         return out
 
 
@@ -171,7 +183,9 @@ def hour_weights(dt):
     return [(h, w) for h, w in out if w > 1e-9]
 
 
-def lowpass(phase: np.ndarray, valid: np.ndarray, sigma_px: float, wrapped: bool) -> np.ndarray:
+def lowpass(
+    phase: np.ndarray, valid: np.ndarray, sigma_px: float, wrapped: bool
+) -> np.ndarray:
     """Valid-pixel-normalised Gaussian low-pass of a phase screen (complex mean if wrapped, plain mean if unwrapped)."""
     if wrapped:
         return smooth_complex(phase, valid, sigma_px)
@@ -212,18 +226,23 @@ class HeightFit:
         hk = (np.asarray(heights, dtype=np.float64) - self.h_ref_m) / 1000.0
         out = self.coefficients["h1"] * hk
         if self.degree >= 2:
-            out = out + self.coefficients["h2"] * hk ** 2
+            out = out + self.coefficients["h2"] * hk**2
         return out
 
     def to_dict(self) -> Dict[str, Any]:
-        d = {k: (float(v) if isinstance(v, (int, float, np.floating)) else v) for k, v in self.__dict__.items()
-             if k not in ("coefficients",)}
+        d = {
+            k: (float(v) if isinstance(v, (int, float, np.floating)) else v)
+            for k, v in self.__dict__.items()
+            if k not in ("coefficients",)
+        }
         d["coefficients"] = {k: float(v) for k, v in self.coefficients.items()}
         d["usable"] = self.usable
         return d
 
 
-def _huber_irls(X: np.ndarray, y: np.ndarray, n_iter: int = 12, k: float = 1.345) -> np.ndarray:
+def _huber_irls(
+    X: np.ndarray, y: np.ndarray, n_iter: int = 12, k: float = 1.345
+) -> np.ndarray:
     beta, *_ = np.linalg.lstsq(X, y, rcond=None)
     for _ in range(n_iter):
         r = y - X @ beta
@@ -244,7 +263,7 @@ def _design(x, y, hk, degree, ramp):
     cols.append(hk)
     names.append("h1")
     if degree >= 2:
-        cols.append(hk ** 2)
+        cols.append(hk**2)
         names.append("h2")
     return np.column_stack(cols), names
 
@@ -284,8 +303,20 @@ def fit_height_dependence(
     n_ok = int(ok.sum())
 
     def refuse(reason, relief=float("nan")):
-        return HeightFit(float("nan"), float("nan"), float("nan"), None, relief, n_ok, degree, ramp, wrapped,
-                         {"h1": 0.0}, float("nan"), reason)
+        return HeightFit(
+            float("nan"),
+            float("nan"),
+            float("nan"),
+            None,
+            relief,
+            n_ok,
+            degree,
+            ramp,
+            wrapped,
+            {"h1": 0.0},
+            float("nan"),
+            reason,
+        )
 
     if n_ok < min_pixels:
         return refuse(f"only {n_ok} usable pixels (< {min_pixels})")
@@ -293,7 +324,10 @@ def fit_height_dependence(
     hv = heights[rr, cc].astype(np.float64)
     relief = float(np.percentile(hv, 95) - np.percentile(hv, 5))
     if relief < min_relief_m:
-        return refuse(f"relief {relief:.0f} m (< {min_relief_m:.0f} m): no height range to correlate with", relief)
+        return refuse(
+            f"relief {relief:.0f} m (< {min_relief_m:.0f} m): no height range to correlate with",
+            relief,
+        )
     rng = np.random.default_rng(seed)
     if n_ok > max_pixels:
         pick = rng.choice(n_ok, max_pixels, replace=False)
@@ -303,7 +337,9 @@ def fit_height_dependence(
     y = 2.0 * rr / max(h_ - 1, 1) - 1.0
     h_ref = float(hv.mean())
     hk = (hv - h_ref) / 1000.0
-    blk = (np.minimum((rr * n_blocks) // h_, n_blocks - 1) * n_blocks + np.minimum((cc * n_blocks) // w_, n_blocks - 1))
+    blk = np.minimum((rr * n_blocks) // h_, n_blocks - 1) * n_blocks + np.minimum(
+        (cc * n_blocks) // w_, n_blocks - 1
+    )
 
     if not wrapped:
         X, names = _design(x, y, hk, degree, ramp)
@@ -328,15 +364,23 @@ def fit_height_dependence(
         if degree != 1 or ramp:
             logger.info("wrapped-phase height fit: degree 1, no ramp (unwrap for more)")
         span = float(np.ptp(hv)) / 1000.0
-        max_slope = 25.0 * 2 * np.pi / max(span, 1e-3)        # at most 25 fringes across the relief
+        max_slope = (
+            25.0 * 2 * np.pi / max(span, 1e-3)
+        )  # at most 25 fringes across the relief
 
         def best_slope(pp, hh):
             def flat(c):
-                return np.abs(np.mean(np.exp(1j * (pp[None, :] - c[:, None] * hh[None, :])), axis=1))
+                return np.abs(
+                    np.mean(
+                        np.exp(1j * (pp[None, :] - c[:, None] * hh[None, :])), axis=1
+                    )
+                )
 
             coarse = np.linspace(-max_slope, max_slope, 400)
             b0_ = float(coarse[np.argmax(flat(coarse))])
-            fine = np.linspace(b0_ - (coarse[1] - coarse[0]), b0_ + (coarse[1] - coarse[0]), 200)
+            fine = np.linspace(
+                b0_ - (coarse[1] - coarse[0]), b0_ + (coarse[1] - coarse[0]), 200
+            )
             return float(fine[np.argmax(flat(fine))])
 
         sub = rng.choice(len(hk), min(len(hk), 20_000), replace=False)
@@ -354,11 +398,23 @@ def fit_height_dependence(
         coef = {"h1": slope}
     if len(jack) < 4:
         return refuse("too few spatial blocks for an error estimate", relief)
-    jack = np.asarray(jack)
-    n_b = len(jack)
-    se = float(np.sqrt((n_b - 1) / n_b * np.sum((jack - jack.mean()) ** 2)))
+    jack_arr = np.asarray(jack)
+    n_b = len(jack_arr)
+    se = float(np.sqrt((n_b - 1) / n_b * np.sum((jack_arr - jack_arr.mean()) ** 2)))
     t = slope / se if se > 0 else float("inf")
-    return HeightFit(slope, se, float(t), pr2, relief, int(len(hk)), degree, bool(ramp and not wrapped), wrapped, coef, h_ref)
+    return HeightFit(
+        slope,
+        se,
+        float(t),
+        pr2,
+        relief,
+        int(len(hk)),
+        degree,
+        bool(ramp and not wrapped),
+        wrapped,
+        coef,
+        h_ref,
+    )
 
 
 # ---------------------------------------------------------------------------------------------------
@@ -368,7 +424,9 @@ def fit_height_dependence(
 class DateSlopes:
     dates: List[str]
     slope_rad_per_km: Dict[str, float]
-    beta_dem_scale: Optional[float]            # relative DEM height error implied by the covariance of slope with baseline
+    beta_dem_scale: Optional[
+        float
+    ]  # relative DEM height error implied by the covariance of slope with baseline
     beta_se: Optional[float]
     n_dates_for_beta: int
     pair_residual_rad_per_km: Dict[Tuple[str, str], float]
@@ -379,11 +437,20 @@ class DateSlopes:
     @property
     def dem_error_suspected(self) -> bool:
         """The date slopes covary with the dates' perpendicular baselines (needs >= 6 dates)."""
-        return (self.beta_dem_scale is not None and self.beta_se is not None and self.n_dates_for_beta >= 6
-                and abs(self.beta_dem_scale) > 3.0 * self.beta_se)
+        return (
+            self.beta_dem_scale is not None
+            and self.beta_se is not None
+            and self.n_dates_for_beta >= 6
+            and abs(self.beta_dem_scale) > 3.0 * self.beta_se
+        )
 
 
-def _solve_date_values(pairs, values: Dict[Tuple[str, str], float], weights: Dict[Tuple[str, str], float], ref_d: str):
+def _solve_date_values(
+    pairs,
+    values: Dict[Tuple[str, str], float],
+    weights: Dict[Tuple[str, str], float],
+    ref_d: str,
+):
     dates = sorted({d for p in pairs for d in p})
     free = [d for d in dates if d != ref_d]
     idx = {d: i for i, d in enumerate(free)}
@@ -423,10 +490,16 @@ def estimate_height_slopes_per_date(
 
     ``pair_fits`` maps ``(ref, sec) -> (slope, standard_error)`` in rad/km; ``k1_rad_per_m`` the pairs' signed ``k1``.
     """
-    pairs = [p for p, (s, e) in pair_fits.items() if np.isfinite(s) and np.isfinite(e) and e > 0]
+    pairs = [
+        p
+        for p, (s, e) in pair_fits.items()
+        if np.isfinite(s) and np.isfinite(e) and e > 0
+    ]
     dates = sorted({d for p in pairs for d in p})
     if len(pairs) < 2 or len(dates) < 3:
-        raise ValueError("need at least 3 dates and 2 pairs to estimate per-date slopes")
+        raise ValueError(
+            "need at least 3 dates and 2 pairs to estimate per-date slopes"
+        )
     ref_d = reference_date or dates[0]
     if ref_d not in dates:
         raise ValueError(f"reference date {ref_d} is not in the network")
@@ -436,7 +509,9 @@ def estimate_height_slopes_per_date(
     beta = beta_se = None
     n_beta = 0
     if k1_rad_per_m is not None and all(p in k1_rad_per_m for p in pairs):
-        K, _, _ = _solve_date_values(pairs, {p: 1000.0 * k1_rad_per_m[p] for p in pairs}, wts, ref_d)
+        K, _, _ = _solve_date_values(
+            pairs, {p: 1000.0 * k1_rad_per_m[p] for p in pairs}, wts, ref_d
+        )
         d_use = [d for d in dates if d != ref_d]
         kx = np.array([K[d] for d in d_use])
         sy = np.array([S[d] for d in d_use])
@@ -445,11 +520,17 @@ def estimate_height_slopes_per_date(
             X = np.column_stack([np.ones_like(kx), kx])
             coef, *_ = np.linalg.lstsq(X, sy, rcond=None)
             r = sy - X @ coef
-            s2 = float(np.sum(r ** 2) / max(n_beta - 2, 1))
+            s2 = float(np.sum(r**2) / max(n_beta - 2, 1))
             beta = float(coef[1])
             beta_se = float(np.sqrt(s2 / np.sum((kx - kx.mean()) ** 2)))
     return DateSlopes(
-        dates=dates, slope_rad_per_km=S, beta_dem_scale=beta, beta_se=beta_se, n_dates_for_beta=n_beta,
-        pair_residual_rad_per_km={p: float(r_) for p, r_ in zip(pairs, res)}, reference_date=ref_d,
-        rms_residual_rad_per_km=float(np.sqrt(np.mean(res ** 2))), n_pairs=len(pairs),
+        dates=dates,
+        slope_rad_per_km=S,
+        beta_dem_scale=beta,
+        beta_se=beta_se,
+        n_dates_for_beta=n_beta,
+        pair_residual_rad_per_km={p: float(r_) for p, r_ in zip(pairs, res)},
+        reference_date=ref_d,
+        rms_residual_rad_per_km=float(np.sqrt(np.mean(res**2))),
+        n_pairs=len(pairs),
     )

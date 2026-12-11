@@ -19,7 +19,7 @@ No data stays no data in both.
 from __future__ import annotations
 
 import math
-from typing import Optional
+from typing import Any, Optional
 
 import numpy as np
 
@@ -36,7 +36,7 @@ def _structure(connectivity: int):
 
 def disk(radius: int) -> np.ndarray:
     r = int(radius)
-    y, x = np.mgrid[-r:r + 1, -r:r + 1]
+    y, x = np.mgrid[-r : r + 1, -r : r + 1]
     return x * x + y * y <= r * r + 1e-9
 
 
@@ -51,7 +51,7 @@ def pixel_areas(transform, crs, shape) -> np.ndarray:
         dlon, dlat = math.radians(abs(transform.a)), math.radians(abs(transform.e))
         w = np.sqrt(1 - e2 * np.sin(lat) ** 2)
         n = a / w  # prime vertical radius
-        m = a * (1 - e2) / w ** 3  # meridional radius
+        m = a * (1 - e2) / w**3  # meridional radius
         return (n * np.cos(lat) * dlon * m * dlat)[:, None]
     if crs is not None:
         unit = (crs.linear_units or "").lower()
@@ -102,10 +102,18 @@ def _patches(mask, structure):
     return lab, n
 
 
-def minimum_mapping_unit(mask, min_area_m2: Optional[float] = None, *,
-                         min_pixels: Optional[int] = None, transform=None, crs=None,
-                         fill_holes: bool = False, connectivity: int = 8,
-                         keep_touching_nodata: bool = True, nodata: int = NODATA) -> tuple:
+def minimum_mapping_unit(
+    mask,
+    min_area_m2: Optional[float] = None,
+    *,
+    min_pixels: Optional[int] = None,
+    transform=None,
+    crs=None,
+    fill_holes: bool = False,
+    connectivity: int = 8,
+    keep_touching_nodata: bool = True,
+    nodata: int = NODATA,
+) -> tuple:
     """
     Remove class patches (and optionally holes) smaller than the minimum
     mapping unit.
@@ -136,7 +144,7 @@ def minimum_mapping_unit(mask, min_area_m2: Optional[float] = None, *,
         limit = float(min_area_m2)
     else:
         area = np.ones(m.shape)
-        limit = float(min_pixels)
+        limit = float(min_pixels)  # type: ignore[arg-type]
     st = _structure(connectivity)
     nod = m == nodata
     near = ndimage.binary_dilation(nod, structure=st)  # touches no data...
@@ -144,7 +152,7 @@ def minimum_mapping_unit(mask, min_area_m2: Optional[float] = None, *,
     near[:, 0] = near[:, -1] = True
 
     out = m.copy()
-    stats = {}
+    stats: dict[str, Any] = {}
     for value, key in ((1, "patches"), (0, "holes")):
         if value == 0 and not fill_holes:
             continue
@@ -163,8 +171,11 @@ def minimum_mapping_unit(mask, min_area_m2: Optional[float] = None, *,
         stats[f"{key}_removed"] = int(small.sum())
         stats[f"{key}_kept"] = int(n - small.sum())
         stats[f"{key}_pixels_changed"] = int(drop[lab].sum())
-    stats.update(unit=limit, unit_kind="m2" if min_area_m2 is not None else "pixels",
-                 connectivity=connectivity)
+    stats.update(
+        unit=limit,
+        unit_kind="m2" if min_area_m2 is not None else "pixels",
+        connectivity=connectivity,
+    )
     return out, stats
 
 
@@ -193,5 +204,8 @@ def morphology(mask, operation: str = "open", radius: int = 1, *, nodata: int = 
 
     res = dilate(erode(cls)) if operation == "open" else erode(dilate(cls))
     out = np.where(nod, nodata, res.astype(m.dtype)).astype(m.dtype)
-    return out, {"operation": operation, "radius": radius,
-                 "pixels_changed": int((out != m).sum())}
+    return out, {
+        "operation": operation,
+        "radius": radius,
+        "pixels_changed": int((out != m).sum()),
+    }

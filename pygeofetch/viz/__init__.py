@@ -15,8 +15,8 @@ Usage::
     pl.plot_raster("ndvi.tif", title="NDVI", output="ndvi.png")
 """
 
+from pygeofetch.viz.insar import InSARFigures, SarGeometry
 from pygeofetch.viz.map import MapViewer
 from pygeofetch.viz.plot import Plotter
-from pygeofetch.viz.insar import InSARFigures, SarGeometry
 
 __all__ = ["MapViewer", "Plotter", "InSARFigures", "SarGeometry"]

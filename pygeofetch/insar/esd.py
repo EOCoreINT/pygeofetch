@@ -601,8 +601,18 @@ def _overlap_rows(swath_timing, dt: float, row_offset: int, n_rows: int):
         bw, fw = [], []
         for k in range(n_lines):
             tt = r_start + timedelta(seconds=k * dt)
-            b = i * L + round((tt - swath_timing.bursts[i].azimuth_time).total_seconds() / dt) - row_offset
-            f = (i + 1) * L + round((tt - swath_timing.bursts[i + 1].azimuth_time).total_seconds() / dt) - row_offset
+            b = (
+                i * L
+                + round((tt - swath_timing.bursts[i].azimuth_time).total_seconds() / dt)
+                - row_offset
+            )
+            f = (
+                (i + 1) * L
+                + round(
+                    (tt - swath_timing.bursts[i + 1].azimuth_time).total_seconds() / dt
+                )
+                - row_offset
+            )
             if 0 <= b < n_rows and 0 <= f < n_rows:
                 bw.append(b)
                 fw.append(f)
@@ -638,12 +648,25 @@ def estimate_esd_blocks(
     edges = np.linspace(0, w, max(1, int(n_col_blocks)) + 1).astype(int)
     out = []
     for i, bw, fw in _overlap_rows(swath_timing, dt, int(row_offset), h):
-        ref_bw, sec_bw = ref_complex[bw].astype(np.complex64), sec_complex[bw].astype(np.complex64)
+        ref_bw, sec_bw = ref_complex[bw].astype(np.complex64), sec_complex[bw].astype(
+            np.complex64
+        )
         igram_bw = ref_bw * np.conj(sec_bw)
-        igram_fw = ref_complex[fw].astype(np.complex64) * np.conj(sec_complex[fw].astype(np.complex64))
+        igram_fw = ref_complex[fw].astype(np.complex64) * np.conj(
+            sec_complex[fw].astype(np.complex64)
+        )
         win = min(5, len(bw))
-        num = np.abs(uniform_filter(igram_bw.real, size=win) + 1j * uniform_filter(igram_bw.imag, size=win))
-        den = np.sqrt(uniform_filter(np.abs(ref_bw) ** 2, size=win) * uniform_filter(np.abs(sec_bw) ** 2, size=win)) + 1e-10
+        num = np.abs(
+            uniform_filter(igram_bw.real, size=win)
+            + 1j * uniform_filter(igram_bw.imag, size=win)
+        )
+        den = (
+            np.sqrt(
+                uniform_filter(np.abs(ref_bw) ** 2, size=win)
+                * uniform_filter(np.abs(sec_bw) ** 2, size=win)
+            )
+            + 1e-10
+        )
         coh = num / den
         dd = igram_fw * np.conj(igram_bw)
         for c0, c1 in zip(edges[:-1], edges[1:]):
@@ -656,13 +679,23 @@ def estimate_esd_blocks(
             z = dd[:, c0:c1][ok]
             g = float(np.clip(np.mean(coh[:, c0:c1][ok]), 0.0, 0.99))
             phase = float(np.angle(np.mean(z)))
-            out.append({"overlap": int(i), "row": float(np.mean(bw)), "col": float(0.5 * (c0 + c1 - 1)),
-                        "shift_px": phase / (2 * np.pi * delta_f_ovl_hz) / dt, "coherence": g, "n": n,
-                        "weight": n * g * g / (1.0 - g * g)})
+            out.append(
+                {
+                    "overlap": int(i),
+                    "row": float(np.mean(bw)),
+                    "col": float(0.5 * (c0 + c1 - 1)),
+                    "shift_px": phase / (2 * np.pi * delta_f_ovl_hz) / dt,
+                    "coherence": g,
+                    "n": n,
+                    "weight": n * g * g / (1.0 - g * g),
+                }
+            )
     return out
 
 
-def fit_esd_field(blocks, ambiguity_px: float, shape, min_blocks: int = 3, n_iter: int = 3):
+def fit_esd_field(
+    blocks, ambiguity_px: float, shape, min_blocks: int = 3, n_iter: int = 3
+):
     """Fit a smooth residual misregistration field, delta = a + b col' (+ b2 (col'^2 - 1/12)) (+ c row'), to block ESD.
 
     Each block's ESD is known only modulo ``ambiguity_px``; the blocks of one overlap are unwrapped along range
@@ -706,8 +739,8 @@ def fit_esd_field(blocks, ambiguity_px: float, shape, min_blocks: int = 3, n_ite
         terms.append("range")
         cols.append(col_n)
     if np.ptp(col_n) >= 0.5 and n_cols_distinct >= 6:
-        terms.append("range2")                       # gentle curvature across the swath
-        cols.append(col_n ** 2 - 1.0 / 12.0)
+        terms.append("range2")  # gentle curvature across the swath
+        cols.append(col_n**2 - 1.0 / 12.0)
     if len(np.unique(ov)) >= 2:
         terms.append("azimuth")
         cols.append(row_n)
@@ -746,7 +779,17 @@ def fit_esd_field(blocks, ambiguity_px: float, shape, min_blocks: int = 3, n_ite
             out = out + coefs["azimuth"] * (rows / max(h, 1) - 0.5)
         return out
 
-    corners = fn(np.array([0.0, 0.0, h - 1.0, h - 1.0]), np.array([0.0, w - 1.0, 0.0, w - 1.0]))
-    return {"terms": terms, "coef_px": coefs, "fn": fn, "n_blocks": int(len(b)), "n_used": int(keep.sum()),
-            "n_overlaps": int(len(np.unique(ov))), "rms_before_px": rms_before, "rms_after_px": rms_after,
-            "ptp_px": float(np.ptp(corners))}
+    corners = fn(
+        np.array([0.0, 0.0, h - 1.0, h - 1.0]), np.array([0.0, w - 1.0, 0.0, w - 1.0])
+    )
+    return {
+        "terms": terms,
+        "coef_px": coefs,
+        "fn": fn,
+        "n_blocks": int(len(b)),
+        "n_used": int(keep.sum()),
+        "n_overlaps": int(len(np.unique(ov))),
+        "rms_before_px": rms_before,
+        "rms_after_px": rms_after,
+        "ptp_px": float(np.ptp(corners)),
+    }

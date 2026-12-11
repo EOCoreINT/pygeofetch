@@ -106,12 +106,28 @@ PS-InSAR densification and offset tracking::
 # here — it has a known, unresolved reliability gap and is not
 # recommended as a primary coregistration path; use
 # compute_offset_field_from_dem() instead, which avoids it entirely.
+from pygeofetch.insar import (
+    alos2,
+    archive,
+    nisar,
+)  # noqa: F401  (modules: archive.plan_pairs, ...)
 from pygeofetch.insar.annotation import (
     BurstInfo,
     SLCGeometry,
     SwathTiming,
     parse_burst_info,
     parse_slc_geometry,
+)
+from pygeofetch.insar.archive import (
+    LocalArchive,
+    PairBatch,
+    S1Product,
+    TrackSelection,
+    inventory_archives,
+    one_per_date,
+    plan_batches,
+    plan_pairs,
+    select_track,
 )
 from pygeofetch.insar.atmosphere import (
     AtmosphericCorrector,
@@ -121,15 +137,6 @@ from pygeofetch.insar.atmosphere_core import (
     fit_height_dependence,
     structure_function,
     variance_reduction,
-)
-from pygeofetch.insar.radar_geometry import (
-    GeometryNodes,
-    PixelFrame,
-    compute_geometry_nodes,
-)
-from pygeofetch.insar.topo import (
-    apply_geometric_phase,
-    heights_on_output_grid,
 )
 from pygeofetch.insar.coregister import (
     CoregistrationQuality,
@@ -144,6 +151,21 @@ from pygeofetch.insar.deburst import (
     compute_burst_row_ranges,
     deburst_array,
 )
+from pygeofetch.insar.errors import (
+    AtmosphereError,
+    BurstProcessingError,
+    CoregistrationError,
+    CropError,
+    FlatEarthError,
+    GeometryProcessingError,
+    InputError,
+    ModelLoadError,
+    ProcessingError,
+    QualityRecord,
+    TopographicPhaseError,
+    UnwrapDependencyError,
+    UnwrapError,
+)
 from pygeofetch.insar.esd import (
     SENTINEL1_IW_DELTA_F_OVL_HZ,
     compute_overlap_row_ranges,
@@ -154,35 +176,12 @@ from pygeofetch.insar.extraction import (
     SwathLocation,
     locate_in_swath,
 )
-from pygeofetch.insar import alos2, archive, nisar  # noqa: F401  (modules: archive.plan_pairs, ...)
+from pygeofetch.insar.flatearth import (
+    compute_flat_earth_phase,
+)
 from pygeofetch.insar.geocoded import (
     GeocodedPair,
     read_geocoded_pair,
-)
-from pygeofetch.insar.archive import (
-    LocalArchive,
-    PairBatch,
-    S1Product,
-    TrackSelection,
-    inventory_archives,
-    one_per_date,
-    plan_batches,
-    plan_pairs,
-    select_track,
-)
-from pygeofetch.insar.mapgrid import (
-    MapGrid,
-    aliasing_limit_m_per_yr,
-    interferogram_pixels,
-)
-from pygeofetch.insar.nisar import (
-    GUNWName,
-    GUNWWrapped,
-    read_gunw_wrapped,
-    select_gunw,
-)
-from pygeofetch.insar.flatearth import (
-    compute_flat_earth_phase,
 )
 from pygeofetch.insar.geolocation import (
     find_zero_doppler_time,
@@ -196,30 +195,19 @@ from pygeofetch.insar.gpu import (
     gpu_available,
     gpu_info,
 )
-from pygeofetch.insar.logs import (
-    set_verbosity,
-    current_verbosity,
-)
-from pygeofetch.insar.errors import (
-    BurstProcessingError,
-    CoregistrationError,
-    CropError,
-    FlatEarthError,
-    InputError,
-    ProcessingError,
-    QualityRecord,
-    TopographicPhaseError,
-    AtmosphereError,
-    GeometryProcessingError,
-    UnwrapError,
-    ModelLoadError,
-    UnwrapDependencyError,
-)
 from pygeofetch.insar.hybrid_unwrap import (
     HybridConfig,
     HybridUnwrapper,
     HybridUnwrapResult,
     tie_components,
+)
+from pygeofetch.insar.interferogram import (
+    InterferogramGenerator,
+    InterferogramResult,
+)
+from pygeofetch.insar.ionosphere import (
+    IonosphericCorrector,
+    parse_ionex,
 )
 from pygeofetch.insar.learned_unwrap import (
     LearnedUnwrapConfig,
@@ -230,13 +218,20 @@ from pygeofetch.insar.learned_unwrap import (
     unwrap_diagnostics,
     unwrap_interferograms,
 )
-from pygeofetch.insar.interferogram import (
-    InterferogramGenerator,
-    InterferogramResult,
+from pygeofetch.insar.logs import (
+    current_verbosity,
+    set_verbosity,
 )
-from pygeofetch.insar.ionosphere import (
-    IonosphericCorrector,
-    parse_ionex,
+from pygeofetch.insar.mapgrid import (
+    MapGrid,
+    aliasing_limit_m_per_yr,
+    interferogram_pixels,
+)
+from pygeofetch.insar.nisar import (
+    GUNWName,
+    GUNWWrapped,
+    read_gunw_wrapped,
+    select_gunw,
 )
 
 # Range/azimuth pixel offsets to ground East/North/Up displacement. The
@@ -272,6 +267,10 @@ from pygeofetch.insar.preflight import (
 from pygeofetch.insar.provenance import (
     write_provenance_manifest,
 )
+from pygeofetch.insar.ps_eval import (
+    boost_coherence_with_ps,
+    compare_velocity_maps,
+)
 
 # Persistent Scatterer InSAR (Ferretti, Prati & Rocca 2001). Real, tested
 # against synthetic data with known ground truth at every stage (ADI
@@ -287,10 +286,6 @@ from pygeofetch.insar.ps_selection import (
     select_persistent_scatterers,
     temporal_coherence,
 )
-from pygeofetch.insar.ps_eval import (
-    boost_coherence_with_ps,
-    compare_velocity_maps,
-)
 from pygeofetch.insar.ps_stack import (
     ADISelector,
     PSSelection,
@@ -304,6 +299,11 @@ from pygeofetch.insar.ps_stack import (
     residual_phase_coherence,
     select_ps,
     stability_weights,
+)
+from pygeofetch.insar.radar_geometry import (
+    GeometryNodes,
+    PixelFrame,
+    compute_geometry_nodes,
 )
 from pygeofetch.insar.stack_selection import (
     bbox_to_geojson_path,
@@ -331,6 +331,10 @@ from pygeofetch.insar.timeseries import (
     screen_stack_burst_synchronization,
     select_pairs_for_processing,
     select_reliable_reference_pixel,
+)
+from pygeofetch.insar.topo import (
+    apply_geometric_phase,
+    heights_on_output_grid,
 )
 from pygeofetch.insar.unwrap import (
     PhaseUnwrapper,

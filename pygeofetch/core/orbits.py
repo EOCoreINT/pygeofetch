@@ -215,8 +215,9 @@ def _fetch(
         if not is_orbit_file(output_path):
             # e.g. an HTML error page served with status 200: never cache it
             output_path.unlink(missing_ok=True)
-            logger.error("Download of %s is not an EOF orbit file; discarded.",
-                         download_url)
+            logger.error(
+                "Download of %s is not an EOF orbit file; discarded.", download_url
+            )
             return None
         logger.debug(
             "Orbit file saved: %s (%.1f KB)",
@@ -231,7 +232,9 @@ def _fetch(
     except requests.exceptions.HTTPError as exc:
         logger.log(
             logging.ERROR if warn_recent else logging.DEBUG,
-            "HTTP error fetching orbit listing %s: %s", listing_url, exc,
+            "HTTP error fetching orbit listing %s: %s",
+            listing_url,
+            exc,
         )
         return None
     except requests.exceptions.Timeout:
@@ -320,7 +323,8 @@ def _find_cached_orbit(
     ext = "POEORB" if orbit_type == "precise" else "RESORB"
     prefix = f"{satellite}_OPER_AUX_{ext}"
     names = [
-        f.name for f in directory.glob(f"{prefix}*.EOF")
+        f.name
+        for f in directory.glob(f"{prefix}*.EOF")
         if _orbit_covers_datetime(f.name, acq_dt)
         and (acq_stop is None or _orbit_covers_datetime(f.name, acq_stop))
     ]
@@ -330,6 +334,7 @@ def _find_cached_orbit(
 
 def _newest(filenames: list[str]) -> str | None:
     """The file with the latest production time (the token after OPOD_)."""
+
     def produced(name: str) -> str:
         m = re.search(r"_OPOD_(\d{8}T\d{6})_", name)
         return m.group(1) if m else ""
@@ -373,7 +378,8 @@ def _find_matching_orbit_file(
     # The whole scene must be covered; among several (RESORB files overlap),
     # take the most recently produced one.
     covering = [
-        f for f in filenames
+        f
+        for f in filenames
         if _orbit_covers_datetime(f, acq_dt)
         and (acq_stop is None or _orbit_covers_datetime(f, acq_stop))
     ]
@@ -470,8 +476,10 @@ class OrbitFile:
         return {
             "orbit_id": self.id,
             "orbit_kind": self.kind,
-            "orbit_validity": [self.validity_start.isoformat(),
-                               self.validity_stop.isoformat()],
+            "orbit_validity": [
+                self.validity_start.isoformat(),
+                self.validity_stop.isoformat(),
+            ],
         }
 
 
@@ -534,7 +542,9 @@ def get_orbit(
             cached file that is not an EOF orbit file.
     """
     if kind not in ("auto", "precise", "restituted"):
-        raise ValueError(f"kind must be 'auto', 'precise' or 'restituted', got {kind!r}")
+        raise ValueError(
+            f"kind must be 'auto', 'precise' or 'restituted', got {kind!r}"
+        )
     name = _product_name(product)
     if _parse_acquisition_datetime(name) is None:
         raise ValueError(
@@ -544,8 +554,7 @@ def get_orbit(
     out_dir = Path(cache_dir) if cache_dir is not None else default_orbit_dir()
     tried = ["precise", "restituted"] if kind == "auto" else [kind]
     for k in tried:
-        path = _fetch(name, out_dir, k, timeout,
-                      warn_recent=(kind != "auto"))
+        path = _fetch(name, out_dir, k, timeout, warn_recent=(kind != "auto"))
         if path is None:
             continue
         if not is_orbit_file(path):

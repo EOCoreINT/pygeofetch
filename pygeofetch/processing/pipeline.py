@@ -18,12 +18,51 @@ if TYPE_CHECKING:
 logger = logging.getLogger(__name__)
 
 
-_PRE = ("atmos", "cloud_mask", "cloud_fill", "clip", "reproject", "resample", "mosaic",
-        "composite", "tile", "pansharpen", "topo_correct")
-_IDX = ("ndvi", "evi", "savi", "ndwi", "mndwi", "ndbi", "ndsi", "ndmi", "nbr", "dnbr", "tct",
-        "pca", "texture", "lst", "albedo", "band_math", "stack")
-_POST = ("vectorize", "smooth", "regularize", "zonal_stats", "buffer", "centroids", "compress",
-         "cog", "clean_mask", "rasterize", "add_geometry_metrics")
+_PRE = (
+    "atmos",
+    "cloud_mask",
+    "cloud_fill",
+    "clip",
+    "reproject",
+    "resample",
+    "mosaic",
+    "composite",
+    "tile",
+    "pansharpen",
+    "topo_correct",
+)
+_IDX = (
+    "ndvi",
+    "evi",
+    "savi",
+    "ndwi",
+    "mndwi",
+    "ndbi",
+    "ndsi",
+    "ndmi",
+    "nbr",
+    "dnbr",
+    "tct",
+    "pca",
+    "texture",
+    "lst",
+    "albedo",
+    "band_math",
+    "stack",
+)
+_POST = (
+    "vectorize",
+    "smooth",
+    "regularize",
+    "zonal_stats",
+    "buffer",
+    "centroids",
+    "compress",
+    "cog",
+    "clean_mask",
+    "rasterize",
+    "add_geometry_metrics",
+)
 
 # step type -> (client namespace, method, keyword that receives the pipeline input or None)
 STEP_TYPES: dict[str, tuple[str, str, str | None]] = {
@@ -42,9 +81,16 @@ STEP_TYPES: dict[str, tuple[str, str, str | None]] = {
 }
 
 # output file extension of steps that do not write a raster
-_OUTPUT_EXT = {"vectorize": None, "smooth": ".geojson", "regularize": ".geojson",
-               "buffer": ".geojson", "centroids": ".geojson", "zonal_stats": ".csv",
-               "exposure": ".csv", "accuracy": ".json"}
+_OUTPUT_EXT = {
+    "vectorize": None,
+    "smooth": ".geojson",
+    "regularize": ".geojson",
+    "buffer": ".geojson",
+    "centroids": ".geojson",
+    "zonal_stats": ".csv",
+    "exposure": ".csv",
+    "accuracy": ".json",
+}
 _VECTOR_EXT = {"geojson": ".geojson", "gpkg": ".gpkg", "shp": ".shp"}
 _CALIBRATING = ("calibrate", "terrain_correct")
 
@@ -346,7 +392,7 @@ class ProcessingPipeline:
         self._artifacts = {}
         for problem in self.check():
             if problem.startswith("order:"):
-                warnings.warn(problem[len("order: "):], UserWarning, stacklevel=2)
+                warnings.warn(problem[len("order: ") :], UserWarning, stacklevel=2)
 
         logger.info(f"Pipeline '{self.name}': {len(self._steps)} steps")
 
@@ -428,11 +474,17 @@ class ProcessingPipeline:
         if st == "flood_classify" and cfg.get("layover_shadow_mask") == "auto":
             m = self._artifacts.get("layover_shadow_mask")
             if m is None:
-                raise ValueError("layover_shadow_mask: auto needs an earlier terrain_correct "
-                                 "step with mask: true")
+                raise ValueError(
+                    "layover_shadow_mask: auto needs an earlier terrain_correct "
+                    "step with mask: true"
+                )
             cfg["layover_shadow_mask"] = m
         result = getattr(getattr(self._engine, ns), method)(**cfg)
-        if st == "terrain_correct" and result.success and (result.metadata or {}).get("mask"):
+        if (
+            st == "terrain_correct"
+            and result.success
+            and (result.metadata or {}).get("mask")
+        ):
             self._artifacts["layover_shadow_mask"] = result.metadata["mask"]
         return result
 
@@ -453,10 +505,13 @@ class ProcessingPipeline:
             if t in _CALIBRATING and "despeckle" in seen:
                 problems.append(
                     f"order: 'despeckle' runs before '{t}'. Calibrate (or terrain-correct) "
-                    "first, then despeckle the calibrated backscatter.")
+                    "first, then despeckle the calibrated backscatter."
+                )
             if t == "calibrate" and "terrain_correct" in seen:
-                problems.append("order: 'calibrate' after 'terrain_correct': the terrain-"
-                                "corrected product is already calibrated.")
+                problems.append(
+                    "order: 'calibrate' after 'terrain_correct': the terrain-"
+                    "corrected product is already calibrated."
+                )
             seen.append(t)
         return problems
 

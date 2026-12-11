@@ -48,11 +48,19 @@ def _target_grid(srcs, crs, resolution):
         if dst_crs == first.crs:
             res = (abs(first.transform.a), abs(first.transform.e))
         else:
-            raise ValueError("give resolution= when the output CRS differs from the first input's")
+            raise ValueError(
+                "give resolution= when the output CRS differs from the first input's"
+            )
     else:
         res = (resolution, resolution) if np.isscalar(resolution) else tuple(resolution)
-    bounds = [transform_bounds(s.crs, dst_crs, *s.bounds, densify_pts=21) if s.crs != dst_crs
-              else tuple(s.bounds) for s in srcs]
+    bounds = [
+        (
+            transform_bounds(s.crs, dst_crs, *s.bounds, densify_pts=21)
+            if s.crs != dst_crs
+            else tuple(s.bounds)
+        )
+        for s in srcs
+    ]
     w = min(b[0] for b in bounds)
     s_ = min(b[1] for b in bounds)
     e = max(b[2] for b in bounds)
@@ -67,9 +75,18 @@ def _target_grid(srcs, crs, resolution):
     return dst_crs, from_origin(w, n, res[0], res[1]), width, height
 
 
-def mosaic_rasters(inputs: Sequence, output, method: str = "first", *,
-                   input_scale: Optional[str] = None, resampling: str = "nearest",
-                   crs=None, resolution=None, src_nodata=None, align: str = "reproject"):
+def mosaic_rasters(
+    inputs: Sequence,
+    output,
+    method: str = "first",
+    *,
+    input_scale: Optional[str] = None,
+    resampling: str = "nearest",
+    crs=None,
+    resolution=None,
+    src_nodata=None,
+    align: str = "reproject",
+):
     """
     Mosaic ``inputs`` into ``output``.
 
@@ -110,7 +127,9 @@ def mosaic_rasters(inputs: Sequence, output, method: str = "first", *,
         scales = [(input_scale or scale_from_tags(p) or "as is") for p in paths]
         scales = [s.lower() if isinstance(s, str) else s for s in scales]
         if len(set(scales)) != 1:
-            raise ValueError(f"inputs are on different scales: {dict(zip(map(str, paths), scales))}")
+            raise ValueError(
+                f"inputs are on different scales: {dict(zip(map(str, paths), scales))}"
+            )
         scale = scales[0]
         categorical = scale == "categorical"
         if categorical and method in ("mean", "sum"):
@@ -118,14 +137,18 @@ def mosaic_rasters(inputs: Sequence, output, method: str = "first", *,
         dst_crs, dst_tr, width, height = _target_grid(srcs, crs, resolution)
         off = []
         for s in srcs:
-            same = (s.crs == dst_crs and np.allclose([s.transform.a, s.transform.e],
-                                                     [dst_tr.a, dst_tr.e])
-                    and abs(((s.transform.c - dst_tr.c) / dst_tr.a) % 1) < 1e-6
-                    and abs(((s.transform.f - dst_tr.f) / dst_tr.e) % 1) < 1e-6)
+            same = (
+                s.crs == dst_crs
+                and np.allclose([s.transform.a, s.transform.e], [dst_tr.a, dst_tr.e])
+                and abs(((s.transform.c - dst_tr.c) / dst_tr.a) % 1) < 1e-6
+                and abs(((s.transform.f - dst_tr.f) / dst_tr.e) % 1) < 1e-6
+            )
             off.append(not same)
         if align == "strict" and any(off):
             bad = [str(p) for p, o in zip(paths, off) if o]
-            raise ValueError(f"inputs not on the first input's grid (align='strict'): {bad}")
+            raise ValueError(
+                f"inputs not on the first input's grid (align='strict'): {bad}"
+            )
         rs = _resampling_enum("nearest" if categorical else resampling)
         nb = srcs[0].count
         acc = np.full((nb, height, width), np.nan)
@@ -133,9 +156,17 @@ def mosaic_rasters(inputs: Sequence, output, method: str = "first", *,
         for s in srcs:
             nd = s.nodata if s.nodata is not None else src_nodata
             # warp in power when resampling backscatter that is not linear
-            with WarpedVRT(s, crs=dst_crs, transform=dst_tr, width=width, height=height,
-                           resampling=_resampling_enum("nearest"), src_nodata=nd,
-                           nodata=np.nan, dtype="float64") as v:
+            with WarpedVRT(
+                s,
+                crs=dst_crs,
+                transform=dst_tr,
+                width=width,
+                height=height,
+                resampling=_resampling_enum("nearest"),
+                src_nodata=nd,
+                nodata=np.nan,
+                dtype="float64",
+            ) as v:
                 if rs.name != "nearest" and scale in ("db", "amplitude"):
                     raw = s.read().astype(np.float64)
                     if nd is not None:
@@ -145,16 +176,32 @@ def mosaic_rasters(inputs: Sequence, output, method: str = "first", *,
                     from rasterio.warp import reproject
 
                     for b in range(nb):
-                        reproject(pw[b], data[b], src_transform=s.transform, src_crs=s.crs,
-                                  src_nodata=np.nan, dst_transform=dst_tr, dst_crs=dst_crs,
-                                  dst_nodata=np.nan, resampling=rs)
+                        reproject(
+                            pw[b],
+                            data[b],
+                            src_transform=s.transform,
+                            src_crs=s.crs,
+                            src_nodata=np.nan,
+                            dst_transform=dst_tr,
+                            dst_crs=dst_crs,
+                            dst_nodata=np.nan,
+                            resampling=rs,
+                        )
                 else:
                     if rs.name == "nearest":
                         data = v.read()
                     else:
-                        with WarpedVRT(s, crs=dst_crs, transform=dst_tr, width=width,
-                                       height=height, resampling=rs, src_nodata=nd,
-                                       nodata=np.nan, dtype="float64") as v2:
+                        with WarpedVRT(
+                            s,
+                            crs=dst_crs,
+                            transform=dst_tr,
+                            width=width,
+                            height=height,
+                            resampling=rs,
+                            src_nodata=nd,
+                            nodata=np.nan,
+                            dtype="float64",
+                        ) as v2:
                             data = v2.read()
                     if nd is not None:
                         data[data == nd] = np.nan
@@ -178,22 +225,43 @@ def mosaic_rasters(inputs: Sequence, output, method: str = "first", *,
         if scale in ("db", "amplitude"):
             acc = _unpower(acc, scale)
         dtype0 = srcs[0].dtypes[0]
-        float_out = (method == "mean" or scale in ("db", "amplitude")
-                     or np.issubdtype(np.dtype(dtype0), np.floating))
-        prof = dict(driver="GTiff", height=height, width=width, count=nb, crs=dst_crs,
-                    transform=dst_tr, tiled=True, blockxsize=256, blockysize=256,
-                    compress="deflate")
+        float_out = (
+            method == "mean"
+            or scale in ("db", "amplitude")
+            or np.issubdtype(np.dtype(dtype0), np.floating)
+        )
+        prof = dict(
+            driver="GTiff",
+            height=height,
+            width=width,
+            count=nb,
+            crs=dst_crs,
+            transform=dst_tr,
+            tiled=True,
+            blockxsize=256,
+            blockysize=256,
+            compress="deflate",
+        )
         if float_out:
             out_dtype = "float32" if np.dtype(dtype0).itemsize <= 4 else "float64"
             nd0 = srcs[0].nodata
-            keep_nd = (nd0 is not None and np.isfinite(nd0) and method != "mean"
-                       and scale not in ("db", "amplitude")
-                       and np.issubdtype(np.dtype(dtype0), np.floating))
+            keep_nd = (
+                nd0 is not None
+                and np.isfinite(nd0)
+                and method != "mean"
+                and scale not in ("db", "amplitude")
+                and np.issubdtype(np.dtype(dtype0), np.floating)
+            )
             prof.update(dtype=out_dtype, nodata=nd0 if keep_nd else float("nan"))
-            arr = (np.where(np.isfinite(acc), acc, nd0) if keep_nd else acc).astype(out_dtype)
+            arr = (np.where(np.isfinite(acc), acc, nd0) if keep_nd else acc).astype(
+                out_dtype
+            )
         else:
-            fill = srcs[0].nodata if srcs[0].nodata is not None else (
-                src_nodata if src_nodata is not None else 0)
+            fill = (
+                srcs[0].nodata
+                if srcs[0].nodata is not None
+                else (src_nodata if src_nodata is not None else 0)
+            )
             if method == "sum":
                 info = np.iinfo(np.dtype(dtype0))
                 if np.nanmax(np.where(np.isfinite(acc), acc, 0), initial=0) > info.max:
@@ -209,33 +277,52 @@ def mosaic_rasters(inputs: Sequence, output, method: str = "first", *,
     out.parent.mkdir(parents=True, exist_ok=True)
     with rasterio.open(out, "w", **prof) as dst:
         dst.write(arr)
-        keep = {k: v for k, v in tags.items() if k in ("UNITS", "CALIBRATION", "QUANTITY")}
+        keep = {
+            k: v for k, v in tags.items() if k in ("UNITS", "CALIBRATION", "QUANTITY")
+        }
         if keep:
             dst.update_tags(**keep)
         for i, d in enumerate(descriptions, 1):
             if d:
                 dst.set_band_description(i, d)
-    meta = {"n_inputs": len(paths), "method": method, "input_scale": scale,
-            "domain": "linear power" if scale in ("db", "amplitude") else "as is",
-            "reprojected_inputs": [str(p) for p, o in zip(paths, off) if o],
-            "crs": str(dst_crs), "shape": (height, width),
-            "valid_fraction": float(np.isfinite(acc).mean())}
+    meta = {
+        "n_inputs": len(paths),
+        "method": method,
+        "input_scale": scale,
+        "domain": "linear power" if scale in ("db", "amplitude") else "as is",
+        "reprojected_inputs": [str(p) for p, o in zip(paths, off) if o],
+        "crs": str(dst_crs),
+        "shape": (height, width),
+        "valid_fraction": float(np.isfinite(acc).mean()),
+    }
     logger.info("Mosaicked %d rasters (%s) → %s", len(paths), method, out)
     return _provenance.record(
-        ProcessingResult(success=True, operation=f"mosaic:{method}", output_path=out,
-                         input_path=paths[0], metadata=meta),
+        ProcessingResult(
+            success=True,
+            operation=f"mosaic:{method}",
+            output_path=out,
+            input_path=paths[0],
+            metadata=meta,
+        ),
         "preprocess.mosaic",
-        parameters={"method": method, "input_scale": input_scale, "resampling": resampling,
-                    "crs": str(crs) if crs else None, "resolution": resolution,
-                    "src_nodata": src_nodata, "align": align},
-        inputs=[("input", p) for p in paths])
+        parameters={
+            "method": method,
+            "input_scale": input_scale,
+            "resampling": resampling,
+            "crs": str(crs) if crs else None,
+            "resolution": resolution,
+            "src_nodata": src_nodata,
+            "align": align,
+        },
+        inputs=[("input", p) for p in paths],
+    )
 
 
 def _power(x, scale):
     if scale == "db":
         return 10 ** (x / 10)
     if scale == "amplitude":
-        return x ** 2
+        return x**2
     return x
 
 

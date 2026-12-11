@@ -56,8 +56,9 @@ def test_empty_gap_gives_its_middle(method):
 def test_ki_finds_the_minimum_error_point_of_unequal_classes():
     rng = np.random.default_rng(0)
     v = np.concatenate([rng.normal(-20, 1, 30_000), rng.normal(-8, 3, 70_000)])
-    bayes = T.bayes_threshold({"mean_low": -20, "std_low": 1, "mean_high": -8,
-                               "std_high": 3}, 0.3)
+    bayes = T.bayes_threshold(
+        {"mean_low": -20, "std_low": 1, "mean_high": -8, "std_high": 3}, 0.3
+    )
     assert T.kittler_illingworth(v) == pytest.approx(bayes, abs=0.3)
 
 
@@ -68,12 +69,16 @@ def test_mixture_fit_recovers_components():
     assert m["weight_low"] == pytest.approx(0.2, abs=0.01)
     assert m["mean_low"] == pytest.approx(-19, abs=0.1)
     assert m["std_high"] == pytest.approx(2.5, abs=0.1)
-    assert m["ashman_d"] == pytest.approx(np.sqrt(2) * 10 / np.sqrt(1.5 ** 2 + 2.5 ** 2), rel=0.03)
+    assert m["ashman_d"] == pytest.approx(
+        np.sqrt(2) * 10 / np.sqrt(1.5**2 + 2.5**2), rel=0.03
+    )
 
 
 def test_one_gaussian_is_not_bimodal_by_mixture_but_is_by_hard_split():
     v = np.random.default_rng(3).normal(-10, 2, 50_000)
-    assert T.class_statistics(v, T.otsu(v))["ashman_d"] > 2  # why a hard split can't be used
+    assert (
+        T.class_statistics(v, T.otsu(v))["ashman_d"] > 2
+    )  # why a hard split can't be used
     assert T.gaussian_mixture(v)["ashman_d"] < 2
 
 
@@ -91,7 +96,9 @@ def test_nan_is_ignored():
     x, _ = _scene(0.3)
     y = x.copy()
     y[::7] = np.nan
-    assert T.threshold(y, "ki").threshold == pytest.approx(T.threshold(x, "ki").threshold, abs=0.2)
+    assert T.threshold(y, "ki").threshold == pytest.approx(
+        T.threshold(x, "ki").threshold, abs=0.2
+    )
 
 
 # ── split-based ──────────────────────────────────────────────────────────
@@ -148,12 +155,24 @@ def rasters(tmp_path):
 
     x, lab = _scene(0.15)
     out = {}
-    for name, data, units in (("db", x, "dB"), ("lin", 10 ** (x / 10), "linear power"),
-                              ("flat", np.full(x.shape, -10.0), "dB")):
+    for name, data, units in (
+        ("db", x, "dB"),
+        ("lin", 10 ** (x / 10), "linear power"),
+        ("flat", np.full(x.shape, -10.0), "dB"),
+    ):
         p = tmp_path / f"{name}.tif"
-        with rasterio.open(p, "w", driver="GTiff", width=x.shape[1], height=x.shape[0], count=1,
-                           dtype="float32", crs="EPSG:32630",
-                           transform=from_origin(0, 0, 10, 10), nodata=-9999) as d:
+        with rasterio.open(
+            p,
+            "w",
+            driver="GTiff",
+            width=x.shape[1],
+            height=x.shape[0],
+            count=1,
+            dtype="float32",
+            crs="EPSG:32630",
+            transform=from_origin(0, 0, 10, 10),
+            nodata=-9999,
+        ) as d:
             d.write(data.astype("float32"), 1)
             d.update_tags(UNITS=units)
         out[name] = p
@@ -166,7 +185,9 @@ def test_processor_threshold_is_in_db_whatever_the_scale(rasters):
     a = SARProcessor().threshold(rasters["db"], "ki")
     b = SARProcessor().threshold(rasters["lin"], "ki")
     assert a.success and b.success
-    assert a.metadata["threshold_db"] == pytest.approx(b.metadata["threshold_db"], abs=0.01)
+    assert a.metadata["threshold_db"] == pytest.approx(
+        b.metadata["threshold_db"], abs=0.01
+    )
     assert b.metadata["input_scale"] == "linear"
     s = SARProcessor().threshold(rasters["db"])  # default split
     assert s.metadata["method"] == "split" and -18 < s.metadata["threshold_db"] < -13

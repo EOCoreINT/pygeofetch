@@ -101,14 +101,18 @@ class TopsRamp:
     def burst_mid_time(self, b: int) -> datetime:
         from datetime import timedelta
 
-        return self.burst_times[b] + timedelta(seconds=0.5 * self.lines_per_burst * self.azimuth_time_interval_s)
+        return self.burst_times[b] + timedelta(
+            seconds=0.5 * self.lines_per_burst * self.azimuth_time_interval_s
+        )
 
     def _nearest(self, polys: Sequence[_Poly], t: datetime) -> _Poly:
         return min(polys, key=lambda p: abs((p.time - t).total_seconds()))
 
     def _speed(self, t: datetime) -> float:
         if not self.orbit:
-            return 7590.0  # typical Sentinel-1 earth-fixed speed; only enters k_s, weakly
+            return (
+                7590.0  # typical Sentinel-1 earth-fixed speed; only enters k_s, weakly
+            )
         times = np.array([(o[0] - t).total_seconds() for o in self.orbit])
         speeds = np.array([float(np.linalg.norm(o[1])) for o in self.orbit])
         order = np.argsort(times)
@@ -122,16 +126,29 @@ class TopsRamp:
         if hit is not None:
             return hit
         mid = self.burst_mid_time(b)
-        tau = self.slant_range_time_s + np.asarray(cols, dtype=np.float64) / self.range_sampling_rate_hz
-        tau_mid = self.slant_range_time_s + 0.5 * self.samples_per_burst / self.range_sampling_rate_hz
+        tau = (
+            self.slant_range_time_s
+            + np.asarray(cols, dtype=np.float64) / self.range_sampling_rate_hz
+        )
+        tau_mid = (
+            self.slant_range_time_s
+            + 0.5 * self.samples_per_burst / self.range_sampling_rate_hz
+        )
         k_a_poly = self._nearest(self.fm_rates, mid)
         dc_poly = self._nearest(self.dc_estimates, mid)
-        k_s = 2.0 * self._speed(mid) / self.wavelength_m * self.azimuth_steering_rate_rad_s
+        k_s = (
+            2.0
+            * self._speed(mid)
+            / self.wavelength_m
+            * self.azimuth_steering_rate_rad_s
+        )
         k_a = k_a_poly(tau)
         k_t = k_s / (1.0 - k_s / k_a)
         f_dc = dc_poly(tau)
         eta_c = -f_dc / k_a
-        eta_c_mid = float(-dc_poly(np.array([tau_mid]))[0] / k_a_poly(np.array([tau_mid]))[0])
+        eta_c_mid = float(
+            -dc_poly(np.array([tau_mid]))[0] / k_a_poly(np.array([tau_mid]))[0]
+        )
         eta_ref = eta_c - eta_c_mid
         out = (k_t, f_dc, eta_ref)
         if len(self._cache) > 256:
@@ -185,8 +202,14 @@ class TopsRamp:
             out[sel] = math.pi * k_t[inv] * d * d + 2.0 * math.pi * f_dc[inv] * d
         return self.sign * out
 
-    def deramp(self, data: np.ndarray, row_offset: float, col_offset: float, inverse: bool = False,
-               chunk_rows: int = 512) -> np.ndarray:
+    def deramp(
+        self,
+        data: np.ndarray,
+        row_offset: float,
+        col_offset: float,
+        inverse: bool = False,
+        chunk_rows: int = 512,
+    ) -> np.ndarray:
         """Multiply ``data`` (a crop whose row 0/col 0 are full-swath row_offset/col_offset) by exp(-+ i psi), in place."""
         h, w = data.shape
         cols = np.arange(w, dtype=np.float64) + col_offset
@@ -194,13 +217,16 @@ class TopsRamp:
         for r0 in range(0, h, chunk_rows):
             r1 = min(h, r0 + chunk_rows)
             rows = (np.arange(r0, r1, dtype=np.float64) + row_offset)[:, None]
-            data[r0:r1] *= np.exp(1j * s * self.phase(rows, cols[None, :])).astype(np.complex64)
+            data[r0:r1] *= np.exp(1j * s * self.phase(rows, cols[None, :])).astype(
+                np.complex64
+            )
         return data
 
     # ------------------------------------------------------------------ sign check
 
-    def calibrate_sign(self, data: np.ndarray, row_offset: float, col_offset: float,
-                       n_cols: int = 256) -> dict:
+    def calibrate_sign(
+        self, data: np.ndarray, row_offset: float, col_offset: float, n_cols: int = 256
+    ) -> dict:
         """Choose the sign of psi from the data: the deramped burst must be a baseband signal.
 
         For each sign, deramp a few columns of every burst fully inside ``data`` and measure the coherent lag-one
@@ -225,21 +251,43 @@ class TopsRamp:
                 z = data[r0:r1][:, col_idx].astype(np.complex128)
                 rows = (np.arange(r0, r1, dtype=np.float64) + row_offset)[:, None]
                 if sign != 0.0:
-                    psi = self.phase(rows, (col_idx + col_offset)[None, :].astype(np.float64)) / self.sign
+                    psi = (
+                        self.phase(
+                            rows, (col_idx + col_offset)[None, :].astype(np.float64)
+                        )
+                        / self.sign
+                    )
                     z = z * np.exp(-1j * sign * psi)
                 num += np.sum(z[1:] * np.conj(z[:-1]))
                 den += float(np.sum(np.abs(z) ** 2))
-            scores[{1.0: "plus", -1.0: "minus", 0.0: "none"}[sign]] = abs(num) / den if den > 0 else float("nan")
+            scores[{1.0: "plus", -1.0: "minus", 0.0: "none"}[sign]] = (
+                abs(num) / den if den > 0 else float("nan")
+            )
         best = max(("plus", "minus"), key=lambda k: scores[k])
         self.sign = 1.0 if best == "plus" else -1.0
         scores["chosen_sign"] = self.sign
-        scores["clear"] = bool(scores[best] > 2.0 * max(scores["none"], scores["minus" if best == "plus" else "plus"], 1e-6))
+        scores["clear"] = bool(
+            scores[best]
+            > 2.0
+            * max(scores["none"], scores["minus" if best == "plus" else "plus"], 1e-6)
+        )
         if not scores["clear"]:
-            logger.warning("TOPS deramp sign check is not clear-cut (lag-one correlation +%.3f / -%.3f / none %.3f); "
-                           "using sign %+d", scores["plus"], scores["minus"], scores["none"], int(self.sign))
+            logger.warning(
+                "TOPS deramp sign check is not clear-cut (lag-one correlation +%.3f / -%.3f / none %.3f); "
+                "using sign %+d",
+                scores["plus"],
+                scores["minus"],
+                scores["none"],
+                int(self.sign),
+            )
         else:
-            logger.info("TOPS deramp sign check: lag-one correlation +%.3f / -%.3f / none %.3f -> sign %+d",
-                        scores["plus"], scores["minus"], scores["none"], int(self.sign))
+            logger.info(
+                "TOPS deramp sign check: lag-one correlation +%.3f / -%.3f / none %.3f -> sign %+d",
+                scores["plus"],
+                scores["minus"],
+                scores["none"],
+                int(self.sign),
+            )
         return scores
 
 
@@ -261,12 +309,18 @@ def _poly_from(elem: ET.Element, name: str) -> Tuple[float, ...]:
     return tuple(coeffs)
 
 
-def _annotation_root(safe_zip_path: Union[str, Path, Any], member_hint: Optional[str]) -> ET.Element:
+def _annotation_root(
+    safe_zip_path: Union[str, Path, Any], member_hint: Optional[str]
+) -> ET.Element:
     with zipfile.ZipFile(safe_zip_path) as zf:
         candidates = [
-            n for n in zf.namelist()
-            if "/annotation/" in n and n.lower().endswith(".xml") and "/calibration/" not in n.lower()
-            and not Path(n).name.lower().startswith("rfi-") and "/rfi/" not in n.lower()
+            n
+            for n in zf.namelist()
+            if "/annotation/" in n
+            and n.lower().endswith(".xml")
+            and "/calibration/" not in n.lower()
+            and not Path(n).name.lower().startswith("rfi-")
+            and "/rfi/" not in n.lower()
         ]
         if member_hint:
             filtered = [n for n in candidates if member_hint.lower() in n.lower()]
@@ -290,15 +344,23 @@ def tops_ramp_from_root(root: ET.Element) -> TopsRamp:
     mode = root.findtext(".//adsHeader/mode") or ""
     if mode and mode.strip().upper() not in ("IW", "EW"):
         raise ValueError(f"not a TOPS product (mode {mode!r})")
-    steering_deg = float(text(".//generalAnnotation/productInformation/azimuthSteeringRate"))
+    steering_deg = float(
+        text(".//generalAnnotation/productInformation/azimuthSteeringRate")
+    )
     fm = [
-        _Poly(datetime.fromisoformat(e.findtext("azimuthTime").strip()), float(e.findtext("t0")),
-              _poly_from(e, "azimuthFmRatePolynomial"))
+        _Poly(
+            datetime.fromisoformat(e.findtext("azimuthTime").strip()),  # type: ignore[union-attr]
+            float(e.findtext("t0")),  # type: ignore[arg-type]
+            _poly_from(e, "azimuthFmRatePolynomial"),
+        )
         for e in root.findall(".//generalAnnotation/azimuthFmRateList/azimuthFmRate")
     ]
     dc = [
-        _Poly(datetime.fromisoformat(e.findtext("azimuthTime").strip()), float(e.findtext("t0")),
-              _poly_from(e, "dataDcPolynomial"))
+        _Poly(
+            datetime.fromisoformat(e.findtext("azimuthTime").strip()),  # type: ignore[union-attr]
+            float(e.findtext("t0")),  # type: ignore[arg-type]
+            _poly_from(e, "dataDcPolynomial"),
+        )
         for e in root.findall(".//dopplerCentroid/dcEstimateList/dcEstimate")
     ]
     if not fm or not dc:
@@ -306,20 +368,30 @@ def tops_ramp_from_root(root: ET.Element) -> TopsRamp:
     orbit = []
     for o in root.findall(".//generalAnnotation/orbitList/orbit"):
         try:
-            v = np.array([float(o.findtext(f"velocity/{a}")) for a in "xyz"])
-            orbit.append((datetime.fromisoformat(o.findtext("time").strip()), v))
+            v = np.array([float(o.findtext(f"velocity/{a}")) for a in "xyz"])  # type: ignore[arg-type]
+            orbit.append((datetime.fromisoformat(o.findtext("time").strip()), v))  # type: ignore[union-attr]
         except (TypeError, ValueError):
             continue
-    bursts = [datetime.fromisoformat(b.findtext("azimuthTime").strip())
-              for b in root.findall(".//swathTiming/burstList/burst")]
+    bursts = [
+        datetime.fromisoformat(b.findtext("azimuthTime").strip())  # type: ignore[union-attr]
+        for b in root.findall(".//swathTiming/burstList/burst")
+    ]
     if len(bursts) < 1:
         raise ValueError("no bursts in swathTiming")
     return TopsRamp(
-        radar_frequency_hz=float(text(".//generalAnnotation/productInformation/radarFrequency")),
+        radar_frequency_hz=float(
+            text(".//generalAnnotation/productInformation/radarFrequency")
+        ),
         azimuth_steering_rate_rad_s=math.radians(steering_deg),
-        azimuth_time_interval_s=float(text(".//imageAnnotation/imageInformation/azimuthTimeInterval")),
-        range_sampling_rate_hz=float(text(".//generalAnnotation/productInformation/rangeSamplingRate")),
-        slant_range_time_s=float(text(".//imageAnnotation/imageInformation/slantRangeTime")),
+        azimuth_time_interval_s=float(
+            text(".//imageAnnotation/imageInformation/azimuthTimeInterval")
+        ),
+        range_sampling_rate_hz=float(
+            text(".//generalAnnotation/productInformation/rangeSamplingRate")
+        ),
+        slant_range_time_s=float(
+            text(".//imageAnnotation/imageInformation/slantRangeTime")
+        ),
         lines_per_burst=int(text(".//swathTiming/linesPerBurst")),
         samples_per_burst=int(text(".//swathTiming/samplesPerBurst")),
         burst_times=bursts,
@@ -329,21 +401,33 @@ def tops_ramp_from_root(root: ET.Element) -> TopsRamp:
     )
 
 
-def parse_tops_ramp(safe_zip_path: Union[str, Path, Any], member_hint: Optional[str] = None) -> TopsRamp:
+def parse_tops_ramp(
+    safe_zip_path: Union[str, Path, Any], member_hint: Optional[str] = None
+) -> TopsRamp:
     """Parse the TOPS azimuth ramp parameters of one sub-swath from a SAFE zip (same member selection as
     :func:`pygeofetch.insar.annotation.parse_slc_geometry`)."""
     ramp = tops_ramp_from_root(_annotation_root(safe_zip_path, member_hint))
-    logger.info("TOPS ramp parameters: %d bursts, %d lines/burst, steering %.4f deg/s, k_t %.0f Hz/s",
-                ramp.n_bursts, ramp.lines_per_burst, math.degrees(ramp.azimuth_steering_rate_rad_s),
-                ramp.doppler_rate_hz_s())
+    logger.info(
+        "TOPS ramp parameters: %d bursts, %d lines/burst, steering %.4f deg/s, k_t %.0f Hz/s",
+        ramp.n_bursts,
+        ramp.lines_per_burst,
+        math.degrees(ramp.azimuth_steering_rate_rad_s),
+        ramp.doppler_rate_hz_s(),
+    )
     return ramp
 
 
 # ---------------------------------------------------------------------- azimuth shift
 
 
-def shift_azimuth_tops(data: np.ndarray, shift_px: float, content_phase, lines_per_burst: int,
-                       row_offset: float, col_block: int = 512) -> np.ndarray:
+def shift_azimuth_tops(
+    data: np.ndarray,
+    shift_px: float,
+    content_phase,
+    lines_per_burst: int,
+    row_offset: float,
+    col_block: int = 512,
+) -> np.ndarray:
     """Shift ``data`` along azimuth by ``shift_px`` (output row r = input row r - shift_px), TOPS-correctly.
 
     ``content_phase(rows_local, cols_local)`` gives the ramp phase carried by the data at (fractional) local
@@ -352,10 +436,21 @@ def shift_azimuth_tops(data: np.ndarray, shift_px: float, content_phase, lines_p
     positions it came from, ``r - shift_px``. Segments are shifted separately so no burst leaks into the next.
     """
     h, w = data.shape
-    out = data if (data.dtype == np.complex64 and data.flags.writeable) else data.astype(np.complex64)
-    starts = sorted({0, h} | {int(math.ceil(b * lines_per_burst - row_offset))
-                              for b in range(int(row_offset // lines_per_burst) + 1,
-                                             int((row_offset + h) // lines_per_burst) + 1)})
+    out = (
+        data
+        if (data.dtype == np.complex64 and data.flags.writeable)
+        else data.astype(np.complex64)
+    )
+    starts = sorted(
+        {0, h}
+        | {
+            int(math.ceil(b * lines_per_burst - row_offset))
+            for b in range(
+                int(row_offset // lines_per_burst) + 1,
+                int((row_offset + h) // lines_per_burst) + 1,
+            )
+        }
+    )
     starts = [s for s in starts if 0 <= s <= h]
     for r0, r1 in zip(starts[:-1], starts[1:]):
         n = r1 - r0
@@ -367,15 +462,23 @@ def shift_azimuth_tops(data: np.ndarray, shift_px: float, content_phase, lines_p
         for c0 in range(0, w, col_block):
             c1 = min(w, c0 + col_block)
             cols = np.arange(c0, c1, dtype=np.float64)[None, :]
-            block = out[r0:r1, c0:c1].astype(np.complex128) * np.exp(-1j * content_phase(rows, cols))
+            block = out[r0:r1, c0:c1].astype(np.complex128) * np.exp(
+                -1j * content_phase(rows, cols)
+            )
             block = np.fft.ifft(np.fft.fft(block, axis=0) * ramp, axis=0)
             block *= np.exp(1j * content_phase(rows - shift_px, cols))
             out[r0:r1, c0:c1] = block.astype(np.complex64)
     return out
 
 
-def shift_azimuth_tops_field(data: np.ndarray, shift_fn, content_phase, lines_per_burst: int, row_offset: float,
-                             col_block: int = 256) -> np.ndarray:
+def shift_azimuth_tops_field(
+    data: np.ndarray,
+    shift_fn,
+    content_phase,
+    lines_per_burst: int,
+    row_offset: float,
+    col_block: int = 256,
+) -> np.ndarray:
     """Like shift_azimuth_tops, but by a smoothly varying shift ``shift_fn(rows, cols)`` (local coordinates, px).
 
     Within each burst segment the data are deramped; the field's mean over the array is applied with an exact
@@ -384,13 +487,24 @@ def shift_azimuth_tops_field(data: np.ndarray, shift_fn, content_phase, lines_pe
     hundredths of a pixel ESD fields carry). The data are reramped with the phase at the positions they came from.
     """
     h, w = data.shape
-    out = data if (data.dtype == np.complex64 and data.flags.writeable) else data.astype(np.complex64)
+    out = (
+        data
+        if (data.dtype == np.complex64 and data.flags.writeable)
+        else data.astype(np.complex64)
+    )
     rr = np.linspace(0, h - 1, 9)[:, None]
     cc = np.linspace(0, w - 1, 9)[None, :]
     mean = float(np.mean(shift_fn(rr + 0 * cc, cc + 0 * rr)))
-    starts = sorted({0, h} | {int(math.ceil(b * lines_per_burst - row_offset))
-                              for b in range(int(row_offset // lines_per_burst) + 1,
-                                             int((row_offset + h) // lines_per_burst) + 1)})
+    starts = sorted(
+        {0, h}
+        | {
+            int(math.ceil(b * lines_per_burst - row_offset))
+            for b in range(
+                int(row_offset // lines_per_burst) + 1,
+                int((row_offset + h) // lines_per_burst) + 1,
+            )
+        }
+    )
     starts = [s for s in starts if 0 <= s <= h]
     for r0, r1 in zip(starts[:-1], starts[1:]):
         n = r1 - r0
@@ -403,10 +517,18 @@ def shift_azimuth_tops_field(data: np.ndarray, shift_fn, content_phase, lines_pe
         for c0 in range(0, w, col_block):
             c1 = min(w, c0 + col_block)
             cols = np.arange(c0, c1, dtype=np.float64)[None, :]
-            shift = np.asarray(shift_fn(rows + 0 * cols, cols + 0 * rows), dtype=np.float64)
+            shift = np.asarray(
+                shift_fn(rows + 0 * cols, cols + 0 * rows), dtype=np.float64
+            )
             d = shift - mean
-            spec = np.fft.fft(out[r0:r1, c0:c1].astype(np.complex128) * np.exp(-1j * content_phase(rows, cols)),
-                              axis=0) * ramp
+            spec = (
+                np.fft.fft(
+                    out[r0:r1, c0:c1].astype(np.complex128)
+                    * np.exp(-1j * content_phase(rows, cols)),
+                    axis=0,
+                )
+                * ramp
+            )
             g = np.fft.ifft(spec, axis=0)
             g1 = np.fft.ifft(spec * d1, axis=0)
             g2 = np.fft.ifft(spec * d1 * d1, axis=0)

@@ -50,7 +50,18 @@ import logging
 import warnings
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Mapping, Optional, Protocol, Sequence, Tuple, Union, runtime_checkable
+from typing import (
+    Any,
+    Dict,
+    List,
+    Mapping,
+    Optional,
+    Protocol,
+    Sequence,
+    Tuple,
+    Union,
+    runtime_checkable,
+)
 
 import numpy as np
 
@@ -83,7 +94,12 @@ def topo_phase_per_100m_relief(
     not to correct it.
     """
     return float(
-        4 * np.pi / wavelength_m * abs(bperp_m) / (slant_range_m * np.sin(np.deg2rad(incidence_deg))) * 100.0
+        4
+        * np.pi
+        / wavelength_m
+        * abs(bperp_m)
+        / (slant_range_m * np.sin(np.deg2rad(incidence_deg)))
+        * 100.0
     )
 
 
@@ -126,8 +142,12 @@ def residual_phase_coherence(
     acc = np.zeros((h, w), np.complex128)
     for t in range(T):
         z = np.exp(1j * phase[t].astype(np.float64))
-        num = (ndimage.gaussian_filter((wt * z).real, sigma, mode="constant") - wt * z.real * k0) + 1j * (
-            ndimage.gaussian_filter((wt * z).imag, sigma, mode="constant") - wt * z.imag * k0
+        num = (
+            ndimage.gaussian_filter((wt * z).real, sigma, mode="constant")
+            - wt * z.real * k0
+        ) + 1j * (
+            ndimage.gaussian_filter((wt * z).imag, sigma, mode="constant")
+            - wt * z.imag * k0
         )
         with np.errstate(invalid="ignore", divide="ignore"):
             nm = np.where(norm > 1e-6, num / norm, 0)
@@ -137,7 +157,9 @@ def residual_phase_coherence(
     return (np.abs(acc) / T).astype(np.float32)
 
 
-def choose_master(dates: Sequence[str], platform_by_date: Optional[Mapping[str, str]] = None) -> str:
+def choose_master(
+    dates: Sequence[str], platform_by_date: Optional[Mapping[str, str]] = None
+) -> str:
     """The date that minimises the longest temporal baseline (the middle date).
 
     With ``platform_by_date`` only dates of the most frequent satellite are candidates, since a
@@ -147,8 +169,10 @@ def choose_master(dates: Sequence[str], platform_by_date: Optional[Mapping[str, 
     if platform_by_date:
         counts: Dict[str, int] = {}
         for d in ds:
-            counts[platform_by_date.get(d, "?")] = counts.get(platform_by_date.get(d, "?"), 0) + 1
-        main = max(counts, key=counts.get)
+            counts[platform_by_date.get(d, "?")] = (
+                counts.get(platform_by_date.get(d, "?"), 0) + 1
+            )
+        main = max(counts, key=counts.get)  # type: ignore[arg-type]
         ds = [d for d in ds if platform_by_date.get(d, "?") == main]
     days = [_dt.date.fromisoformat(d) for d in ds]
     best = min(range(len(ds)), key=lambda i: max(abs((days[i] - x).days) for x in days))
@@ -172,11 +196,15 @@ class PSStack:
     phase: np.ndarray  # (T, h, w) float32, wrapped, master-referenced
     dates: List[str]  # dates in the arrays (master and rejected dates excluded)
     master: str
-    looks: Tuple[int, int]  # (azimuth, range) boxcar applied to the full-resolution grid
+    looks: Tuple[
+        int, int
+    ]  # (azimuth, range) boxcar applied to the full-resolution grid
     report: Any  # pandas DataFrame, one row per secondary date
     master_amplitude: Optional[np.ndarray] = None  # (h, w) float32, same balance
     rejected: List[str] = field(default_factory=list)
-    transform: Any = None  # affine of the stack grid (None if the inputs carried no georeferencing)
+    transform: Any = (
+        None  # affine of the stack grid (None if the inputs carried no georeferencing)
+    )
     crs: Any = None
     wavelength_m: float = WAVELENGTH_M
 
@@ -195,23 +223,40 @@ class PSStack:
     def subset(self, dates: Sequence[str]) -> "PSStack":
         """A stack with only ``dates`` (a subset of ``self.dates``), e.g. for hold-out tests."""
         idx = [self.dates.index(d) for d in dates]
-        rep = self.report[self.report["date"].isin(dates)] if self.report is not None else self.report
+        rep = (
+            self.report[self.report["date"].isin(dates)]
+            if self.report is not None
+            else self.report
+        )
         return PSStack(
-            self.amplitude[idx], self.phase[idx], list(dates), self.master, self.looks, rep,
-            self.master_amplitude, list(self.rejected), self.transform, self.crs, self.wavelength_m,
+            self.amplitude[idx],
+            self.phase[idx],
+            list(dates),
+            self.master,
+            self.looks,
+            rep,
+            self.master_amplitude,
+            list(self.rejected),
+            self.transform,
+            self.crs,
+            self.wavelength_m,
         )
 
     # --------------------------------------------------------------- geometry
     def pixel_to_map(self, rows, cols):
         """Stack pixel indices -> map coordinates of the pixel centres (needs ``transform``)."""
         if self.transform is None:
-            raise ValueError("this stack has no georeferencing (the interferograms carried no transform)")
+            raise ValueError(
+                "this stack has no georeferencing (the interferograms carried no transform)"
+            )
         x, y = self.transform * (np.asarray(cols) + 0.5, np.asarray(rows) + 0.5)
         return np.asarray(x), np.asarray(y)
 
     def pixel_to_full_resolution(self, rows, cols):
         """Stack pixel indices -> pixel indices of the full-resolution crop (centre of each box)."""
-        return (np.asarray(rows) + 0.5) * self.looks[0], (np.asarray(cols) + 0.5) * self.looks[1]
+        return (np.asarray(rows) + 0.5) * self.looks[0], (
+            np.asarray(cols) + 0.5
+        ) * self.looks[1]
 
     # --------------------------------------------------------------- build
     @classmethod
@@ -252,7 +297,9 @@ def _ingest(date: str, master: str, r: Any, looks: Tuple[int, int], rules: _Rule
     tb = getattr(r, "temporal_baseline_days", None)
     if tb is None:
         try:
-            tb = abs((_dt.date.fromisoformat(date) - _dt.date.fromisoformat(master)).days)
+            tb = abs(
+                (_dt.date.fromisoformat(date) - _dt.date.fromisoformat(master)).days
+            )
         except ValueError:
             tb = None
     coh = np.asarray(r.coherence, dtype=float)
@@ -261,65 +308,107 @@ def _ingest(date: str, master: str, r: Any, looks: Tuple[int, int], rules: _Rule
     if bp is None and rules.bperp is not None:
         bp = rules.bperp.get(date)
     row.update(
-        temporal_baseline_days=tb, bperp_m=bp,
-        topo_rad_per_100m_relief=topo_phase_per_100m_relief(bp) if bp is not None else np.nan,
+        temporal_baseline_days=tb,
+        bperp_m=bp,
+        topo_rad_per_100m_relief=(
+            topo_phase_per_100m_relief(bp) if bp is not None else np.nan
+        ),
         mean_coherence=float(coh.mean()) if coh.size else np.nan,
         frac_coh_gt_0_5=float((coh > 0.5).mean()) if coh.size else np.nan,
         burst_sync_offset_ms=meta.get("burst_sync_offset_ms"),
         burst_sync_ok=meta.get("burst_sync_within_requirement"),
         esd_shift_px=getattr(r, "esd_azimuth_shift_px", None),
-        coreg_method=meta.get("coregistration_method"), coreg_gcps=meta.get("coregistration_gcps_final"),
+        coreg_method=meta.get("coregistration_method"),
+        coreg_gcps=meta.get("coregistration_gcps_final"),
         coreg_rms_px=meta.get("coregistration_rms_mean_px"),
-        flat_earth_removed=meta.get("flat_earth_phase_removed"), topo_removed=meta.get("topographic_phase_removed"),
+        flat_earth_removed=meta.get("flat_earth_phase_removed"),
+        topo_removed=meta.get("topographic_phase_removed"),
         topo_r_squared=meta.get("topographic_phase_r_squared"),
-        cross_satellite=meta.get("cross_satellite"), cross_track=meta.get("cross_track"),
-        quality_grade=meta.get("quality_grade"), quality_flags=",".join((meta.get("quality") or {}).get("flags", [])),
+        cross_satellite=meta.get("cross_satellite"),
+        cross_track=meta.get("cross_track"),
+        quality_grade=meta.get("quality_grade"),
+        quality_flags=",".join((meta.get("quality") or {}).get("flags", [])),
         esd_residual_px=meta.get("esd_residual_after_correction_px"),
     )
     grade = meta.get("quality_grade")
     if grade == "degraded":
         raise ValueError("pair is graded 'degraded': " + row["quality_flags"])
     if rules.require_science_grade and grade is not None and grade != "science":
-        raise ValueError(f"pair is graded '{grade}', not 'science': {row['quality_flags']}")
+        raise ValueError(
+            f"pair is graded '{grade}', not 'science': {row['quality_flags']}"
+        )
     if rules.require_flat_earth and not meta.get("flat_earth_phase_removed"):
         raise ValueError(
             "flat-earth phase was not removed: pass both SAFE zips and both orbit files to process_pair "
             "(removal is automatic when they are given)"
         )
     method = str(meta.get("coregistration_method") or "")
-    if rules.reject_registration_fallback and ("fallback" in method or meta.get("coregistration_fallback")):
+    if rules.reject_registration_fallback and (
+        "fallback" in method or meta.get("coregistration_fallback")
+    ):
         raise ValueError(f"registration fell back to shape-based resampling ({method})")
-    if rules.require_orbit_registration and method and "orbit" not in method and "fallback" not in method:
+    if (
+        rules.require_orbit_registration
+        and method
+        and "orbit" not in method
+        and "fallback" not in method
+    ):
         raise ValueError(f"registration method '{method}' is not orbit/DEM based")
     if rules.reject_cross_satellite and meta.get("cross_satellite"):
-        raise ValueError("secondary is from a different Sentinel-1 satellite than the master")
+        raise ValueError(
+            "secondary is from a different Sentinel-1 satellite than the master"
+        )
     if meta.get("cross_track"):
         raise ValueError("secondary is on a different relative orbit than the master")
     if rules.require_burst_sync and meta.get("burst_sync_within_requirement") is False:
-        raise ValueError(f"burst timing offset {meta.get('burst_sync_offset_ms')} ms is outside the requirement")
-    if rules.min_gcps is not None and (meta.get("coregistration_gcps_final") or 0) < rules.min_gcps:
-        raise ValueError(f"only {meta.get('coregistration_gcps_final')} registration control points (< {rules.min_gcps})")
-    if rules.max_coreg_rms_px is not None and (meta.get("coregistration_rms_mean_px") or 0) > rules.max_coreg_rms_px:
-        raise ValueError(f"registration RMS {meta.get('coregistration_rms_mean_px')} px (> {rules.max_coreg_rms_px})")
+        raise ValueError(
+            f"burst timing offset {meta.get('burst_sync_offset_ms')} ms is outside the requirement"
+        )
+    if (
+        rules.min_gcps is not None
+        and (meta.get("coregistration_gcps_final") or 0) < rules.min_gcps
+    ):
+        raise ValueError(
+            f"only {meta.get('coregistration_gcps_final')} registration control points (< {rules.min_gcps})"
+        )
+    if (
+        rules.max_coreg_rms_px is not None
+        and (meta.get("coregistration_rms_mean_px") or 0) > rules.max_coreg_rms_px
+    ):
+        raise ValueError(
+            f"registration RMS {meta.get('coregistration_rms_mean_px')} px (> {rules.max_coreg_rms_px})"
+        )
     if rules.require_topo and not meta.get("topographic_phase_removed"):
-        raise ValueError("topographic phase was not removed (no DEM, or no orbit geometry to simulate it from)")
+        raise ValueError(
+            "topographic phase was not removed (no DEM, or no orbit geometry to simulate it from)"
+        )
     if rules.require_full_resolution:
         la, lr = meta.get("looks_azimuth"), meta.get("looks_range")
         if (la not in (None, 1)) or (lr not in (None, 1)):
-            raise ValueError(f"interferogram was multilooked ({la}x{lr}); amplitude cannot be recovered. Use 1x1")
+            raise ValueError(
+                f"interferogram was multilooked ({la}x{lr}); amplitude cannot be recovered. Use 1x1"
+            )
         if meta.get("goldstein_applied"):
-            raise ValueError("a Goldstein filter was applied; amplitude cannot be recovered")
+            raise ValueError(
+                "a Goldstein filter was applied; amplitude cannot be recovered"
+            )
     z = np.asarray(r.interferogram)
-    a_ref = 10.0 ** (np.asarray(r.amplitude, dtype=np.float64) / 20.0)  # process_pair stores 20*log10|ref|
+    a_ref = 10.0 ** (
+        np.asarray(r.amplitude, dtype=np.float64) / 20.0
+    )  # process_pair stores 20*log10|ref|
     if z.shape != a_ref.shape:
-        raise ValueError(f"interferogram {z.shape} and amplitude {a_ref.shape} differ in shape")
+        raise ValueError(
+            f"interferogram {z.shape} and amplitude {a_ref.shape} differ in shape"
+        )
     valid = np.isfinite(z) & np.isfinite(a_ref) & (a_ref > 0)
     if valid.mean() < rules.min_valid_fraction:
         raise ValueError(f"only {100 * valid.mean():.0f}% valid pixels")
     i_ref = np.where(valid, a_ref, 0.0) ** 2
     floor = 1e-3 * float(np.median(i_ref[valid]))
     i_sec = np.abs(np.where(valid, z, 0)) ** 2 / np.maximum(i_ref, floor)
-    row["frac_master_amp_floored"] = float((valid & (i_ref < floor)).sum() / max(valid.sum(), 1))
+    row["frac_master_amp_floored"] = float(
+        (valid & (i_ref < floor)).sum() / max(valid.sum(), 1)  # type: ignore[operator]
+    )
     amp = np.sqrt(boxcar(np.where(valid, i_sec, 0.0), looks))
     phase = np.angle(boxcar(np.where(valid, z, 0), looks)).astype(np.float32)
     a_ref_ml = np.sqrt(boxcar(i_ref, looks))
@@ -372,14 +461,18 @@ def build_stack(
         try:
             if isinstance(r, _Skipped):
                 raise ValueError(r.reason)
-            amp, phase, a_ref_here, row, profile = _ingest(date, master, r, looks, rules)
+            amp, phase, a_ref_here, row, profile = _ingest(
+                date, master, r, looks, rules
+            )
             if shape is None:
                 shape = amp.shape
                 a_ref_ml = a_ref_here
                 if profile:
                     transform, crs = profile.get("transform"), profile.get("crs")
             elif amp.shape != shape:
-                raise ValueError(f"grid {amp.shape} differs from the stack's {shape}: not cropped identically")
+                raise ValueError(
+                    f"grid {amp.shape} differs from the stack's {shape}: not cropped identically"
+                )
             amps.append(amp)
             phases.append(phase)
             kept.append(date)
@@ -393,20 +486,36 @@ def build_stack(
     if not kept:
         raise RuntimeError(
             "No date could be used for the stack; see the report (stack.report is not available because "
-            "construction failed, so the reasons are:\n" + "\n".join(f"  {r['date']}: {r['status']}" for r in rows)
+            "construction failed, so the reasons are:\n"
+            + "\n".join(f"  {r['date']}: {r['status']}" for r in rows)
             + "\n). Do not continue to PS selection."
         )
     amp_arr = np.stack(amps).astype(np.float32)
     med = np.array([np.median(a) for a in amp_arr])
     target = float(np.median(med))
-    amp_arr *= (target / np.maximum(med, 1e-12))[:, None, None]  # radiometric balance across dates
+    amp_arr *= (target / np.maximum(med, 1e-12))[
+        :, None, None
+    ]  # radiometric balance across dates
     master_amp = None
     if a_ref_ml is not None:
-        master_amp = (a_ref_ml * target / max(float(np.median(a_ref_ml)), 1e-12)).astype(np.float32)
+        master_amp = (
+            a_ref_ml * target / max(float(np.median(a_ref_ml)), 1e-12)
+        ).astype(np.float32)
     out_transform = None
     if transform is not None and not getattr(transform, "is_identity", False):
         out_transform = transform * transform.__class__.scale(looks[1], looks[0])
-    return PSStack(amp_arr, np.stack(phases), kept, master, looks, report, master_amp, rejected, out_transform, crs)
+    return PSStack(
+        amp_arr,
+        np.stack(phases),
+        kept,
+        master,
+        looks,
+        report,
+        master_amp,
+        rejected,
+        out_transform,
+        crs,
+    )
 
 
 def build_ps_stack(
@@ -452,10 +561,16 @@ def build_ps_stack(
     if getattr(generator, "_chunk_size", None) is None:
         kw.setdefault("chunk_rows", 500)
     kw.setdefault("use_chunked_processing", True)
-    save_kw = {} if output_dir is None else dict(output_dir=output_dir, resume=resume, save_visualizations=False)
+    save_kw = (
+        {}
+        if output_dir is None
+        else dict(output_dir=output_dir, resume=resume, save_visualizations=False)
+    )
     for k in save_kw:
         kw.pop(k, None)
-    m_plat = _s1_platform_and_track(safe_zips[master])[0] if master in safe_zips else None
+    m_plat = (
+        _s1_platform_and_track(safe_zips[master])[0] if master in safe_zips else None
+    )
 
     def _gen():
         for d in sorted(slc_paths):
@@ -464,25 +579,41 @@ def build_ps_stack(
             if same_satellite_only and m_plat and d in safe_zips:
                 d_plat = _s1_platform_and_track(safe_zips[d])[0]
                 if d_plat and d_plat != m_plat:
-                    yield d, _Skipped(f"secondary is {d_plat}, master is {m_plat} (same_satellite_only)")
+                    yield d, _Skipped(
+                        f"secondary is {d_plat}, master is {m_plat} (same_satellite_only)"
+                    )
                     continue
             try:
                 with warnings.catch_warnings():
-                    warnings.simplefilter("ignore")  # reasons are recorded in the report, not repeated per pair
+                    warnings.simplefilter(
+                        "ignore"
+                    )  # reasons are recorded in the report, not repeated per pair
                     res = generator.process_pair(
-                        reference=slc_paths[master], secondary=slc_paths[d], dem=dem,
-                        reference_date=master, secondary_date=d,
-                        reference_safe_zip=safe_zips.get(master), secondary_safe_zip=safe_zips.get(d),
-                        reference_orbit_file=orbit_files.get(master), secondary_orbit_file=orbit_files.get(d),
-                        looks_azimuth=1, looks_range=1, apply_goldstein_filter=False,
-                        aoi_bbox=aoi_bbox, **save_kw, **kw,
+                        reference=slc_paths[master],
+                        secondary=slc_paths[d],
+                        dem=dem,
+                        reference_date=master,
+                        secondary_date=d,
+                        reference_safe_zip=safe_zips.get(master),
+                        secondary_safe_zip=safe_zips.get(d),
+                        reference_orbit_file=orbit_files.get(master),
+                        secondary_orbit_file=orbit_files.get(d),
+                        looks_azimuth=1,
+                        looks_range=1,
+                        apply_goldstein_filter=False,
+                        aoi_bbox=aoi_bbox,
+                        **save_kw,
+                        **kw,
                     )
             except MemoryError:
                 raise  # not a property of this date: stop here so the message reaches the user
             except Exception as exc:  # noqa: BLE001
                 # ProcessingError carries its stage; anything else is reported with its type so it is not mistaken for a rule
-                yield d, _Skipped(f"process_pair failed: {exc}" if hasattr(exc, "stage")
-                                  else f"process_pair failed with {type(exc).__name__}: {exc}")
+                yield d, _Skipped(
+                    f"process_pair failed: {exc}"
+                    if hasattr(exc, "stage")
+                    else f"process_pair failed with {type(exc).__name__}: {exc}"
+                )
                 continue
             yield d, res
             del res
@@ -499,9 +630,13 @@ class PSSelection:
 
     name: str
     mask: np.ndarray  # (h, w) bool
-    score: np.ndarray  # (h, w) float, higher = more PS-like (probability for a model, 1-ADI for ADI)
+    score: (
+        np.ndarray
+    )  # (h, w) float, higher = more PS-like (probability for a model, 1-ADI for ADI)
     params: Dict[str, Any] = field(default_factory=dict)
-    arrays: Dict[str, np.ndarray] = field(default_factory=dict)  # extra maps (for example the ADI map)
+    arrays: Dict[str, np.ndarray] = field(
+        default_factory=dict
+    )  # extra maps (for example the ADI map)
 
     @property
     def n_selected(self) -> int:
@@ -527,7 +662,12 @@ class ADISelector:
 
     name = "ADI"
 
-    def __init__(self, adi_threshold: float = 0.25, amplitude_percentile: float = 70.0, include_master: bool = True):
+    def __init__(
+        self,
+        adi_threshold: float = 0.25,
+        amplitude_percentile: float = 70.0,
+        include_master: bool = True,
+    ):
         self.adi_threshold = adi_threshold
         self.amplitude_percentile = amplitude_percentile
         self.include_master = include_master
@@ -537,31 +677,49 @@ class ADISelector:
 
         amp = stack.amplitude_with_master if self.include_master else stack.amplitude
         res = select_persistent_scatterers(
-            amp, adi_threshold=self.adi_threshold, amplitude_percentile=self.amplitude_percentile
+            amp,
+            adi_threshold=self.adi_threshold,
+            amplitude_percentile=self.amplitude_percentile,
         )
         return PSSelection(
-            self.name, np.asarray(res.ps_mask, bool), (1.0 - np.asarray(res.adi)).astype(np.float32),
-            {"adi_threshold": self.adi_threshold, "amplitude_percentile": self.amplitude_percentile,
-             "n_dates": int(amp.shape[0])},
-            {"adi": np.asarray(res.adi), "mean_amplitude": np.asarray(res.mean_amplitude)},
+            self.name,
+            np.asarray(res.ps_mask, bool),
+            (1.0 - np.asarray(res.adi)).astype(np.float32),
+            {
+                "adi_threshold": self.adi_threshold,
+                "amplitude_percentile": self.amplitude_percentile,
+                "n_dates": int(amp.shape[0]),
+            },
+            {
+                "adi": np.asarray(res.adi),
+                "mean_amplitude": np.asarray(res.mean_amplitude),
+            },
         )
 
 
-def select_ps(stack: PSStack, selectors: Sequence[PSSelector]) -> Dict[str, PSSelection]:
+def select_ps(
+    stack: PSStack, selectors: Sequence[PSSelector]
+) -> Dict[str, PSSelection]:
     """Run each selector on the stack; returns ``{selector.name: PSSelection}`` (names must be unique)."""
     out: Dict[str, PSSelection] = {}
     for s in selectors:
         sel = s.select(stack)
         if sel.mask.shape != stack.shape[1:]:
-            raise ValueError(f"selector {s.name!r} returned a mask of shape {sel.mask.shape}, stack is {stack.shape[1:]}")
+            raise ValueError(
+                f"selector {s.name!r} returned a mask of shape {sel.mask.shape}, stack is {stack.shape[1:]}"
+            )
         if sel.name in out:
             raise ValueError(f"two selectors are called {sel.name!r}")
         out[sel.name] = sel
     return out
 
 
-def compare_selections(stack: PSStack, selections: Mapping[str, PSSelection], reference: str = "ADI",
-                       sigma: float = 6.0):
+def compare_selections(
+    stack: PSStack,
+    selections: Mapping[str, PSSelection],
+    reference: str = "ADI",
+    sigma: float = 6.0,
+):
     """Per selection: how many pixels and how phase-stable they are, and how each differs from ``reference``.
 
     Stability is :func:`residual_phase_coherence` over the whole stack, with the smooth phase estimated from
@@ -574,26 +732,62 @@ def compare_selections(stack: PSStack, selections: Mapping[str, PSSelection], re
     """
     import pandas as pd
 
-    coh = residual_phase_coherence(stack.phase, stability_weights(stack.amplitude_with_master), sigma)
+    coh = residual_phase_coherence(
+        stack.phase, stability_weights(stack.amplitude_with_master), sigma
+    )
     ref = selections[reference].mask if reference in selections else None
     rows = []
     for name, s in selections.items():
         m = s.mask
-        rows.append({"selection": name, "n": int(m.sum()), "share_pct": round(100 * float(m.mean()), 3),
-                     "mean_residual_coherence": float(coh[m].mean()) if m.any() else np.nan,
-                     "median_residual_coherence": float(np.median(coh[m])) if m.any() else np.nan})
+        rows.append(
+            {
+                "selection": name,
+                "n": int(m.sum()),
+                "share_pct": round(100 * float(m.mean()), 3),
+                "mean_residual_coherence": float(coh[m].mean()) if m.any() else np.nan,
+                "median_residual_coherence": (
+                    float(np.median(coh[m])) if m.any() else np.nan
+                ),
+            }
+        )
         if ref is not None and name != reference:
-            for label, g in ((f"{name} added to {reference}", m & ~ref), (f"{name} dropped from {reference}", ref & ~m)):
-                rows.append({"selection": label, "n": int(g.sum()), "share_pct": round(100 * float(g.mean()), 3),
-                             "mean_residual_coherence": float(coh[g].mean()) if g.any() else np.nan,
-                             "median_residual_coherence": float(np.median(coh[g])) if g.any() else np.nan})
-    rows.append({"selection": "all pixels", "n": int(coh.size), "share_pct": 100.0,
-                 "mean_residual_coherence": float(coh.mean()), "median_residual_coherence": float(np.median(coh))})
+            for label, g in (
+                (f"{name} added to {reference}", m & ~ref),
+                (f"{name} dropped from {reference}", ref & ~m),
+            ):
+                rows.append(
+                    {
+                        "selection": label,
+                        "n": int(g.sum()),
+                        "share_pct": round(100 * float(g.mean()), 3),
+                        "mean_residual_coherence": (
+                            float(coh[g].mean()) if g.any() else np.nan
+                        ),
+                        "median_residual_coherence": (
+                            float(np.median(coh[g])) if g.any() else np.nan
+                        ),
+                    }
+                )
+    rows.append(
+        {
+            "selection": "all pixels",
+            "n": int(coh.size),
+            "share_pct": 100.0,
+            "mean_residual_coherence": float(coh.mean()),
+            "median_residual_coherence": float(np.median(coh)),
+        }
+    )
     return pd.DataFrame(rows).set_index("selection").round(3)
 
 
-def holdout_stability(stack: PSStack, selectors: Sequence[PSSelector], n_eval: int = 3, fraction: float = 0.06,
-                      sigma: float = 6.0, seed: int = 0):
+def holdout_stability(
+    stack: PSStack,
+    selectors: Sequence[PSSelector],
+    n_eval: int = 3,
+    fraction: float = 0.06,
+    sigma: float = 6.0,
+    seed: int = 0,
+):
     """Do selected pixels stay stable on dates the selector never saw?
 
     The last ``n_eval`` dates are held out. Each selector picks the top ``fraction`` of pixels by
@@ -609,12 +803,16 @@ def holdout_stability(stack: PSStack, selectors: Sequence[PSSelector], n_eval: i
 
     T = len(stack.dates)
     if n_eval < 3 or T - n_eval < 3:
-        raise ValueError(f"need at least 3 dates for selection and 3 held out; the stack has {T}")
+        raise ValueError(
+            f"need at least 3 dates for selection and 3 held out; the stack has {T}"
+        )
     sel_stack = stack.subset(stack.dates[: T - n_eval])
-    ev_phase = stack.phase[T - n_eval:]
+    ev_phase = stack.phase[T - n_eval :]
     h, w = stack.shape[1:]
     k = max(1, int(fraction * h * w))
-    wts = stability_weights(sel_stack.amplitude_with_master)  # from the selection dates only
+    wts = stability_weights(
+        sel_stack.amplitude_with_master
+    )  # from the selection dates only
     c_in = residual_phase_coherence(sel_stack.phase, wts, sigma)
     c_out = residual_phase_coherence(ev_phase, wts, sigma)
     rng = np.random.default_rng(seed)
@@ -622,17 +820,27 @@ def holdout_stability(stack: PSStack, selectors: Sequence[PSSelector], n_eval: i
     rnd[rng.choice(h * w, k, replace=False)] = True
     picks = {"random": rnd.reshape(h, w)}
     for s in selectors:
-        score = np.nan_to_num(s.select(sel_stack).score.ravel().astype(np.float64), nan=-np.inf)
+        score = np.nan_to_num(
+            s.select(sel_stack).score.ravel().astype(np.float64), nan=-np.inf
+        )
         m = np.zeros(h * w, bool)
         m[np.argsort(score)[-k:]] = True
         picks[s.name] = m.reshape(h, w)
     rows = {}
-    for name, m in picks.items():
-        nb = (ndimage.convolve(m.astype(int), np.ones((3, 3), int), mode="constant") - m)[m].mean()
-        rows[name] = {"n": int(m.sum()), "coherence_in_sample": c_in[m].mean(), "coherence_held_out": c_out[m].mean(),
-                      "neighbour_ratio": nb / max(8 * m.mean(), 1e-9)}
+    for name, m in picks.items():  # type: ignore[assignment]
+        nb = (
+            ndimage.convolve(m.astype(int), np.ones((3, 3), int), mode="constant") - m
+        )[m].mean()
+        rows[name] = {
+            "n": int(m.sum()),
+            "coherence_in_sample": c_in[m].mean(),
+            "coherence_held_out": c_out[m].mean(),
+            "neighbour_ratio": nb / max(8 * m.mean(), 1e-9),
+        }
     df = pd.DataFrame(rows).T
-    df["held_out_minus_random"] = df["coherence_held_out"] - df.loc["random", "coherence_held_out"]
+    df["held_out_minus_random"] = (
+        df["coherence_held_out"] - df.loc["random", "coherence_held_out"]
+    )
     return df.round(3)
 
 
@@ -646,9 +854,15 @@ def to_selection_result(selection: PSSelection, threshold: Optional[float] = Non
     return PSSelectionResult(
         adi=adi if adi is not None else np.full(shape, np.nan, np.float32),
         ps_mask=selection.mask,
-        mean_amplitude=mean_amp if mean_amp is not None else np.full(shape, np.nan, np.float32),
+        mean_amplitude=(
+            mean_amp if mean_amp is not None else np.full(shape, np.nan, np.float32)
+        ),
         n_candidates=selection.n_selected,
-        threshold_used=float(threshold if threshold is not None else selection.params.get("adi_threshold", np.nan)),
+        threshold_used=float(
+            threshold
+            if threshold is not None
+            else selection.params.get("adi_threshold", np.nan)
+        ),
     )
 
 
@@ -658,7 +872,15 @@ def export_points(stack: PSStack, selection: PSSelection, path: PathLike):
 
     r, c = np.nonzero(selection.mask)
     fr, fc = stack.pixel_to_full_resolution(r, c)
-    df = pd.DataFrame({"crop_row": fr, "crop_col": fc, "stack_row": r, "stack_col": c, "score": selection.score[r, c]})
+    df = pd.DataFrame(
+        {
+            "crop_row": fr,
+            "crop_col": fc,
+            "stack_row": r,
+            "stack_col": c,
+            "score": selection.score[r, c],
+        }
+    )
     if stack.transform is not None:
         x, y = stack.pixel_to_map(r, c)
         geographic = "4326" in str(stack.crs)
@@ -668,7 +890,20 @@ def export_points(stack: PSStack, selection: PSSelection, path: PathLike):
 
 
 __all__ = [
-    "PSStack", "PSSelection", "PSSelector", "ADISelector", "build_stack", "build_ps_stack", "select_ps",
-    "compare_selections", "holdout_stability", "residual_phase_coherence", "stability_weights", "choose_master",
-    "topo_phase_per_100m_relief", "to_selection_result", "export_points", "boxcar",
+    "PSStack",
+    "PSSelection",
+    "PSSelector",
+    "ADISelector",
+    "build_stack",
+    "build_ps_stack",
+    "select_ps",
+    "compare_selections",
+    "holdout_stability",
+    "residual_phase_coherence",
+    "stability_weights",
+    "choose_master",
+    "topo_phase_per_100m_relief",
+    "to_selection_result",
+    "export_points",
+    "boxcar",
 ]

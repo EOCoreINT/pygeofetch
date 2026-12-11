@@ -726,10 +726,12 @@ class SLCExtractor:
                 col_off_clamped = max(0, int(math.floor(col_off)))
                 row_off_clamped = max(0, int(math.floor(row_off)))
                 width_clamped = min(
-                    int(math.ceil(col_off + width)) - col_off_clamped, src.width - col_off_clamped
+                    int(math.ceil(col_off + width)) - col_off_clamped,
+                    src.width - col_off_clamped,
                 )
                 height_clamped = min(
-                    int(math.ceil(row_off + height)) - row_off_clamped, src.height - row_off_clamped
+                    int(math.ceil(row_off + height)) - row_off_clamped,
+                    src.height - row_off_clamped,
                 )
 
                 if width_clamped <= 0 or height_clamped <= 0:
@@ -806,7 +808,9 @@ class SLCExtractor:
         """
         return self._find_subswaths(Path(zip_path))
 
-    def locate(self, zip_path: Union[str, Path], lon: float, lat: float) -> List["SwathLocation"]:
+    def locate(
+        self, zip_path: Union[str, Path], lon: float, lat: float
+    ) -> List["SwathLocation"]:
         """Where a lon/lat point falls in each sub-swath of an SLC .SAFE zip (configured polarisation).
 
         Reads only the measurement TIFFs' ground control points (no pixel data). Sub-swaths whose GCPs cannot be
@@ -820,10 +824,14 @@ class SLCExtractor:
             except Exception as exc:  # unreadable member: say so, keep the others
                 logger.warning("Could not locate the point in %s: %s", member, exc)
                 continue
-            out.append(SwathLocation(swath=self._swath_label(member), member=member, **loc))
+            out.append(
+                SwathLocation(swath=self._swath_label(member), member=member, **loc)
+            )
         return out
 
-    def swath_containing(self, zip_path: Union[str, Path], lon: float, lat: float) -> Optional[str]:
+    def swath_containing(
+        self, zip_path: Union[str, Path], lon: float, lat: float
+    ) -> Optional[str]:
         """The sub-swath label ("IW1", "IW2", ...) that contains the point, or None if none does.
 
         When two sub-swaths overlap at the point, the one where it lies farthest from the image's left and right
@@ -949,7 +957,9 @@ class SwathLocation:
         return min(self.col, self.shape[1] - 1 - self.col)
 
 
-def locate_in_swath(path: Union[str, Path], lon: float, lat: float, n_nearest: int = 12) -> Dict[str, Any]:
+def locate_in_swath(
+    path: Union[str, Path], lon: float, lat: float, n_nearest: int = 12
+) -> Dict[str, Any]:
     """Row and column of a lon/lat point in a GCP-referenced image (e.g. a Sentinel-1 measurement TIFF).
 
     An affine model is fitted to the ``n_nearest`` ground control points closest to the point, so the position is
@@ -979,8 +989,12 @@ def locate_in_swath(path: Union[str, Path], lon: float, lat: float, n_nearest: i
     a = np.column_stack([xy[order], np.ones(order.size)])
     coef, *_ = np.linalg.lstsq(a, rc[order], rcond=None)
     row, col = (np.array([lon, lat, 1.0]) @ coef).tolist()
-    return {"row": row, "col": col, "shape": shape,
-            "inside": bool(0 <= row <= shape[0] - 1 and 0 <= col <= shape[1] - 1)}
+    return {
+        "row": row,
+        "col": col,
+        "shape": shape,
+        "inside": bool(0 <= row <= shape[0] - 1 and 0 <= col <= shape[1] - 1),
+    }
 
 
 def subset_continuous_raster(

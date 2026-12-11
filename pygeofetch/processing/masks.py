@@ -19,8 +19,14 @@ import numpy as np
 logger = logging.getLogger(__name__)
 
 NODATA = 255
-_OPS = {">": operator.gt, ">=": operator.ge, "<": operator.lt, "<=": operator.le,
-        "==": operator.eq, "!=": operator.ne}
+_OPS = {
+    ">": operator.gt,
+    ">=": operator.ge,
+    "<": operator.lt,
+    "<=": operator.le,
+    "==": operator.eq,
+    "!=": operator.ne,
+}
 
 
 def _write(arr, grid, output, tags=None):
@@ -28,10 +34,22 @@ def _write(arr, grid, output, tags=None):
 
     out = Path(output)
     out.parent.mkdir(parents=True, exist_ok=True)
-    with rasterio.open(out, "w", driver="GTiff", height=grid.shape[0], width=grid.shape[1],
-                       count=1, dtype=arr.dtype, crs=grid.crs, transform=grid.transform,
-                       nodata=NODATA if arr.dtype == np.uint8 else float("nan"), tiled=True,
-                       blockxsize=256, blockysize=256, compress="deflate") as dst:
+    with rasterio.open(
+        out,
+        "w",
+        driver="GTiff",
+        height=grid.shape[0],
+        width=grid.shape[1],
+        count=1,
+        dtype=arr.dtype,
+        crs=grid.crs,
+        transform=grid.transform,
+        nodata=NODATA if arr.dtype == np.uint8 else float("nan"),
+        tiled=True,
+        blockxsize=256,
+        blockysize=256,
+        compress="deflate",
+    ) as dst:
         dst.write(arr, 1)
         if tags:
             dst.update_tags(**tags)
@@ -44,8 +62,10 @@ def _record(out, op, params, inputs, meta):
 
     return _provenance.record(
         ProcessingResult(success=True, operation=op, output_path=out, metadata=meta),
-        f"masks.{op}", parameters=params,
-        inputs=[(r, Path(p)) for r, p in inputs if p is not None])
+        f"masks.{op}",
+        parameters=params,
+        inputs=[(r, Path(p)) for r, p in inputs if p is not None],
+    )
 
 
 def slope(dem, output, *, like=None):
@@ -74,18 +94,25 @@ def slope(dem, output, *, like=None):
         lat = np.radians(t.f + (np.arange(rows) + 0.5) * t.e)
         w = np.sqrt(1 - e2 * np.sin(lat) ** 2)
         dx = (a / w * np.cos(lat) * np.radians(abs(t.a)))[:, None]
-        dy = a * (1 - e2) / w ** 3 * np.radians(abs(t.e))
+        dy = a * (1 - e2) / w**3 * np.radians(abs(t.e))
         dy = dy[:, None]
     else:
         dx, dy = abs(t.a), abs(t.e)
     gy, gx = np.gradient(z)
     deg = np.degrees(np.arctan(np.hypot(gx / dx, gy / dy))).astype(np.float32)
     out = _write(deg, grid, output, {"UNITS": "degrees", "QUANTITY": "slope"})
-    return _record(out, "slope", {}, [("dem", dem)],
-                   {"max_deg": float(np.nanmax(deg)) if np.isfinite(deg).any() else None})
+    return _record(
+        out,
+        "slope",
+        {},
+        [("dem", dem)],
+        {"max_deg": float(np.nanmax(deg)) if np.isfinite(deg).any() else None},
+    )
 
 
-def from_layer(layer, output, op: str, value, *, like=None, values: Optional[Sequence] = None):
+def from_layer(
+    layer, output, op: str, value, *, like=None, values: Optional[Sequence] = None
+):
     """
     Mask (1 excluded) where ``layer op value`` (e.g. slope ``">"`` 10, GSW
     occurrence ``">="`` 80), or where ``layer`` is one of ``values`` (e.g.
@@ -107,8 +134,13 @@ def from_layer(layer, output, op: str, value, *, like=None, values: Optional[Seq
         rule = f"{op} {value}"
     arr = np.where(ok, hit, NODATA).astype(np.uint8)
     out = _write(arr, grid, output, {"RULE": rule})
-    return _record(out, "from_layer", {"rule": rule}, [("layer", layer)],
-                   {"excluded_pixels": int((arr == 1).sum()), "rule": rule})
+    return _record(
+        out,
+        "from_layer",
+        {"rule": rule},
+        [("layer", layer)],
+        {"excluded_pixels": int((arr == 1).sum()), "rule": rule},
+    )
 
 
 def sea(output, *, like, water, dem=None, max_height_m: float = 2.0):
@@ -133,8 +165,13 @@ def sea(output, *, like, water, dem=None, max_height_m: float = 2.0):
     edge = np.unique(np.r_[lab[0], lab[-1], lab[:, 0], lab[:, -1]])
     arr = np.isin(lab, edge[edge > 0]).astype(np.uint8)
     out = _write(arr, grid, output, {"RULE": "edge-connected low water"})
-    return _record(out, "sea", {"max_height_m": max_height_m}, [("water", water), ("dem", dem)],
-                   {"sea_pixels": int(arr.sum())})
+    return _record(
+        out,
+        "sea",
+        {"max_height_m": max_height_m},
+        [("water", water), ("dem", dem)],
+        {"sea_pixels": int(arr.sum())},
+    )
 
 
 def mask_report(masks: dict, like, *, valid=None, output_csv=None):
@@ -168,9 +205,15 @@ def mask_report(masks: dict, like, *, valid=None, output_csv=None):
         alone = float(area[m].sum())
         gone = gone | m
         cum = float(area[gone].sum())
-        rows.append({"mask": name, "removed_km2": round(alone, 4),
-                     "removed_pct": round(100 * alone / total, 3),
-                     "cumulative_km2": round(cum, 4), "cumulative_pct": round(100 * cum / total, 3)})
+        rows.append(
+            {
+                "mask": name,
+                "removed_km2": round(alone, 4),
+                "removed_pct": round(100 * alone / total, 3),
+                "cumulative_km2": round(cum, 4),
+                "cumulative_pct": round(100 * cum / total, 3),
+            }
+        )
 
     if valid is not None:
         v, _ = read_on_grid(Path(valid), grid, input_scale="categorical")
@@ -179,8 +222,15 @@ def mask_report(masks: dict, like, *, valid=None, output_csv=None):
         m, _ = read_on_grid(Path(path), grid, input_scale="categorical")
         add(name, np.isfinite(m) & (m != 0) & (m != NODATA))
     obs = total - float(area[gone].sum())
-    rows.append({"mask": "observable", "removed_km2": None, "removed_pct": None,
-                 "cumulative_km2": round(obs, 4), "cumulative_pct": round(100 * obs / total, 3)})
+    rows.append(
+        {
+            "mask": "observable",
+            "removed_km2": None,
+            "removed_pct": None,
+            "cumulative_km2": round(obs, 4),
+            "cumulative_pct": round(100 * obs / total, 3),
+        }
+    )
     if output_csv is not None:
         out = Path(output_csv)
         out.parent.mkdir(parents=True, exist_ok=True)

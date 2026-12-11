@@ -16,20 +16,37 @@ def _zip(path, payload: bytes) -> None:
 
 
 def _validate(path):
-    return AdaptiveDownloader._validate_downloaded_file(object.__new__(AdaptiveDownloader), path)
+    return AdaptiveDownloader._validate_downloaded_file(
+        object.__new__(AdaptiveDownloader), path
+    )
 
 
 @pytest.fixture
 def payload() -> bytes:
-    rng = random.Random(1)  # text-like, so the whole member is Huffman-coded (no stored blocks)
-    words = [b"alpha", b"beta", b"gamma", b"delta", b"sar", b"insar", b"burst", b"orbit"]
+    rng = random.Random(
+        1
+    )  # text-like, so the whole member is Huffman-coded (no stored blocks)
+    words = [
+        b"alpha",
+        b"beta",
+        b"gamma",
+        b"delta",
+        b"sar",
+        b"insar",
+        b"burst",
+        b"orbit",
+    ]
     return b" ".join(rng.choice(words) for _ in range(60_000))
 
 
 def _corrupt(path, offset: int) -> None:
     raw = bytearray(path.read_bytes())
-    start = 30 + len("data.bin")  # local file header + name: the compressed data begins here
-    raw[start + offset : start + offset + 4096] = random.Random(offset).randbytes(4096)  # 4 kB, as in E3b
+    start = 30 + len(
+        "data.bin"
+    )  # local file header + name: the compressed data begins here
+    raw[start + offset : start + offset + 4096] = random.Random(offset).randbytes(
+        4096
+    )  # 4 kB, as in E3b
     path.write_bytes(bytes(raw))
 
 
