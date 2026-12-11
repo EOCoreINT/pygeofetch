@@ -221,13 +221,14 @@ backend not wired in; P1.5 test fallout resolved by declaring the synthetic data
 | 3.5 Composites in linear power, Quegan–Yu, max extent, persistence; `preprocess.composite` domain + grid fix | DONE | `b94b56f` | `tests/test_multitemporal.py` |
 | 3.6 Mask cleanup: MMU (true ground area), morphology, nodata-aware | DONE | `d92cfd9` | `tests/test_cleanup.py` |
 | 3.1 Flood classification v2 (classes, auto thresholds, dual-pol, ratio, layover/shadow) | DONE | `9a11170` | `tests/test_flood_classify.py` (16-look event: flood 99.7/100 % R/P) |
-| 3.3 Masks (permanent water, land cover, HAND) / 3.4 ancillary fetchers | OPEN | — | needs data-source decisions |
+| 3.3/3.4 Ancillary layers (GSW, WorldCover, HAND) and flood masks | DONE | `fc32bbc` | `tests/test_ancillary.py` (offline tiles) |
 
 Suite after P1: 986 passed, 2 skipped, the same 5 pre-existing failures (§0).
 Suite after 2.1: 1016 passed, 2 skipped, the same 5 pre-existing failures.
 Suite after 2.3: 1047 passed, 6 skipped (live/real-data opt-ins), the same 5 pre-existing failures.
 Suite after 2.5: 1061 passed, 6 skipped, the same 5 pre-existing failures.
 Suite after 3.1: 1127 passed, 6 skipped, the same 5 pre-existing failures.
+Suite after 3.4: 1134 passed, 7 skipped, the same 5 pre-existing failures.
 
 ### Behaviour changes users will see
 
@@ -265,6 +266,9 @@ Suite after 3.1: 1127 passed, 6 skipped, the same 5 pre-existing failures.
 - **Shadow in gamma0_T**: values are kept where the simulated area is at least 2% of A_beta, so
   shadowed pixels can carry values; use the mask. Full scenes at 10 m need about 7 GB of
   temporary disk and on the order of 20 minutes.
+- **Deferred real-data checks (P3):** flood_classify on a real event against a reference map;
+  the live ancillary tiles (only headers checked, `PYGEOFETCH_LIVE_TESTS=1`); `hand_max_m` and
+  `reference_water_min` defaults (15 m, 80 %) are common starting values, not tuned.
 - **P3 validated on synthetic scenes only** (speckle simulated as gamma intensities). Split-based
   thresholds are 0.4–0.6 % of the scene above the oracle error, because speckle in dB is not
   Gaussian. Flood v2 needs despeckled input: raw 4-look change detection loses ~10 % of the flood.
