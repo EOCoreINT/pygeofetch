@@ -524,6 +524,7 @@ class GRDExtractor:
         Returns:
             Path to the verified COG, or None on failure (see logged errors).
         """
+        
         import rasterio
         import rasterio.shutil
 
@@ -573,8 +574,12 @@ class GRDExtractor:
                 with rasterio.open(geo, "r+") as ds:
                     ds.update_tags(**tags)
                 rasterio.shutil.copy(
-                    geo, partial, driver="COG", compress="DEFLATE",
-                    predictor="YES", blocksize=512,
+                    geo, 
+                    partial, 
+                    driver="COG", 
+                    compress="DEFLATE",
+                    predictor="YES", 
+                    blocksize=512,
                     overview_resampling="AVERAGE",
                 )
 
