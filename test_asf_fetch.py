@@ -88,7 +88,7 @@ def main() -> int:
     try:
         import pygeofetch
         import pygeofetch.providers.alaska_satellite_facility as asf_module
-    except Exception as exc:  # e.g. pygeofetch 2.7.3.4.1 needs shapely at import
+    except Exception as exc:  # e.g. pygeofetch 2.7.3.8.1 needs shapely at import
         fail(f"cannot import pygeofetch: {exc!r}  (try: pip install shapely)")
         return 1
     source = inspect.getsource(asf_module)

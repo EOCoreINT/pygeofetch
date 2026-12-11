@@ -1,6 +1,6 @@
 # AUDIT — SNAP/GEE-free Sentinel-1 GRD hazard-mapping workflow
 
-Audited: working tree on `main` (HEAD `cc910e5`, package version `2.7.3.6`, uncommitted
+Audited: working tree on `main` (HEAD `cc910e5`, package version `2.7.3.8`, uncommitted
 version-bump edits present and untouched). Every finding below was read in the current
 source, not taken from the wheel. Line numbers refer to the current working tree.
 
@@ -260,7 +260,7 @@ Suite after 5.2 + extensions: 1190 passed, 7 skipped, the same 5 pre-existing fa
   multisensor modules do not write them yet. Every later P2–P6 step uses `provenance.record`.
 - **CHANGELOG**: not updated — `CHANGELOG.md` and `docs/project/changelog.md` carry the user's
   uncommitted edits. The user's `CHANGELOG.md` edit appears to be a blind replace of `2.7.3.4`
-  with `2.7.3.6` that also rewrote historical release entries; to review before committing.
+  with `2.7.3.8` that also rewrote historical release entries; to review before committing.
 - **Translations**: `docs/locale/*/known-issues.po` still contain the removed coherence entry.
 - **CFAR** (`bright_target_detection_pipeline`): background window statistics still include
   nodata (only the output label was fixed in 1.3).
