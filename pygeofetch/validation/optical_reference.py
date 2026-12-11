@@ -32,9 +32,19 @@ SCL_MASK = (0, 1, 3, 8, 9, 10, 11)
 SCL_WATER = 6
 
 
-def water_reference(green, other, output, *, index: str = "mndwi", threshold="auto",
-                    scl=None, scl_mask: Sequence[int] = SCL_MASK, offset: float = 0.0,
-                    like=None, tile: int = 100):
+def water_reference(
+    green,
+    other,
+    output,
+    *,
+    index: str = "mndwi",
+    threshold="auto",
+    scl=None,
+    scl_mask: Sequence[int] = SCL_MASK,
+    offset: float = 0.0,
+    like=None,
+    tile: int = 100,
+):
     """
     Water mask (1 water, 0 land, 255 no data) from Sentinel-2 bands.
 
@@ -79,28 +89,61 @@ def water_reference(green, other, output, *, index: str = "mndwi", threshold="au
         except T.NotBimodalError as exc:
             raise T.NotBimodalError(
                 f"no automatic water threshold ({exc}); pass threshold=0.0 or another "
-                "value") from None
+                "value"
+            ) from None
         thr, source = r.threshold, "split-based"
     else:
         thr, source = float(threshold), "given"
     out_arr = np.where(valid, (idx > thr).astype(np.uint8), NODATA).astype(np.uint8)
     out = Path(output)
     out.parent.mkdir(parents=True, exist_ok=True)
-    with rasterio.open(out, "w", driver="GTiff", height=grid.shape[0], width=grid.shape[1],
-                       count=1, dtype="uint8", crs=grid.crs, transform=grid.transform,
-                       nodata=NODATA, tiled=True, blockxsize=256, blockysize=256,
-                       compress="deflate") as dst:
+    with rasterio.open(
+        out,
+        "w",
+        driver="GTiff",
+        height=grid.shape[0],
+        width=grid.shape[1],
+        count=1,
+        dtype="uint8",
+        crs=grid.crs,
+        transform=grid.transform,
+        nodata=NODATA,
+        tiled=True,
+        blockxsize=256,
+        blockysize=256,
+        compress="deflate",
+    ) as dst:
         dst.write(out_arr, 1)
-        dst.update_tags(INDEX=index, THRESHOLD=f"{thr:.4f}", CLASSES="1 water, 0 land, 255 no data")
-    meta = {"index": index, "threshold": thr, "threshold_source": source,
-            "water_fraction": float((out_arr == 1).sum() / max(valid.sum(), 1)),
-            "valid_fraction": float(valid.mean()), "scl_masked_pixels": scl_masked,
-            "offset": offset}
+        dst.update_tags(
+            INDEX=index, THRESHOLD=f"{thr:.4f}", CLASSES="1 water, 0 land, 255 no data"
+        )
+    meta = {
+        "index": index,
+        "threshold": thr,
+        "threshold_source": source,
+        "water_fraction": float((out_arr == 1).sum() / max(valid.sum(), 1)),
+        "valid_fraction": float(valid.mean()),
+        "scl_masked_pixels": scl_masked,
+        "offset": offset,
+    }
     return _provenance.record(
-        ProcessingResult(success=True, operation="water_reference", input_path=Path(green),
-                         output_path=out, metadata=meta),
+        ProcessingResult(
+            success=True,
+            operation="water_reference",
+            input_path=Path(green),
+            output_path=out,
+            metadata=meta,
+        ),
         "validation.water_reference",
-        parameters={"index": index, "threshold": threshold, "offset": offset,
-                    "scl_mask": list(scl_mask)},
-        inputs=[(r, Path(p)) for r, p in (("green", green), ("other", other), ("scl", scl))
-                if p is not None])
+        parameters={
+            "index": index,
+            "threshold": threshold,
+            "offset": offset,
+            "scl_mask": list(scl_mask),
+        },
+        inputs=[
+            (r, Path(p))
+            for r, p in (("green", green), ("other", other), ("scl", scl))
+            if p is not None
+        ],
+    )

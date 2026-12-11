@@ -52,8 +52,12 @@ class ThresholdResult:
     diagnostics: dict = field(default_factory=dict)
 
     def as_dict(self) -> dict:
-        return {"threshold": self.threshold, "method": self.method,
-                "n_samples": self.n_samples, **self.diagnostics}
+        return {
+            "threshold": self.threshold,
+            "method": self.method,
+            "n_samples": self.n_samples,
+            **self.diagnostics,
+        }
 
 
 def _clean(values) -> np.ndarray:
@@ -103,8 +107,12 @@ def otsu(values, bins: int = 256, value_range: Optional[tuple] = None) -> float:
     return float(edges[k + 1])  # class 0: values below this edge
 
 
-def kittler_illingworth(values, bins: int = 256, value_range: Optional[tuple] = None,
-                        min_fraction: float = 0.01) -> float:
+def kittler_illingworth(
+    values,
+    bins: int = 256,
+    value_range: Optional[tuple] = None,
+    min_fraction: float = 0.01,
+) -> float:
     """
     Minimum-error threshold (Kittler & Illingworth 1986): minimises
     ``J(t) = 1 + 2 [P1 ln s1 + P2 ln s2] - 2 [P1 ln P1 + P2 ln P2]`` over the
@@ -122,11 +130,15 @@ def kittler_illingworth(values, bins: int = 256, value_range: Optional[tuple] = 
     with np.errstate(divide="ignore", invalid="ignore"):
         mu1 = s1 / (p1 * n)
         mu2 = (tot - s1) / (p2 * n)
-        var1 = q1 / (p1 * n) - mu1 ** 2
-        var2 = (totq - q1) / (p2 * n) - mu2 ** 2
+        var1 = q1 / (p1 * n) - mu1**2
+        var2 = (totq - q1) / (p2 * n) - mu2**2
         bw2 = (c[1] - c[0]) ** 2 / 12.0  # floor: one bin's quantisation variance
         var1, var2 = np.maximum(var1, bw2), np.maximum(var2, bw2)
-        J = 1 + (p1 * np.log(var1) + p2 * np.log(var2)) - 2 * (p1 * np.log(p1) + p2 * np.log(p2))
+        J = (
+            1
+            + (p1 * np.log(var1) + p2 * np.log(var2))
+            - 2 * (p1 * np.log(p1) + p2 * np.log(p2))
+        )
     ok = (p1 >= min_fraction) & (p2 >= min_fraction) & np.isfinite(J)
     ok[-1] = False
     if not ok.any():
@@ -135,8 +147,9 @@ def kittler_illingworth(values, bins: int = 256, value_range: Optional[tuple] = 
     return float(edges[_plateau_centre(J, best_is_max=False) + 1])
 
 
-def gaussian_mixture(values, iterations: int = 100, tol: float = 1e-7,
-                     bins: int = 256) -> dict:
+def gaussian_mixture(
+    values, iterations: int = 100, tol: float = 1e-7, bins: int = 256
+) -> dict:
     """
     Two-component Gaussian mixture by EM on the values' histogram (``bins``
     bins: cost independent of the number of values), started from the Otsu
@@ -176,9 +189,15 @@ def gaussian_mixture(values, iterations: int = 100, tol: float = 1e-7,
         prev = ll
     i, j = np.argsort(mu)
     d = float(np.sqrt(2.0) * abs(mu[j] - mu[i]) / np.sqrt(sd[i] ** 2 + sd[j] ** 2))
-    return {"weight_low": float(w[i]), "mean_low": float(mu[i]), "std_low": float(sd[i]),
-            "weight_high": float(w[j]), "mean_high": float(mu[j]), "std_high": float(sd[j]),
-            "ashman_d": d}
+    return {
+        "weight_low": float(w[i]),
+        "mean_low": float(mu[i]),
+        "std_low": float(sd[i]),
+        "weight_high": float(w[j]),
+        "mean_high": float(mu[j]),
+        "std_high": float(sd[j]),
+        "ashman_d": d,
+    }
 
 
 def class_statistics(values, threshold: float) -> dict:
@@ -190,10 +209,15 @@ def class_statistics(values, threshold: float) -> dict:
     if a.size < 2 or b.size < 2:
         return {"ashman_d": 0.0, "fraction_low": a.size / v.size}
     m1, m2, s1, s2 = a.mean(), b.mean(), a.std(), b.std()
-    d = float(np.sqrt(2.0) * abs(m2 - m1) / np.sqrt(s1 ** 2 + s2 ** 2 + 1e-30))
-    return {"ashman_d": d, "mean_low": float(m1), "mean_high": float(m2),
-            "std_low": float(s1), "std_high": float(s2),
-            "fraction_low": float(a.size / v.size)}
+    d = float(np.sqrt(2.0) * abs(m2 - m1) / np.sqrt(s1**2 + s2**2 + 1e-30))
+    return {
+        "ashman_d": d,
+        "mean_low": float(m1),
+        "mean_high": float(m2),
+        "std_low": float(s1),
+        "std_high": float(s2),
+        "fraction_low": float(a.size / v.size),
+    }
 
 
 def _apply(method, v, bins):
@@ -250,17 +274,29 @@ def bimodality(values, bins: int = 256) -> dict:
         raise ValueError("need at least 4 values")
     mix = gaussian_mixture(v, bins=bins)
     m, sd = v.mean(), v.std()
-    skew = float(((v - m) ** 3).mean() / sd ** 3) if sd > 0 else 0.0
-    kurt = float(((v - m) ** 4).mean() / sd ** 4 - 3) if sd > 0 else 0.0
-    bc = (skew ** 2 + 1) / (kurt + 3 * (n - 1) ** 2 / ((n - 2) * (n - 3)))
+    skew = float(((v - m) ** 3).mean() / sd**3) if sd > 0 else 0.0
+    kurt = float(((v - m) ** 4).mean() / sd**4 - 3) if sd > 0 else 0.0
+    bc = (skew**2 + 1) / (kurt + 3 * (n - 1) ** 2 / ((n - 2) * (n - 3)))
     minor = float(min(mix["weight_low"], 1 - mix["weight_low"]))
     d = float(mix["ashman_d"])
-    return {"ashman_d": d, "minor_weight": minor, "bimodality_coefficient": float(bc),
-            "admissible": bool(isfinite(d) and d > 2 and minor >= 0.1), "mixture": mix}
+    return {
+        "ashman_d": d,
+        "minor_weight": minor,
+        "bimodality_coefficient": float(bc),
+        "admissible": bool(isfinite(d) and d > 2 and minor >= 0.1),
+        "mixture": mix,
+    }
 
 
-def threshold(values, method: str = "ki", bins: int = 256, *, k: float = 1.0,
-              spread: str = "low", **split_kw) -> ThresholdResult:
+def threshold(
+    values,
+    method: str = "ki",
+    bins: int = 256,
+    *,
+    k: float = 1.0,
+    spread: str = "low",
+    **split_kw,
+) -> ThresholdResult:
     """Threshold of an array (NaN ignored) by ``"otsu"``, ``"ki"``,
     ``"otsu_kstd"`` (``k``, ``spread``) or ``"split"``."""
     if method == "split":
@@ -280,16 +316,29 @@ def bayes_threshold(mixture: dict, prior_low: float) -> float:
     m1, s1 = mixture["mean_low"], mixture["std_low"]
     m2, s2 = mixture["mean_high"], mixture["std_high"]
     x = np.linspace(m1, m2, 4001)
-    d = (np.log(prior_low / s1) - 0.5 * ((x - m1) / s1) ** 2
-         - np.log((1 - prior_low) / s2) + 0.5 * ((x - m2) / s2) ** 2)
+    d = (
+        np.log(prior_low / s1)
+        - 0.5 * ((x - m1) / s1) ** 2
+        - np.log((1 - prior_low) / s2)
+        + 0.5 * ((x - m2) / s2) ** 2
+    )
     cross = np.nonzero(np.diff(np.sign(d)) != 0)[0]
     return float(x[cross[0]] if cross.size else x[np.argmin(np.abs(d))])
 
 
-def split_based(image, valid=None, *, tile: int = 100, method: str = "ki",
-                prior: str = "scene", min_valid: float = 0.9, min_ashman_d: float = 2.0,
-                min_fraction: float = 0.1, max_tiles: int = 20,
-                bins: int = 256) -> ThresholdResult:
+def split_based(
+    image,
+    valid=None,
+    *,
+    tile: int = 100,
+    method: str = "ki",
+    prior: str = "scene",
+    min_valid: float = 0.9,
+    min_ashman_d: float = 2.0,
+    min_fraction: float = 0.1,
+    max_tiles: int = 20,
+    bins: int = 256,
+) -> ThresholdResult:
     """
     Threshold from the clearly bimodal tiles of a 2-D image.
 
@@ -313,7 +362,11 @@ def split_based(image, valid=None, *, tile: int = 100, method: str = "ki",
     img = np.asarray(image, dtype=np.float64)
     if img.ndim != 2:
         raise ValueError("split_based needs a 2-D image")
-    ok = np.isfinite(img) if valid is None else (np.asarray(valid, bool) & np.isfinite(img))
+    ok = (
+        np.isfinite(img)
+        if valid is None
+        else (np.asarray(valid, bool) & np.isfinite(img))
+    )
     candidates = []
     h, w = img.shape
     step = max(tile // 2, 1)  # half-overlapping, so some tile straddles every edge
@@ -321,10 +374,10 @@ def split_based(image, valid=None, *, tile: int = 100, method: str = "ki",
     cols = range(0, w - tile + 1, step)
     for r in rows:
         for c in cols:
-            m = ok[r:r + tile, c:c + tile]
+            m = ok[r : r + tile, c : c + tile]
             if m.mean() < min_valid:
                 continue
-            v = img[r:r + tile, c:c + tile][m]
+            v = img[r : r + tile, c : c + tile][m]
             try:
                 st = gaussian_mixture(v, bins=64)
             except NotBimodalError:
@@ -337,11 +390,16 @@ def split_based(image, valid=None, *, tile: int = 100, method: str = "ki",
         raise NotBimodalError(
             f"none of {n_tiles} tiles of {tile} px is bimodal (Ashman's D >= {min_ashman_d}, "
             f"both classes >= {min_fraction:.0%}); the scene may hold no water, or the tile "
-            "size may not suit it")
+            "size may not suit it"
+        )
     candidates.sort(reverse=True)
     chosen = candidates[:max_tiles]
-    pooled = np.concatenate([img[r:r + tile, c:c + tile][ok[r:r + tile, c:c + tile]]
-                             for _, r, c in chosen])
+    pooled = np.concatenate(
+        [
+            img[r : r + tile, c : c + tile][ok[r : r + tile, c : c + tile]]
+            for _, r, c in chosen
+        ]
+    )
     t = t_pooled = _apply(method, pooled, bins)
     mix = gaussian_mixture(pooled)
     scene_vals = img[ok]
@@ -355,9 +413,18 @@ def split_based(image, valid=None, *, tile: int = 100, method: str = "ki",
                 break
             t = t_new
     diag = class_statistics(pooled, t)
-    diag.update(ashman_d_mixture=mix["ashman_d"], pooled_threshold=t_pooled, prior=prior,
-                scene_fraction_low=fraction)
-    diag.update(tiles_bimodal=len(candidates), tiles_used=len(chosen), tiles_total=n_tiles,
-                tile_px=tile, pooled_method=method,
-                tiles=[[int(r), int(c), round(float(d), 3)] for d, r, c in chosen])
+    diag.update(
+        ashman_d_mixture=mix["ashman_d"],
+        pooled_threshold=t_pooled,
+        prior=prior,
+        scene_fraction_low=fraction,
+    )
+    diag.update(
+        tiles_bimodal=len(candidates),
+        tiles_used=len(chosen),
+        tiles_total=n_tiles,
+        tile_px=tile,
+        pooled_method=method,
+        tiles=[[int(r), int(c), round(float(d), 3)] for d, r, c in chosen],
+    )
     return ThresholdResult(t, "split", int(pooled.size), diag)

@@ -32,7 +32,9 @@ from typing import Any, Dict, List, Optional
 class ProcessingError(ValueError):
     """A processing step that was asked for failed. ``stage`` names the step; the cause is chained."""
 
-    def __init__(self, stage: str, message: str, details: Optional[Dict[str, Any]] = None):
+    def __init__(
+        self, stage: str, message: str, details: Optional[Dict[str, Any]] = None
+    ):
         super().__init__(f"[{stage}] {message}")
         self.stage = stage
         self.reason = message
@@ -89,17 +91,21 @@ class UnwrapDependencyError(UnwrapError):
 @dataclass
 class StageRecord:
     stage: str
-    status: str                      # "ok" | "skipped" | "failed"
+    status: str  # "ok" | "skipped" | "failed"
     detail: str = ""
     data: Dict[str, Any] = field(default_factory=dict)
 
 
 # thresholds taken from the ESA TOPSAR guide and the engines named above; each is a parameter, not a constant
-AZIMUTH_COREG_REQUIREMENT_PX = 0.001      # ESA: azimuth coregistration better than 0.001 samples (< 3 deg phase error)
-BURST_SYNC_REQUIREMENT_MS = 5.0           # ESA: burst synchronisation better than 5 ms
-MIN_COREG_GCPS = 6                        # CoregistrationQuality.is_reliable default
-MAX_COREG_RMS_PX = 1.0                    # CoregistrationQuality.is_reliable default
-ESD_COHERENCE_NOTE = 0.2                  # gate used by the ESD overlap estimator here (ISCE2 uses 0.85)
+AZIMUTH_COREG_REQUIREMENT_PX = (
+    0.001  # ESA: azimuth coregistration better than 0.001 samples (< 3 deg phase error)
+)
+BURST_SYNC_REQUIREMENT_MS = 5.0  # ESA: burst synchronisation better than 5 ms
+MIN_COREG_GCPS = 6  # CoregistrationQuality.is_reliable default
+MAX_COREG_RMS_PX = 1.0  # CoregistrationQuality.is_reliable default
+ESD_COHERENCE_NOTE = (
+    0.2  # gate used by the ESD overlap estimator here (ISCE2 uses 0.85)
+)
 
 
 @dataclass
@@ -114,7 +120,9 @@ class QualityRecord:
     def ok(self, stage: str, detail: str = "", **data) -> None:
         self.stages.append(StageRecord(stage, "ok", detail, data))
 
-    def skipped(self, stage: str, detail: str, flag: Optional[str] = None, **data) -> None:
+    def skipped(
+        self, stage: str, detail: str, flag: Optional[str] = None, **data
+    ) -> None:
         self.stages.append(StageRecord(stage, "skipped", detail, data))
         if flag:
             self.flags.append(flag)
@@ -148,6 +156,13 @@ class QualityRecord:
             "grade": self.grade,
             "flags": list(self.flags),
             "on_error": self.on_error,
-            "stages": [{"stage": s.stage, "status": s.status, "detail": s.detail, **({"data": s.data} if s.data else {})}
-                       for s in self.stages],
+            "stages": [
+                {
+                    "stage": s.stage,
+                    "status": s.status,
+                    "detail": s.detail,
+                    **({"data": s.data} if s.data else {}),
+                }
+                for s in self.stages
+            ],
         }

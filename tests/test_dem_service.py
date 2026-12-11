@@ -27,8 +27,10 @@ from pygeofetch.processing.dem import (  # noqa: E402
 )
 from pygeofetch.processing.provenance import read_sidecar  # noqa: E402
 
-LIVE = pytest.mark.skipif(os.environ.get("PYGEOFETCH_LIVE_TESTS") != "1",
-                          reason="set PYGEOFETCH_LIVE_TESTS=1 to run network tests")
+LIVE = pytest.mark.skipif(
+    os.environ.get("PYGEOFETCH_LIVE_TESTS") != "1",
+    reason="set PYGEOFETCH_LIVE_TESTS=1 to run network tests",
+)
 
 GRES = 1.0  # synthetic geoid node spacing, degrees
 
@@ -45,12 +47,23 @@ def geoid_grid(tmp_path):
     lats = 90.0 - GRES * np.arange(int(180 / GRES) + 1)
     lo, la = np.meshgrid(lons, lats)
     path = tmp_path / geoid.EGM2008_GRID
-    with rasterio.open(path, "w", driver="GTiff", width=lons.size, height=lats.size,
-                       count=1, dtype="float32", crs="EPSG:4979",
-                       transform=from_origin(-180 - GRES / 2, 90 + GRES / 2, GRES, GRES)) as d:
+    with rasterio.open(
+        path,
+        "w",
+        driver="GTiff",
+        width=lons.size,
+        height=lats.size,
+        count=1,
+        dtype="float32",
+        crs="EPSG:4979",
+        transform=from_origin(-180 - GRES / 2, 90 + GRES / 2, GRES, GRES),
+    ) as d:
         d.write(n_true(lo, la).astype("float32"), 1)
-        d.update_tags(TYPE="VERTICAL_OFFSET_GEOGRAPHIC_TO_VERTICAL",
-                      target_crs_epsg_code="3855", AREA_OR_POINT="Point")
+        d.update_tags(
+            TYPE="VERTICAL_OFFSET_GEOGRAPHIC_TO_VERTICAL",
+            target_crs_epsg_code="3855",
+            AREA_OR_POINT="Point",
+        )
     return path
 
 
@@ -86,8 +99,17 @@ def _tiles(tmp_path, cells, lon_res=None):
         lats = lat0 + 1 - TRES * np.arange(n)
         lo, la = np.meshgrid(lons, lats)
         tr = Affine(rx, 0, lon0 - rx / 2, 0, -TRES, lat0 + 1 + TRES / 2)
-        with rasterio.open(d / f"{name}.tif", "w", driver="GTiff", width=m, height=n,
-                           count=1, dtype="float32", crs="EPSG:4326", transform=tr) as t:
+        with rasterio.open(
+            d / f"{name}.tif",
+            "w",
+            driver="GTiff",
+            width=m,
+            height=n,
+            count=1,
+            dtype="float32",
+            crs="EPSG:4326",
+            transform=tr,
+        ) as t:
             t.write(plane(lo, la).astype("float32"), 1)
     return str(d / "{name}.tif")
 
@@ -105,7 +127,8 @@ class TestGeoid:
 
     def test_nodes_are_exact_and_longitude_wraps(self, geoid_grid):
         assert geoid.geoid_undulation(10.0, 40.0, geoid_grid) == pytest.approx(
-            n_true(10.0, 40.0), abs=1e-4)
+            n_true(10.0, 40.0), abs=1e-4
+        )
         east = geoid.geoid_undulation(179.5, 10.0, geoid_grid)
         west = geoid.geoid_undulation(-180.5, 10.0, geoid_grid)
         assert east == pytest.approx(west, abs=1e-6)
@@ -127,7 +150,10 @@ class TestGeoid:
         assert geoid.find_geoid_grid() == proj / geoid.EGM2008_GRID
         monkeypatch.setenv("PYGEOFETCH_GEOID", str(geoid_grid))
         assert geoid.find_geoid_grid() == geoid_grid
-        assert geoid.find_geoid_grid(proj / geoid.EGM2008_GRID) == proj / geoid.EGM2008_GRID
+        assert (
+            geoid.find_geoid_grid(proj / geoid.EGM2008_GRID)
+            == proj / geoid.EGM2008_GRID
+        )
 
     def test_offline_raises_clearly(self):
         with pytest.raises(geoid.GeoidUnavailableError, match="geoid_path"):
@@ -168,8 +194,11 @@ def test_tile_names():
     assert copernicus_tile_name(50, 19) == "Copernicus_DSM_COG_10_N50_00_E019_00_DEM"
     assert copernicus_tile_name(-1, -1) == "Copernicus_DSM_COG_10_S01_00_W001_00_DEM"
     assert copernicus_tiles((19.5, 49.5, 20.5, 50.5)) == [
-        copernicus_tile_name(49, 19), copernicus_tile_name(49, 20),
-        copernicus_tile_name(50, 19), copernicus_tile_name(50, 20)]
+        copernicus_tile_name(49, 19),
+        copernicus_tile_name(49, 20),
+        copernicus_tile_name(50, 19),
+        copernicus_tile_name(50, 20),
+    ]
     with pytest.raises(ValueError, match="antimeridian"):
         copernicus_tiles((179.5, 0, -179.5, 1))
 
@@ -177,7 +206,7 @@ def test_tile_names():
 def _read(path):
     with rasterio.open(path) as s:
         t = s.transform
-        rows, cols = np.mgrid[0:s.height, 0:s.width]
+        rows, cols = np.mgrid[0 : s.height, 0 : s.width]
         lon = t.c + (cols + 0.5) * t.a
         lat = t.f + (rows + 0.5) * t.e
         return s.read(1).astype(float), lon, lat, s.tags()
@@ -188,8 +217,14 @@ class TestDem:
 
     def test_orthometric_mosaic_is_exact_across_tiles(self, tmp_path):
         url = _tiles(tmp_path, [(49, 19), (49, 20), (50, 19), (50, 20)])
-        r = DEMService().get(self.BBOX, tmp_path / "o.tif", height="orthometric",
-                             resolution_deg=1 / 240, buffer_deg=0, tile_url=url)
+        r = DEMService().get(
+            self.BBOX,
+            tmp_path / "o.tif",
+            height="orthometric",
+            resolution_deg=1 / 240,
+            buffer_deg=0,
+            tile_url=url,
+        )
         assert r.success, r.error
         h, lon, lat, tags = _read(r.output_path)
         assert np.max(np.abs(h - plane(lon, lat))) < 1e-2
@@ -198,10 +233,17 @@ class TestDem:
 
     def test_latitude_band_boundary_is_continuous(self, tmp_path):
         # longitude spacing changes at 50°N, as in GLO-30; rows still align
-        url = _tiles(tmp_path, [(49, 19), (49, 20), (50, 19), (50, 20)],
-                     lon_res={50: 1.0 / 80})
-        r = DEMService().get(self.BBOX, tmp_path / "b.tif", height="orthometric",
-                             resolution_deg=1 / 240, buffer_deg=0, tile_url=url)
+        url = _tiles(
+            tmp_path, [(49, 19), (49, 20), (50, 19), (50, 20)], lon_res={50: 1.0 / 80}
+        )
+        r = DEMService().get(
+            self.BBOX,
+            tmp_path / "b.tif",
+            height="orthometric",
+            resolution_deg=1 / 240,
+            buffer_deg=0,
+            tile_url=url,
+        )
         assert r.success, r.error
         h, lon, lat, _ = _read(r.output_path)
         err = np.abs(h - plane(lon, lat))
@@ -212,8 +254,14 @@ class TestDem:
 
     def test_ellipsoidal_adds_geoid(self, tmp_path, geoid_grid):
         url = _tiles(tmp_path, [(49, 19), (49, 20), (50, 19), (50, 20)])
-        r = DEMService().get(self.BBOX, tmp_path / "e.tif", resolution_deg=1 / 240,
-                             buffer_deg=0, tile_url=url, geoid_path=geoid_grid)
+        r = DEMService().get(
+            self.BBOX,
+            tmp_path / "e.tif",
+            resolution_deg=1 / 240,
+            buffer_deg=0,
+            tile_url=url,
+            geoid_path=geoid_grid,
+        )
         assert r.success, r.error
         h, lon, lat, tags = _read(r.output_path)
         expected = plane(lon, lat) + geoid.geoid_undulation(lon, lat, geoid_grid)
@@ -226,17 +274,36 @@ class TestDem:
 
     def test_missing_tile_is_sea_level_and_listed(self, tmp_path):
         url = _tiles(tmp_path, [(49, 19), (50, 19), (50, 20)])  # no N49 E020
-        r = DEMService().get(self.BBOX, tmp_path / "m.tif", height="orthometric",
-                             resolution_deg=1 / 240, buffer_deg=0, tile_url=url)
+        r = DEMService().get(
+            self.BBOX,
+            tmp_path / "m.tif",
+            height="orthometric",
+            resolution_deg=1 / 240,
+            buffer_deg=0,
+            tile_url=url,
+        )
         assert r.success, r.error
         h, lon, lat, _ = _read(r.output_path)
         sea = (lon > 20) & (lat < 50)
         assert np.all(h[sea] == 0.0)
-        assert np.max(np.abs(h[(lon < 19.99) | (lat > 50.01)]
-                             - plane(lon, lat)[(lon < 19.99) | (lat > 50.01)])) < 1e-2
+        assert (
+            np.max(
+                np.abs(
+                    h[(lon < 19.99) | (lat > 50.01)]
+                    - plane(lon, lat)[(lon < 19.99) | (lat > 50.01)]
+                )
+            )
+            < 1e-2
+        )
         assert r.metadata["sea_filled_tiles"] == [copernicus_tile_name(49, 20)]
-        r = DEMService().get(self.BBOX, tmp_path / "m2.tif", height="orthometric",
-                             missing="error", buffer_deg=0, tile_url=url)
+        r = DEMService().get(
+            self.BBOX,
+            tmp_path / "m2.tif",
+            height="orthometric",
+            missing="error",
+            buffer_deg=0,
+            tile_url=url,
+        )
         assert not r.success and "N49_00_E020" in r.error
 
     def test_bad_arguments(self, tmp_path):
@@ -248,11 +315,22 @@ class TestDem:
         h0 = np.full((20, 30), 250.0)
         h0[0, 0] = -9999
         tr = from_origin(500000, 5540000, 30, 30)  # UTM 34N, ~50°N 21°E
-        with rasterio.open(src, "w", driver="GTiff", width=30, height=20, count=1,
-                           dtype="float32", crs="EPSG:32634", transform=tr,
-                           nodata=-9999) as d:
+        with rasterio.open(
+            src,
+            "w",
+            driver="GTiff",
+            width=30,
+            height=20,
+            count=1,
+            dtype="float32",
+            crs="EPSG:32634",
+            transform=tr,
+            nodata=-9999,
+        ) as d:
             d.write(h0.astype("float32"), 1)
-        r = DEMService().to_ellipsoidal(src, tmp_path / "utm_e.tif", geoid_path=geoid_grid)
+        r = DEMService().to_ellipsoidal(
+            src, tmp_path / "utm_e.tif", geoid_path=geoid_grid
+        )
         assert r.success, r.error
         from pyproj import Transformer
 
@@ -284,8 +362,12 @@ def test_live_mosaic_matches_tiles_across_seams(tmp_path):
     from scipy.ndimage import map_coordinates
 
     url = "/vsicurl/https://copernicus-dem-30m.s3.amazonaws.com/{n}/{n}.tif"
-    r = DEMService().get((20.2, 49.99, 20.3, 50.01), tmp_path / "b.tif",
-                         height="orthometric", buffer_deg=0)
+    r = DEMService().get(
+        (20.2, 49.99, 20.3, 50.01),
+        tmp_path / "b.tif",
+        height="orthometric",
+        buffer_deg=0,
+    )
     assert r.success, r.error
     h, lon, lat, _ = _read(r.output_path)
     north = rasterio.open(url.format(n=copernicus_tile_name(50, 20)))
@@ -297,10 +379,18 @@ def test_live_mosaic_matches_tiles_across_seams(tmp_path):
         row = (t.f - la) / src.res[1] - 0.5
         cols = (lons - t.c) / src.res[0] - 0.5
         r0, c0 = int(np.floor(row)), int(np.floor(cols.min()))
-        win = src.read(1, window=Window(c0, r0, int(np.ceil(cols.max())) - c0 + 2,
-                                        min(2, src.height - r0)))
-        return map_coordinates(win.astype(float), [np.full_like(cols, row - r0), cols - c0],
-                               order=1, mode="nearest")
+        win = src.read(
+            1,
+            window=Window(
+                c0, r0, int(np.ceil(cols.max())) - c0 + 2, min(2, src.height - r0)
+            ),
+        )
+        return map_coordinates(
+            win.astype(float),
+            [np.full_like(cols, row - r0), cols - c0],
+            order=1,
+            mode="nearest",
+        )
 
     for i, la in enumerate(lat[:, 0]):
         if la > 50 + TRES_GLO:
@@ -319,8 +409,12 @@ TRES_GLO = 1.0 / 3600
 
 @LIVE
 def test_live_copernicus_tile_window(tmp_path):
-    r = DEMService().get((19.98, 49.98, 20.02, 50.02), tmp_path / "d.tif",
-                         height="orthometric", buffer_deg=0)
+    r = DEMService().get(
+        (19.98, 49.98, 20.02, 50.02),
+        tmp_path / "d.tif",
+        height="orthometric",
+        buffer_deg=0,
+    )
     assert r.success, r.error
     assert len(r.metadata["tiles"]) == 4
     h, *_ = _read(r.output_path)
@@ -337,9 +431,19 @@ def test_client_and_cli(tmp_path, geoid_grid):
     url = _tiles(tmp_path, [(50, 20)])
     os.environ["PYGEOFETCH_COPDEM_URL"] = url
     try:
-        res = CliRunner().invoke(cli, ["dem", "get", "--bbox", "20.2,50.2,20.4,50.4",
-                                       "-o", str(tmp_path / "c.tif"),
-                                       "--geoid-path", str(geoid_grid)])
+        res = CliRunner().invoke(
+            cli,
+            [
+                "dem",
+                "get",
+                "--bbox",
+                "20.2,50.2,20.4,50.4",
+                "-o",
+                str(tmp_path / "c.tif"),
+                "--geoid-path",
+                str(geoid_grid),
+            ],
+        )
     finally:
         del os.environ["PYGEOFETCH_COPDEM_URL"]
     assert res.exit_code == 0, res.output

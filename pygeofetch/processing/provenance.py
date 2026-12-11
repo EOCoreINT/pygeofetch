@@ -181,8 +181,14 @@ def write_sidecar(
     return path
 
 
-def record(result: Any, operation: str, parameters=None, inputs=None,
-           ancillary=None, extra_outputs=None) -> Any:
+def record(
+    result: Any,
+    operation: str,
+    parameters=None,
+    inputs=None,
+    ancillary=None,
+    extra_outputs=None,
+) -> Any:
     """
     Write the sidecar for a successful ProcessingResult, never raising.
 
@@ -194,8 +200,9 @@ def record(result: Any, operation: str, parameters=None, inputs=None,
     if not getattr(result, "success", False) or out is None:
         return result
     try:
-        path = write_sidecar(out, operation, parameters, inputs, ancillary,
-                             extra_outputs)
+        path = write_sidecar(
+            out, operation, parameters, inputs, ancillary, extra_outputs
+        )
         if path is not None:
             result.metadata["provenance"] = str(path)
     except Exception as exc:  # noqa: BLE001 — provenance must not fail a step

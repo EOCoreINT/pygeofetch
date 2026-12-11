@@ -51,16 +51,22 @@ import numpy as np
 logger = logging.getLogger(__name__)
 
 NOT_FLOODED, FLOOD, PERMANENT, INCREASE, DISAGREE, NODATA = 0, 1, 2, 3, 4, 255
-CLASSES = {NOT_FLOODED: "not flooded", FLOOD: "open flood water",
-           PERMANENT: "permanent water", INCREASE: "backscatter increase",
-           DISAGREE: "VV/VH disagree", NODATA: "no data"}
+CLASSES = {
+    NOT_FLOODED: "not flooded",
+    FLOOD: "open flood water",
+    PERMANENT: "permanent water",
+    INCREASE: "backscatter increase",
+    DISAGREE: "VV/VH disagree",
+    NODATA: "no data",
+}
 
 
 def _db_on_grid(path, grid, input_scale, op):
     from pygeofetch.sar.multitemporal import read_power_stack
 
-    stack, _, scales, align = read_power_stack([path], input_scale=input_scale, like=grid,
-                                               op=op)
+    stack, _, scales, align = read_power_stack(
+        [path], input_scale=input_scale, like=grid, op=op
+    )
     p = stack[0]
     with np.errstate(divide="ignore", invalid="ignore"):
         return np.where(p > 0, 10 * np.log10(p), np.nan), scales[0], align[0]
@@ -76,10 +82,14 @@ def _auto(values_db, given, tile, what):
         r = T.split_based(values_db, tile=tile)
     except T.NotBimodalError as exc:
         raise T.NotBimodalError(
-            f"{what}: no automatic threshold ({exc}). Pass a threshold in dB.") from None
-    return r.threshold, {"source": "split-based", "threshold_db": r.threshold,
-                         "tiles_used": r.diagnostics["tiles_used"],
-                         "ashman_d": r.diagnostics.get("ashman_d_mixture")}
+            f"{what}: no automatic threshold ({exc}). Pass a threshold in dB."
+        ) from None
+    return r.threshold, {
+        "source": "split-based",
+        "threshold_db": r.threshold,
+        "tiles_used": r.diagnostics["tiles_used"],
+        "ashman_d": r.diagnostics.get("ashman_d_mixture"),
+    }
 
 
 def _combine(a, b, how):
@@ -185,8 +195,9 @@ def flood_classify(
         dark_vv, t_vv = dark_of(post_db, threshold_db, "post_vv")
     post_vh_db = None
     if use_vh:
-        post_vh_db, _, alignment["post_vh"] = _db_on_grid(Path(post_vh), grid, input_scale,
-                                                          "flood_classify")
+        post_vh_db, _, alignment["post_vh"] = _db_on_grid(
+            Path(post_vh), grid, input_scale, "flood_classify"
+        )
         valid &= np.isfinite(post_vh_db)
         dark_vh, t_vh = dark_of(post_vh_db, threshold_vh_db, "post_vh")
     dark_post = _combine(dark_vv, dark_vh, combine) if use_vv else dark_vh
@@ -194,8 +205,9 @@ def flood_classify(
     classes = np.full(post_db.shape, NOT_FLOODED, np.uint8)
     ratio_vv = None
     if pre is not None:
-        pre_db, _, alignment["pre"] = _db_on_grid(Path(pre), grid, input_scale,
-                                                  "flood_classify")
+        pre_db, _, alignment["pre"] = _db_on_grid(
+            Path(pre), grid, input_scale, "flood_classify"
+        )
         valid &= np.isfinite(pre_db)
         ratio_vv = post_db - pre_db
 
@@ -210,15 +222,20 @@ def flood_classify(
                 thr[name] = {"source": "split-based", "threshold_db": r.threshold}
                 return img_db < r.threshold
             except T.NotBimodalError:
-                thr[name] = {"source": "post-event threshold (pre-event image has no "
-                                       "separable water)", "threshold_db": t_post}
+                thr[name] = {
+                    "source": "post-event threshold (pre-event image has no "
+                    "separable water)",
+                    "threshold_db": t_post,
+                }
                 return img_db < t_post
 
         def decrease_of(ratio, given, name):
             t, info = _auto(ratio, given, tile, name)
             if t >= 0:
-                raise ValueError(f"{name}: change threshold {t:.2f} dB is not a decrease; "
-                                 "pass a negative change threshold")
+                raise ValueError(
+                    f"{name}: change threshold {t:.2f} dB is not a decrease; "
+                    "pass a negative change threshold"
+                )
             thr[name] = info
             return ratio < t, ratio
 
@@ -229,8 +246,9 @@ def flood_classify(
         if use_vh:
             if pre_vh is None:
                 raise ValueError("dual-polarisation change detection needs pre_vh")
-            pre_vh_db, _, alignment["pre_vh"] = _db_on_grid(Path(pre_vh), grid, input_scale,
-                                                            "flood_classify")
+            pre_vh_db, _, alignment["pre_vh"] = _db_on_grid(
+                Path(pre_vh), grid, input_scale, "flood_classify"
+            )
             valid &= np.isfinite(pre_vh_db)
             dark_pre_vh = pre_dark(pre_vh_db, threshold_vh_db, t_vh, "pre_vh")
             dec_vh, _ = decrease_of(post_vh_db - pre_vh_db, change_vh_db, "change_vh")
@@ -242,13 +260,13 @@ def flood_classify(
         classes[dark_post & dark_pre] = PERMANENT
         classes[dark_post & ~dark_pre & decrease] = FLOOD
         if disagreement and use_vv and use_vh:
-            f_vv = dark_vv & ~dark_pre_vv & dec_vv
-            f_vh = dark_vh & ~dark_pre_vh & dec_vh
+            f_vv = dark_vv & ~dark_pre_vv & dec_vv  # type: ignore[operator]
+            f_vh = dark_vh & ~dark_pre_vh & dec_vh  # type: ignore[operator]
             classes[(f_vv ^ f_vh) & (classes != PERMANENT)] = DISAGREE
         ratio_vh = post_vh_db - pre_vh_db if use_vh else None
         if detect_increase:
             rise = ratio_vv if use_vv else post_vh_db - pre_vh_db
-            classes[(rise > increase_db) & ~dark_post] = INCREASE
+            classes[(rise > increase_db) & ~dark_post] = INCREASE  # type: ignore[operator]
             thr["increase"] = {"source": "given", "threshold_db": float(increase_db)}
     else:
         if detect_increase:
@@ -256,10 +274,12 @@ def flood_classify(
         classes[dark_post] = FLOOD
         ratio_vh = None
         if disagreement and use_vv and use_vh:
-            classes[dark_vv ^ dark_vh] = DISAGREE
+            classes[dark_vv ^ dark_vh] = DISAGREE  # type: ignore[operator]
 
     if disagreement and not (use_vv and use_vh):
-        raise ValueError("disagreement needs both polarisations (post_vh, combine not 'vv'/'vh')")
+        raise ValueError(
+            "disagreement needs both polarisations (post_vh, combine not 'vv'/'vh')"
+        )
 
     masked = 0
     if layover_shadow_mask is not None:
@@ -275,13 +295,20 @@ def flood_classify(
         valid &= ~ex_bad
     classes[~valid] = NODATA
     if hand is not None:
-        hv, _ = read_on_grid(Path(hand), grid, resampling="bilinear", input_scale="linear")
+        hv, _ = read_on_grid(
+            Path(hand), grid, resampling="bilinear", input_scale="linear"
+        )
         high = (classes == FLOOD) & np.isfinite(hv) & (hv > hand_max_m)
         classes[high] = NOT_FLOODED
         applied["hand_removed_pixels"] = int(high.sum())
     if reference_water is not None:
         rw, _ = read_on_grid(Path(reference_water), grid, input_scale="categorical")
-        perm = (classes == FLOOD) & np.isfinite(rw) & (rw >= reference_water_min) & (rw <= 100)
+        perm = (
+            (classes == FLOOD)
+            & np.isfinite(rw)
+            & (rw >= reference_water_min)
+            & (rw <= 100)
+        )
         classes[perm] = PERMANENT
         applied["reference_water_pixels"] = int(perm.sum())
 
@@ -295,14 +322,26 @@ def flood_classify(
                 continue
             m = np.where(classes == NODATA, 255, (classes == cls).astype(np.uint8))
             cleaned, cleanup[CLASSES[cls]] = minimum_mapping_unit(
-                m, min_area_m2, transform=grid.transform, crs=grid.crs)
+                m, min_area_m2, transform=grid.transform, crs=grid.crs
+            )
             classes[(classes == cls) & (cleaned == 0)] = NOT_FLOODED
 
     out = Path(output)
     out.parent.mkdir(parents=True, exist_ok=True)
-    prof = dict(driver="GTiff", height=grid.shape[0], width=grid.shape[1], count=1,
-                dtype="uint8", crs=grid.crs, transform=grid.transform, nodata=NODATA,
-                tiled=True, blockxsize=256, blockysize=256, compress="deflate")
+    prof = dict(
+        driver="GTiff",
+        height=grid.shape[0],
+        width=grid.shape[1],
+        count=1,
+        dtype="uint8",
+        crs=grid.crs,
+        transform=grid.transform,
+        nodata=NODATA,
+        tiled=True,
+        blockxsize=256,
+        blockysize=256,
+        compress="deflate",
+    )
     legend = ", ".join(f"{k} {v}" for k, v in CLASSES.items())
     with rasterio.open(out, "w", **prof) as dst:
         dst.write(classes, 1)
@@ -310,15 +349,17 @@ def flood_classify(
     extra = []
     if ratio_output is not None and ratio_vv is not None:
         rp = Path(ratio_output)
-        with rasterio.open(rp, "w", **dict(prof, dtype="float32", nodata=float("nan"),
-                                           predictor=3)) as dst:
+        with rasterio.open(
+            rp, "w", **dict(prof, dtype="float32", nodata=float("nan"), predictor=3)
+        ) as dst:
             dst.write(np.where(valid, ratio_vv, np.nan).astype(np.float32), 1)
             dst.update_tags(UNITS="dB", QUANTITY="10 log10(post / pre)")
         extra.append(rp)
     if ratio_vh_output is not None and ratio_vh is not None:
         rp = Path(ratio_vh_output)
-        with rasterio.open(rp, "w", **dict(prof, dtype="float32", nodata=float("nan"),
-                                           predictor=3)) as dst:
+        with rasterio.open(
+            rp, "w", **dict(prof, dtype="float32", nodata=float("nan"), predictor=3)
+        ) as dst:
             dst.write(np.where(valid, ratio_vh, np.nan).astype(np.float32), 1)
             dst.update_tags(UNITS="dB", QUANTITY="10 log10(post / pre), VH")
         extra.append(rp)
@@ -328,44 +369,95 @@ def flood_classify(
     area = ground_areas(grid.transform, grid.crs, grid.shape)
     counts = {CLASSES[k]: int((classes == k).sum()) for k in CLASSES}
     areas_km2 = {CLASSES[k]: float(area[classes == k].sum() / 1e6) for k in CLASSES}
-    meta = {"classes": counts, "area_km2": areas_km2, "thresholds": thr, "combine": combine,
-            "alignment": alignment, "input_scale": post_scale,
-            "layover_shadow_masked_pixels": masked, "mmu": cleanup, "masks": applied,
-            "ratio_output": str(ratio_output) if ratio_output is not None and ratio_vv is not None
-            else None,
-            "ratio_vh_output": str(ratio_vh_output) if ratio_vh_output is not None
-            and ratio_vh is not None else None,
-            "no_data_km2": areas_km2["no data"],
-            "disagreement": disagreement}
-    logger.info("Flood classification: %.3f km² flood, %.3f km² permanent water → %s",
-                areas_km2["open flood water"], areas_km2["permanent water"], out.name)
+    meta = {
+        "classes": counts,
+        "area_km2": areas_km2,
+        "thresholds": thr,
+        "combine": combine,
+        "alignment": alignment,
+        "input_scale": post_scale,
+        "layover_shadow_masked_pixels": masked,
+        "mmu": cleanup,
+        "masks": applied,
+        "ratio_output": (
+            str(ratio_output)
+            if ratio_output is not None and ratio_vv is not None
+            else None
+        ),
+        "ratio_vh_output": (
+            str(ratio_vh_output)
+            if ratio_vh_output is not None and ratio_vh is not None
+            else None
+        ),
+        "no_data_km2": areas_km2["no data"],
+        "disagreement": disagreement,
+    }
+    logger.info(
+        "Flood classification: %.3f km² flood, %.3f km² permanent water → %s",
+        areas_km2["open flood water"],
+        areas_km2["permanent water"],
+        out.name,
+    )
 
     from pygeofetch.processing import provenance as _provenance
     from pygeofetch.processing.base import ProcessingResult
 
-    inputs = [("post", post)] + [(r, Path(p)) for r, p in (
-        ("pre", pre), ("post_vh", post_vh), ("pre_vh", pre_vh),
-        ("layover_shadow_mask", layover_shadow_mask), ("hand", hand),
-        ("reference_water", reference_water), ("exclusion_mask", exclusion_mask))
-        if p is not None]
+    inputs = [("post", post)] + [
+        (r, Path(p))
+        for r, p in (
+            ("pre", pre),
+            ("post_vh", post_vh),
+            ("pre_vh", pre_vh),
+            ("layover_shadow_mask", layover_shadow_mask),
+            ("hand", hand),
+            ("reference_water", reference_water),
+            ("exclusion_mask", exclusion_mask),
+        )
+        if p is not None
+    ]
     return _provenance.record(
-        ProcessingResult(success=True, operation="flood_classify", input_path=post,
-                         output_path=out, metadata=meta),
+        ProcessingResult(
+            success=True,
+            operation="flood_classify",
+            input_path=post,
+            output_path=out,
+            metadata=meta,
+        ),
         "sar.flood_classify",
-        parameters={"threshold_db": threshold_db, "threshold_vh_db": threshold_vh_db,
-                    "change_db": change_db, "change_vh_db": change_vh_db, "combine": combine,
-                    "detect_increase": detect_increase, "increase_db": increase_db,
-                    "min_area_m2": min_area_m2, "tile": tile, "hand_max_m": hand_max_m,
-                    "disagreement": disagreement,
-                    "reference_water_min": reference_water_min},
-        inputs=inputs, ancillary={"thresholds": thr}, extra_outputs=extra)
+        parameters={
+            "threshold_db": threshold_db,
+            "threshold_vh_db": threshold_vh_db,
+            "change_db": change_db,
+            "change_vh_db": change_vh_db,
+            "combine": combine,
+            "detect_increase": detect_increase,
+            "increase_db": increase_db,
+            "min_area_m2": min_area_m2,
+            "tile": tile,
+            "hand_max_m": hand_max_m,
+            "disagreement": disagreement,
+            "reference_water_min": reference_water_min,
+        },
+        inputs=inputs,
+        ancillary={"thresholds": thr},
+        extra_outputs=extra,
+    )
 
 
-def flood_sensitivity(post, pre=None, *, change_db: Sequence = (-2.0, -3.0, -4.0),
-                      absolute_db: Sequence = (-15.0, -17.0, -20.0),
-                      auto: Sequence = ("otsu", "otsu_kstd", "ki", "split"), k: float = 1.0,
-                      spread: str = "low", exclude: Sequence = (), output_csv=None,
-                      input_scale: Optional[str] = None, tile: int = 100):
+def flood_sensitivity(
+    post,
+    pre=None,
+    *,
+    change_db: Sequence = (-2.0, -3.0, -4.0),
+    absolute_db: Sequence = (-15.0, -17.0, -20.0),
+    auto: Sequence = ("otsu", "otsu_kstd", "ki", "split"),
+    k: float = 1.0,
+    spread: str = "low",
+    exclude: Sequence = (),
+    output_csv=None,
+    input_scale: Optional[str] = None,
+    tile: int = 100,
+):
     """
     Flooded area under many thresholds, to show how much the result depends
     on the choice (one rule per row, nothing else changes):
@@ -410,13 +502,22 @@ def flood_sensitivity(post, pre=None, *, change_db: Sequence = (-2.0, -3.0, -4.0
 
     def row(family, method, thr, flooded, note=""):
         km2 = float(area[flooded & valid].sum()) if flooded is not None else None
-        rows.append({"family": family, "method": method,
-                     "threshold_db": None if thr is None else round(float(thr), 3),
-                     "flooded_km2": None if km2 is None else round(km2, 4),
-                     "pct_of_grid": None if km2 is None else round(100 * km2 / total, 3),
-                     "pct_of_observable": None if km2 is None or observable == 0
-                     else round(100 * km2 / observable, 3),
-                     "unobservable_pct": round(unobs, 3), "note": note})
+        rows.append(
+            {
+                "family": family,
+                "method": method,
+                "threshold_db": None if thr is None else round(float(thr), 3),
+                "flooded_km2": None if km2 is None else round(km2, 4),
+                "pct_of_grid": None if km2 is None else round(100 * km2 / total, 3),
+                "pct_of_observable": (
+                    None
+                    if km2 is None or observable == 0
+                    else round(100 * km2 / observable, 3)
+                ),
+                "unobservable_pct": round(unobs, 3),
+                "note": note,
+            }
+        )
 
     def new_water(t):
         return (post_db < t) & ((pre_db >= t) if pre_db is not None else True)
@@ -445,9 +546,16 @@ def flood_sensitivity(post, pre=None, *, change_db: Sequence = (-2.0, -3.0, -4.0
             note = "global histogram not bimodal enough (see bimodality)"
         row("auto", m, t, new_water(t), note)
     got = [r["flooded_km2"] for r in rows if r["flooded_km2"] is not None]
-    spread_km2 = {"min": min(got), "max": max(got), "range": max(got) - min(got),
-                  "relative_range": (max(got) - min(got)) / max(np.median(got), 1e-12)} if got \
+    spread_km2 = (
+        {
+            "min": min(got),
+            "max": max(got),
+            "range": max(got) - min(got),
+            "relative_range": (max(got) - min(got)) / max(np.median(got), 1e-12),
+        }
+        if got
         else None
+    )
     if output_csv is not None:
         out = Path(output_csv)
         out.parent.mkdir(parents=True, exist_ok=True)
@@ -455,9 +563,19 @@ def flood_sensitivity(post, pre=None, *, change_db: Sequence = (-2.0, -3.0, -4.0
             w = csv.DictWriter(f, fieldnames=list(rows[0]))
             w.writeheader()
             w.writerows(rows)
-    meta = {"rows": rows, "spread_km2": spread_km2, "grid_km2": total,
-            "observable_km2": observable, "unobservable_pct": unobs,
-            "bimodality": {k_: v for k_, v in bim.items() if k_ != "mixture"},
-            "n_methods": len(rows)}
-    return ProcessingResult(success=True, operation="flood_sensitivity", input_path=post,
-                            output_path=Path(output_csv) if output_csv else None, metadata=meta)
+    meta = {
+        "rows": rows,
+        "spread_km2": spread_km2,
+        "grid_km2": total,
+        "observable_km2": observable,
+        "unobservable_pct": unobs,
+        "bimodality": {k_: v for k_, v in bim.items() if k_ != "mixture"},
+        "n_methods": len(rows),
+    }
+    return ProcessingResult(
+        success=True,
+        operation="flood_sensitivity",
+        input_path=post,
+        output_path=Path(output_csv) if output_csv else None,
+        metadata=meta,
+    )

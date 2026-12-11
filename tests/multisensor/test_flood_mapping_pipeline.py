@@ -259,7 +259,11 @@ class TestOpticalNodataAndScaling:
         g = _write_raster(tmp_path / "g.tif", green)
         n = _write_raster(tmp_path / "n.tif", nir)
         res = multi_sensor_flood_pipeline(
-            processor, sar_path, g, n, output_dir=tmp_path,
+            processor,
+            sar_path,
+            g,
+            n,
+            output_dir=tmp_path,
             sar_despeckle_num_looks=SYNTHETIC_ENL,
         )
         assert res.success, res.error
@@ -279,7 +283,11 @@ class TestOpticalNodataAndScaling:
         g = _write_raster(tmp_path / "g.tif", green, nodata=-9999.0)
         n = _write_raster(tmp_path / "n.tif", nir, nodata=-9999.0)
         res = multi_sensor_flood_pipeline(
-            processor, sar_path, g, n, output_dir=tmp_path,
+            processor,
+            sar_path,
+            g,
+            n,
+            output_dir=tmp_path,
             sar_despeckle_num_looks=SYNTHETIC_ENL,
         )
         assert res.success, res.error

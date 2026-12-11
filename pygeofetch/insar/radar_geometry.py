@@ -32,7 +32,7 @@ import logging
 import math
 from dataclasses import dataclass, field
 from datetime import datetime, timedelta
-from typing import Any, Callable, Dict, Optional, Sequence, Tuple
+from typing import Any, Dict, Optional, Tuple
 
 import numpy as np
 
@@ -75,7 +75,9 @@ def ecef_to_geodetic(x, y, z):
 
 def _geodetic_up(lon_deg: float, lat_deg: float) -> np.ndarray:
     lon, lat = math.radians(lon_deg), math.radians(lat_deg)
-    return np.array([math.cos(lat) * math.cos(lon), math.cos(lat) * math.sin(lon), math.sin(lat)])
+    return np.array(
+        [math.cos(lat) * math.cos(lon), math.cos(lat) * math.sin(lon), math.sin(lat)]
+    )
 
 
 # ---------------------------------------------------------------------------------------------------
@@ -111,7 +113,9 @@ class PixelFrame:
         return self.crop_offset[0] + (i + 0.5) * self.looks[0] - 0.5
 
     def _full_col(self, j: float) -> float:
-        return self.slc_offset[1] + self.crop_offset[1] + (j + 0.5) * self.looks[1] - 0.5
+        return (
+            self.slc_offset[1] + self.crop_offset[1] + (j + 0.5) * self.looks[1] - 0.5
+        )
 
     def azimuth_time(self, i: float) -> datetime:
         g = self.geometry
@@ -125,13 +129,27 @@ class PixelFrame:
         return float(self.geometry.slant_range_m(self._full_col(j)))
 
     def pixel_spacing_range_m(self) -> float:
-        return SPEED_OF_LIGHT / (2.0 * self.geometry.range_sampling_rate_hz) * self.looks[1]
+        return (
+            SPEED_OF_LIGHT
+            / (2.0 * self.geometry.range_sampling_rate_hz)
+            * self.looks[1]
+        )
 
 
 # ---------------------------------------------------------------------------------------------------
 # node geometry
 # ---------------------------------------------------------------------------------------------------
-_FIELDS = ("lon", "lat", "dlon_dh", "dlat_dh", "phase_flat", "k1", "k2", "theta_deg", "range_m")
+_FIELDS = (
+    "lon",
+    "lat",
+    "dlon_dh",
+    "dlat_dh",
+    "phase_flat",
+    "k1",
+    "k2",
+    "theta_deg",
+    "range_m",
+)
 
 
 @dataclass
@@ -159,10 +177,14 @@ class GeometryNodes:
 
             kx = min(3, len(self.rows) - 1)
             ky = min(3, len(self.cols) - 1)
-            self._splines[name] = RectBivariateSpline(self.rows, self.cols, self.values[name], kx=kx, ky=ky)
+            self._splines[name] = RectBivariateSpline(
+                self.rows, self.cols, self.values[name], kx=kx, ky=ky
+            )
         return self._splines[name]
 
-    def dense(self, name: str, row_slice: Optional[slice] = None, dtype=np.float32) -> np.ndarray:
+    def dense(
+        self, name: str, row_slice: Optional[slice] = None, dtype=np.float32
+    ) -> np.ndarray:
         """The field at every output pixel (or the rows of ``row_slice``). Use ``dtype=np.float64`` for phase fields
         (thousands of radians do not survive float32 to better than ~1e-3 rad)."""
         h, w = self.shape
@@ -171,7 +193,13 @@ class GeometryNodes:
         cols = np.arange(w, dtype=np.float64)
         return self._spline(name)(rows, cols).astype(dtype)
 
-    def dense_native(self, name: str, native_rows: slice, looks: Tuple[int, int] = (1, 1), dtype=np.float64) -> np.ndarray:
+    def dense_native(
+        self,
+        name: str,
+        native_rows: slice,
+        looks: Tuple[int, int] = (1, 1),
+        dtype=np.float64,
+    ) -> np.ndarray:
         """The field at the *full-resolution* pixels (before multilooking) of ``native_rows``.
 
         Output pixel ``i`` is the mean of native pixels ``i*looks .. (i+1)*looks - 1``, so native pixel ``k`` sits at output
@@ -179,21 +207,32 @@ class GeometryNodes:
         """
         la, lr = looks
         _, w = self.shape
-        rows = (np.arange(native_rows.start, native_rows.stop, dtype=np.float64) + 0.5) / la - 0.5
+        rows = (
+            np.arange(native_rows.start, native_rows.stop, dtype=np.float64) + 0.5
+        ) / la - 0.5
         cols = (np.arange(w * lr, dtype=np.float64) + 0.5) / lr - 0.5
         return self._spline(name)(rows, cols).astype(dtype)
 
     def bperp_m(self) -> np.ndarray:
         """Signed perpendicular baseline at each node (metres): k1 * R * sin(theta) * lambda / (4 pi)."""
         v = self.values
-        return v["k1"] * v["range_m"] * np.sin(np.radians(v["theta_deg"])) * self.wavelength_m / (4.0 * np.pi)
+        return (
+            v["k1"]
+            * v["range_m"]
+            * np.sin(np.radians(v["theta_deg"]))
+            * self.wavelength_m
+            / (4.0 * np.pi)
+        )
 
     def summary(self) -> Dict[str, Any]:
         b = self.bperp_m()
         t = self.values["theta_deg"]
         return {
-            "bperp_mean_m": float(b.mean()), "bperp_min_m": float(b.min()), "bperp_max_m": float(b.max()),
-            "incidence_min_deg": float(t.min()), "incidence_max_deg": float(t.max()),
+            "bperp_mean_m": float(b.mean()),
+            "bperp_min_m": float(b.min()),
+            "bperp_max_m": float(b.max()),
+            "incidence_min_deg": float(t.min()),
+            "incidence_max_deg": float(t.max()),
             "n_nodes": int(b.size),
         }
 
@@ -202,10 +241,14 @@ def _unit(v):
     return v / np.linalg.norm(v)
 
 
-def _node(frame, ref_orbit, sec_orbit, ref_guess, sec_shift, i, j, wavelength_m, h_probe):
+def _node(
+    frame, ref_orbit, sec_orbit, ref_guess, sec_shift, i, j, wavelength_m, h_probe
+):
     t_ref = frame.azimuth_time(i)
     r_ref = frame.slant_range_m(j)
-    s_ref, v_ref = interpolate_orbit_state(ref_orbit[0], ref_orbit[1], ref_orbit[2], t_ref)
+    s_ref, v_ref = interpolate_orbit_state(
+        ref_orbit[0], ref_orbit[1], ref_orbit[2], t_ref
+    )
     rt = 2.0 * r_ref / SPEED_OF_LIGHT
 
     out = {}
@@ -216,24 +259,42 @@ def _node(frame, ref_orbit, sec_orbit, ref_guess, sec_shift, i, j, wavelength_m,
 
     phis = []
     for p in pts:
-        t_sec = find_zero_doppler_time(sec_orbit[0], sec_orbit[1], sec_orbit[2], tuple(p), t_ref + sec_shift)
-        s_sec, _ = interpolate_orbit_state(sec_orbit[0], sec_orbit[1], sec_orbit[2], t_sec)
+        t_sec = find_zero_doppler_time(
+            sec_orbit[0], sec_orbit[1], sec_orbit[2], tuple(p), t_ref + sec_shift
+        )
+        s_sec, _ = interpolate_orbit_state(
+            sec_orbit[0], sec_orbit[1], sec_orbit[2], t_sec
+        )
         r_sec = float(np.linalg.norm(np.asarray(s_sec) - p))
-        r_ref_p = float(np.linalg.norm(np.asarray(s_ref) - p))      # equals r_ref to solver tolerance; used so the difference is exact
+        r_ref_p = float(
+            np.linalg.norm(np.asarray(s_ref) - p)
+        )  # equals r_ref to solver tolerance; used so the difference is exact
         phis.append(4.0 * np.pi / wavelength_m * (r_sec - r_ref_p))
 
     lon0, lat0, _ = ecef_to_geodetic(*pts[0])
     lon1, lat1, _ = ecef_to_geodetic(*pts[1])
     k1_fd = (phis[1] - phis[0]) / h_probe
-    k2 = (phis[2] - 2.0 * phis[1] + phis[0]) / (h_probe ** 2)
+    k2 = (phis[2] - 2.0 * phis[1] + phis[0]) / (h_probe**2)
     # one-sided differences at h=0 give k1 + k2*h/2 -> subtract the half-step curvature term to get the derivative at h=0
     k1 = k1_fd - 0.5 * k2 * h_probe
     los = _unit(np.asarray(s_ref) - pts[0])
-    theta = math.degrees(math.acos(float(np.clip(np.dot(los, _geodetic_up(float(lon0), float(lat0))), -1.0, 1.0))))
+    theta = math.degrees(
+        math.acos(
+            float(
+                np.clip(np.dot(los, _geodetic_up(float(lon0), float(lat0))), -1.0, 1.0)
+            )
+        )
+    )
     out.update(
-        lon=float(lon0), lat=float(lat0),
-        dlon_dh=float((lon1 - lon0) / h_probe), dlat_dh=float((lat1 - lat0) / h_probe),
-        phase_flat=float(phis[0]), k1=float(k1), k2=float(k2), theta_deg=theta, range_m=r_ref,
+        lon=float(lon0),
+        lat=float(lat0),
+        dlon_dh=float((lon1 - lon0) / h_probe),
+        dlat_dh=float((lat1 - lat0) / h_probe),
+        phase_flat=float(phis[0]),
+        k1=float(k1),
+        k2=float(k2),
+        theta_deg=theta,
+        range_m=r_ref,
     )
     return out
 
@@ -263,7 +324,9 @@ def compute_geometry_nodes(
     """
     h, w = frame.shape
     if h < 2 or w < 2:
-        raise GeometryError(f"interferogram grid {frame.shape} is too small for geometry nodes")
+        raise GeometryError(
+            f"interferogram grid {frame.shape} is too small for geometry nodes"
+        )
     nr, nc = max(2, min(n_nodes[0], h)), max(2, min(n_nodes[1], w))
     # Nodes run one output pixel beyond the grid on every side, so the spline can be evaluated at the full-resolution
     # pixel centres of the first and last multilook windows without extrapolating.
@@ -276,7 +339,17 @@ def compute_geometry_nodes(
     for a, i in enumerate(rows):
         for b, j in enumerate(cols):
             try:
-                node = _node(frame, ref_orbit, sec_orbit, ref_guess, sec_shift, i, j, wavelength_m, h_probe_m)
+                node = _node(
+                    frame,
+                    ref_orbit,
+                    sec_orbit,
+                    ref_guess,
+                    sec_shift,
+                    i,
+                    j,
+                    wavelength_m,
+                    h_probe_m,
+                )
             except Exception as exc:  # noqa: BLE001 - recorded, then judged below
                 failed.append((float(i), float(j), str(exc)))
                 continue

@@ -33,11 +33,22 @@ def test_every_step_type_maps_to_a_client_method():
     from pygeofetch.core.engine import PyGeoFetch
 
     e = PyGeoFetch()
-    assert [k for k, (ns, m, _) in STEP_TYPES.items() if not hasattr(getattr(e, ns), m)] == []
+    assert [
+        k for k, (ns, m, _) in STEP_TYPES.items() if not hasattr(getattr(e, ns), m)
+    ] == []
 
 
-@pytest.mark.parametrize("name", ["ndvi", "change_detection", "flood_map", "urban_mapping",
-                                  "sar_analysis", "land_cover"])
+@pytest.mark.parametrize(
+    "name",
+    [
+        "ndvi",
+        "change_detection",
+        "flood_map",
+        "urban_mapping",
+        "sar_analysis",
+        "land_cover",
+    ],
+)
 def test_templates_have_known_steps_in_order(tmp_path, name):
     pl = ProcessingPipeline.from_yaml(_template(tmp_path, name))
     assert pl.check() == []
@@ -46,8 +57,11 @@ def test_templates_have_known_steps_in_order(tmp_path, name):
 def test_flood_template_calibrates_first_and_thresholds_automatically(tmp_path):
     d = yaml.safe_load(_template(tmp_path, "flood_map").read_text())
     steps = [next(iter(s)) for s in d["steps"]]
-    assert steps.index("terrain_correct") < steps.index("despeckle") < steps.index(
-        "flood_classify")
+    assert (
+        steps.index("terrain_correct")
+        < steps.index("despeckle")
+        < steps.index("flood_classify")
+    )
     fc = d["steps"][steps.index("flood_classify")]["flood_classify"]
     assert "threshold_db" not in fc and fc["layover_shadow_mask"] == "auto"
     assert d["steps"][steps.index("terrain_correct")]["terrain_correct"]["mask"] is True
@@ -57,14 +71,26 @@ def test_order_check_and_unknown_steps(tmp_path):
     from pygeofetch.cli.pipeline_process_commands import proc_pipeline
 
     bad = tmp_path / "old.yaml"
-    bad.write_text(yaml.dump({"name": "old", "steps": [
-        {"despeckle": {"filter": "lee"}}, {"calibrate": {}}, {"flood_map": {"threshold": -15}}]}))
+    bad.write_text(
+        yaml.dump(
+            {
+                "name": "old",
+                "steps": [
+                    {"despeckle": {"filter": "lee"}},
+                    {"calibrate": {}},
+                    {"flood_map": {"threshold": -15}},
+                ],
+            }
+        )
+    )
     pl = ProcessingPipeline.from_yaml(bad)
     assert any(p.startswith("order:") for p in pl.check())
     res = CliRunner().invoke(proc_pipeline, ["validate", str(bad)])
     assert res.exit_code == 0 and "Calibrate" in res.output  # a warning, still valid
     with pytest.warns(UserWarning, match="Calibrate"):
-        pl.run(tmp_path / "x.tif", tmp_path)  # no engine: the steps fail, the warning comes first
+        pl.run(
+            tmp_path / "x.tif", tmp_path
+        )  # no engine: the steps fail, the warning comes first
     typo = tmp_path / "typo.yaml"
     typo.write_text(yaml.dump({"name": "t", "steps": [{"flood_clasify": {}}]}))
     assert CliRunner().invoke(proc_pipeline, ["validate", str(typo)]).exit_code == 1
@@ -83,7 +109,9 @@ def _event(tmp_path):
     pre = tf._write(tmp_path / "pre.tif", tf._image("vv", 0, 0))
     m = np.zeros((tf.H, tf.W), np.uint8)
     m[tf.SHADOW] = 1
-    mask = tf._write(tmp_path / "post_mask.tif", m, units=None, dtype="uint8", nodata=255)
+    mask = tf._write(
+        tmp_path / "post_mask.tif", m, units=None, dtype="uint8", nodata=255
+    )
     return post, pre, mask, tf
 
 
@@ -96,9 +124,16 @@ def test_flood_pipeline_runs_end_to_end(tmp_path, monkeypatch):
 
     post, pre, mask, tf = _event(tmp_path)
     e = PyGeoFetch()
-    monkeypatch.setattr(e.sar, "terrain_correct", lambda input, output=None, **kw:
-                        ProcessingResult(success=True, operation="terrain_correct",
-                                         output_path=Path(input), metadata={"mask": str(mask)}))
+    monkeypatch.setattr(
+        e.sar,
+        "terrain_correct",
+        lambda input, output=None, **kw: ProcessingResult(
+            success=True,
+            operation="terrain_correct",
+            output_path=Path(input),
+            metadata={"mask": str(mask)},
+        ),
+    )
     d = yaml.safe_load(_template(tmp_path, "flood_map").read_text())
     d["steps"][2]["flood_classify"]["pre"] = str(pre)
     (tmp_path / "flood.yaml").write_text(yaml.dump(d))
@@ -125,8 +160,11 @@ def test_layover_mask_auto_needs_terrain_correct(tmp_path):
 
     post, pre, _, _ = _event(tmp_path)
     pl = ProcessingPipeline("x", engine=PyGeoFetch())
-    pl._steps.append(ProcessingStep("flood_classify", {"pre": str(pre),
-                                                       "layover_shadow_mask": "auto"}))
+    pl._steps.append(
+        ProcessingStep(
+            "flood_classify", {"pre": str(pre), "layover_shadow_mask": "auto"}
+        )
+    )
     r = pl.run(post, tmp_path)
     assert not r.success and "terrain_correct" in r.steps[0]["error"]
 
@@ -140,8 +178,18 @@ def test_vectorize_threshold_skips_nodata(tmp_path):
     m[2:6, 2:6] = 1
     m[10:, :] = 255
     p = tmp_path / "m.tif"
-    with rasterio.open(p, "w", driver="GTiff", width=20, height=20, count=1, dtype="uint8",
-                       crs="EPSG:32630", transform=from_origin(0, 200, 10, 10), nodata=255) as d:
+    with rasterio.open(
+        p,
+        "w",
+        driver="GTiff",
+        width=20,
+        height=20,
+        count=1,
+        dtype="uint8",
+        crs="EPSG:32630",
+        transform=from_origin(0, 200, 10, 10),
+        nodata=255,
+    ) as d:
         d.write(m, 1)
     r = PostProcessor().vectorize(p, tmp_path / "v.geojson", threshold=0.5)
     import geopandas as gpd
@@ -151,6 +199,7 @@ def test_vectorize_threshold_skips_nodata(tmp_path):
 
 
 # ── CLI parity: every command and option in the walkthrough exists ───────
+
 
 def test_walkthrough_commands_exist():
     from pygeofetch.cli.main import cli

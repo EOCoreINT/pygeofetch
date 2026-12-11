@@ -99,15 +99,22 @@ def gpu_info() -> dict:
     """Why the GPU is or is not used: {"available", "device", "reason", "cupy", "torch_cuda"}.
     Call this in a notebook cell when use_gpu=True does not do what you expect."""
     _probe()
-    info = {"available": _gpu_available, "device": _gpu_name or None,
-            "reason": _gpu_reason or None, "cupy": None, "torch_cuda": None}
+    info = {
+        "available": _gpu_available,
+        "device": _gpu_name or None,
+        "reason": _gpu_reason or None,
+        "cupy": None,
+        "torch_cuda": None,
+    }
     try:
         import cupy as cp
+
         info["cupy"] = cp.__version__
     except Exception:
         pass
     try:
         import torch
+
         info["torch_cuda"] = bool(torch.cuda.is_available())
     except Exception:
         pass
@@ -143,7 +150,10 @@ def _warn_once() -> None:
     if _warned:
         return
     _warned = True
-    logger.warning("use_gpu=True but the GPU is not being used: %s", _gpu_reason or "unknown reason")
+    logger.warning(
+        "use_gpu=True but the GPU is not being used: %s",
+        _gpu_reason or "unknown reason",
+    )
 
 
 def to_numpy(arr: Any) -> Any:

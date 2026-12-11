@@ -62,11 +62,21 @@ PROV_NONE, PROV_CLASSICAL, PROV_LEARNED, PROV_CLASSICAL_UNTIED = 0, 1, 2, 3
 
 @dataclass(frozen=True)
 class HybridConfig:
-    low_coherence: float = 0.15               # at or below: the network supplies k (chosen on synthetic validation scenes)
-    learned_fills_classical_gaps: bool = True  # pixels outside every SNAPHU component go to the network
-    offset_min_coherence: float = 0.4         # pixels used to tie a component to the network's frame
-    min_offset_pixels: int = 200              # fewer trusted pixels than this: the component is not tied
-    min_offset_agreement: float = 0.5         # share of those pixels that must sit at the modal offset
+    low_coherence: float = (
+        0.15  # at or below: the network supplies k (chosen on synthetic validation scenes)
+    )
+    learned_fills_classical_gaps: bool = (
+        True  # pixels outside every SNAPHU component go to the network
+    )
+    offset_min_coherence: float = (
+        0.4  # pixels used to tie a component to the network's frame
+    )
+    min_offset_pixels: int = (
+        200  # fewer trusted pixels than this: the component is not tied
+    )
+    min_offset_agreement: float = (
+        0.5  # share of those pixels that must sit at the modal offset
+    )
     on_error: str = "raise"
 
     def __post_init__(self) -> None:
@@ -89,15 +99,30 @@ class HybridUnwrapResult(LearnedUnwrapResult):
 
     provenance: Any = None
 
-    def save(self, output_dir: Union[str, Path], save_png: bool = False, mask_unreliable: bool = True) -> Dict[str, Path]:
-        paths = super().save(output_dir, save_png=save_png, mask_unreliable=mask_unreliable)
+    def save(
+        self,
+        output_dir: Union[str, Path],
+        save_png: bool = False,
+        mask_unreliable: bool = True,
+    ) -> Dict[str, Path]:
+        paths = super().save(
+            output_dir, save_png=save_png, mask_unreliable=mask_unreliable
+        )
         if self.provenance is not None:
             import rasterio
 
             path = Path(output_dir) / "provenance.tif"
-            prof = {"driver": "GTiff", "count": 1, "height": self.provenance.shape[0], "width": self.provenance.shape[1],
-                    "crs": self.profile.get("crs"), "transform": self.profile.get("transform"), "compress": "deflate",
-                    "dtype": "uint8", "nodata": 255}
+            prof = {
+                "driver": "GTiff",
+                "count": 1,
+                "height": self.provenance.shape[0],
+                "width": self.provenance.shape[1],
+                "crs": self.profile.get("crs"),
+                "transform": self.profile.get("transform"),
+                "compress": "deflate",
+                "dtype": "uint8",
+                "nodata": 255,
+            }
             with rasterio.open(path, "w", **prof) as dst:
                 dst.write(np.asarray(self.provenance, dtype=np.uint8)[np.newaxis])
             paths["provenance"] = path
@@ -124,8 +149,14 @@ def tie_components(
         in_c = components == c
         m = in_c & trusted
         n = int(m.sum())
-        row = {"label": int(c), "pixels": int(in_c.sum()), "trusted_pixels": n, "offset": 0, "agreement": float("nan"),
-               "tied": False}
+        row = {
+            "label": int(c),
+            "pixels": int(in_c.sum()),
+            "trusted_pixels": n,
+            "offset": 0,
+            "agreement": float("nan"),
+            "tied": False,
+        }
         if n >= min_pixels:
             d = np.rint(k_learned[m] - k_classical[m]).astype(np.int64)
             vals, counts = np.unique(d, return_counts=True)
@@ -150,18 +181,36 @@ class HybridUnwrapper:
     accepts it in place of the learned unwrapper.
     """
 
-    def __init__(self, learned: LearnedUnwrapper, classical: Optional[PhaseUnwrapper] = None,
-                 config: Optional[HybridConfig] = None):
+    def __init__(
+        self,
+        learned: LearnedUnwrapper,
+        classical: Optional[PhaseUnwrapper] = None,
+        config: Optional[HybridConfig] = None,
+    ):
         self.learned = learned
         self.classical = classical if classical is not None else PhaseUnwrapper()
         self.config = config or HybridConfig()
 
     # -- helpers ----------------------------------------------------------------------------------------
-    def _run_classical(self, psi0: np.ndarray, coh: np.ndarray, valid: np.ndarray, profile: Dict[str, Any],
-                       nlooks: float, min_conncomp_frac: float, min_region_size: int):
+    def _run_classical(
+        self,
+        psi0: np.ndarray,
+        coh: np.ndarray,
+        valid: np.ndarray,
+        profile: Dict[str, Any],
+        nlooks: float,
+        min_conncomp_frac: float,
+        min_region_size: int,
+    ):
         return self.classical.unwrap_pair(
-            psi0, np.where(valid, coh, 0.0), profile, nlooks=nlooks, mask=valid,
-            min_conncomp_frac=min_conncomp_frac, min_region_size=min_region_size)
+            psi0,
+            np.where(valid, coh, 0.0),
+            profile,
+            nlooks=nlooks,
+            mask=valid,
+            min_conncomp_frac=min_conncomp_frac,
+            min_region_size=min_region_size,
+        )
 
     # -- public API -------------------------------------------------------------------------------------
     def unwrap_pair(
@@ -185,15 +234,23 @@ class HybridUnwrapper:
         psi = _as_wrapped_phase(interferogram)
         coh = np.asarray(coherence, dtype=np.float64)
         if coh.shape != psi.shape:
-            raise InputError("unwrap_inputs", f"coherence shape {coh.shape} differs from the interferogram {psi.shape}")
+            raise InputError(
+                "unwrap_inputs",
+                f"coherence shape {coh.shape} differs from the interferogram {psi.shape}",
+            )
         valid = np.isfinite(psi) & np.isfinite(coh)
         if mask is not None:
             m = np.asarray(mask, dtype=bool)
             if m.shape != psi.shape:
-                raise InputError("unwrap_inputs", f"mask shape {m.shape} differs from the interferogram {psi.shape}")
+                raise InputError(
+                    "unwrap_inputs",
+                    f"mask shape {m.shape} differs from the interferogram {psi.shape}",
+                )
             valid &= m
         if not valid.any():
-            raise InputError("unwrap_inputs", "no valid pixel (everything is NaN or masked)")
+            raise InputError(
+                "unwrap_inputs", "no valid pixel (everything is NaN or masked)"
+            )
         psi0 = np.where(valid, psi, 0.0)
 
         q = QualityRecord(on_error=cfg.on_error)
@@ -202,56 +259,127 @@ class HybridUnwrapper:
 
         # -- the two unwrappers ---------------------------------------------------------------------
         try:
-            cl = self._run_classical(psi0, coh, valid, profile, nlooks, min_conncomp_frac, min_region_size)
-            q.ok("classical", f"SNAPHU: {100 * cl.reliable_fraction:.1f}% of pixels in a component")
+            cl = self._run_classical(
+                psi0, coh, valid, profile, nlooks, min_conncomp_frac, min_region_size
+            )
+            q.ok(
+                "classical",
+                f"SNAPHU: {100 * cl.reliable_fraction:.1f}% of pixels in a component",
+            )
         except Exception as exc:  # noqa: BLE001 - policy below decides
             errors["classical"] = exc
         try:
             le = self.learned.unwrap_pair(
-                psi, coh, profile, reference_date, secondary_date, nlooks, looks_azimuth, looks_range,
-                amplitude=amplitude, mask=mask, pixel_size_m=pixel_size_m, min_region_size=min_region_size)
+                psi,
+                coh,
+                profile,
+                reference_date,
+                secondary_date,
+                nlooks,
+                looks_azimuth,
+                looks_range,
+                amplitude=amplitude,
+                mask=mask,
+                pixel_size_m=pixel_size_m,
+                min_region_size=min_region_size,
+            )
         except Exception as exc:  # noqa: BLE001
             errors["learned"] = exc
 
         if len(errors) == 2:
-            raise UnwrapError("hybrid", "both unwrappers failed: SNAPHU: "
-                                        f"{type(errors['classical']).__name__}: {errors['classical']}; network: "
-                                        f"{type(errors['learned']).__name__}: {errors['learned']}") from errors["learned"]
+            raise UnwrapError(
+                "hybrid",
+                "both unwrappers failed: SNAPHU: "
+                f"{type(errors['classical']).__name__}: {errors['classical']}; network: "
+                f"{type(errors['learned']).__name__}: {errors['learned']}",
+            ) from errors["learned"]
         if errors and cfg.on_error == "raise":
-            which, exc = next(iter(errors.items()))
-            raise UnwrapError("hybrid", f"the {'SNAPHU' if which == 'classical' else 'network'} unwrapper failed and "
-                                        f"on_error='raise': {type(exc).__name__}: {exc}") from exc
+            which, failure = next(iter(errors.items()))
+            raise UnwrapError(
+                "hybrid",
+                f"the {'SNAPHU' if which == 'classical' else 'network'} unwrapper failed and "
+                f"on_error='raise': {type(failure).__name__}: {failure}",
+            ) from failure
 
-        scaled_profile = (le.profile if le is not None else cl.profile)
-        if le is None:                                   # network failed, degrade to SNAPHU alone
-            q.failed("learned", f"{type(errors['learned']).__name__}: {errors['learned']}", "hybrid_learned_failed")
-            return self._single(cl, psi, valid, coh, q, "classical", scaled_profile, reference_date, secondary_date,
-                                nlooks, errors, t0, min_region_size)
+        scaled_profile = le.profile if le is not None else cl.profile  # type: ignore[union-attr]
+        if le is None:  # network failed, degrade to SNAPHU alone
+            q.failed(
+                "learned",
+                f"{type(errors['learned']).__name__}: {errors['learned']}",
+                "hybrid_learned_failed",
+            )
+            return self._single(
+                cl,
+                psi,
+                valid,
+                coh,
+                q,
+                "classical",
+                scaled_profile,
+                reference_date,
+                secondary_date,
+                nlooks,
+                errors,
+                t0,
+                min_region_size,
+            )
         for f in le.metadata["quality"]["flags"]:
             q.flag(f)
-        q.ok("learned", f"network: {100 * le.reliable_fraction:.1f}% of pixels reliable, grade "
-                        f"{le.metadata['quality']['grade']}")
-        if cl is None:                                   # SNAPHU failed, degrade to the network alone
-            q.failed("classical", f"{type(errors['classical']).__name__}: {errors['classical']}", "hybrid_classical_failed")
-            return self._single(le, psi, valid, coh, q, "learned", scaled_profile, reference_date, secondary_date,
-                                nlooks, errors, t0, min_region_size)
+        q.ok(
+            "learned",
+            f"network: {100 * le.reliable_fraction:.1f}% of pixels reliable, grade "
+            f"{le.metadata['quality']['grade']}",
+        )
+        if cl is None:  # SNAPHU failed, degrade to the network alone
+            q.failed(
+                "classical",
+                f"{type(errors['classical']).__name__}: {errors['classical']}",
+                "hybrid_classical_failed",
+            )
+            return self._single(
+                le,
+                psi,
+                valid,
+                coh,
+                q,
+                "learned",
+                scaled_profile,
+                reference_date,
+                secondary_date,
+                nlooks,
+                errors,
+                t0,
+                min_region_size,
+            )
 
         # -- tie SNAPHU's components into the network's cycle frame ---------------------------------
         phi_c = np.asarray(cl.unwrapped_phase, dtype=np.float64)
         cc = np.asarray(cl.conncomp)
-        k_c = np.where(np.isfinite(phi_c) & valid, np.rint((phi_c - psi0) / TWO_PI), 0.0)
+        k_c = np.where(
+            np.isfinite(phi_c) & valid, np.rint((phi_c - psi0) / TWO_PI), 0.0
+        )
         k_l = np.asarray(le.ambiguity_map, dtype=np.float64)
-        trusted = valid & (cc > 0) & (le.conncomp > 0) & (coh >= cfg.offset_min_coherence)
-        offsets, table = tie_components(k_c, cc, k_l, trusted, cfg.min_offset_pixels, cfg.min_offset_agreement)
+        trusted = (
+            valid & (cc > 0) & (le.conncomp > 0) & (coh >= cfg.offset_min_coherence)
+        )
+        offsets, table = tie_components(
+            k_c, cc, k_l, trusted, cfg.min_offset_pixels, cfg.min_offset_agreement
+        )
         n_tied = sum(r["tied"] for r in table)
         if table and n_tied < len(table):
             q.flag("component_offset_uncertain")
         if table:
-            q.ok("offset_alignment", f"{n_tied} of {len(table)} SNAPHU components tied to the network's cycle frame "
-                                     f"(offsets {[r['offset'] for r in table if r['tied']]})")
+            q.ok(
+                "offset_alignment",
+                f"{n_tied} of {len(table)} SNAPHU components tied to the network's cycle frame "
+                f"(offsets {[r['offset'] for r in table if r['tied']]})",
+            )
         else:
             q.flag("no_classical_component")
-            q.ok("offset_alignment", "SNAPHU returned no component; the network supplies every pixel")
+            q.ok(
+                "offset_alignment",
+                "SNAPHU returned no component; the network supplies every pixel",
+            )
         tied_px = np.zeros(psi.shape, bool)
         for r in table:
             if r["tied"]:
@@ -269,7 +397,9 @@ class HybridUnwrapper:
         unwrapped = np.where(valid, psi0 + TWO_PI * k, np.nan)
 
         # -- reliability: only where the supplying method trusts the pixel ---------------------------
-        rel_aligned = ((prov == PROV_CLASSICAL) & (cc > 0)) | ((prov == PROV_LEARNED) & (le.conncomp > 0))
+        rel_aligned = ((prov == PROV_CLASSICAL) & (cc > 0)) | (
+            (prov == PROV_LEARNED) & (le.conncomp > 0)
+        )
         conncomp = LearnedUnwrapper._components(rel_aligned, min_region_size)
         nxt = int(conncomp.max()) + 1
         for r in table:
@@ -279,30 +409,80 @@ class HybridUnwrapper:
                     conncomp[sel] = nxt
                     nxt += 1
         reliable_fraction = float(np.mean(conncomp > 0))
-        share = {n: float(np.mean(prov == v)) for n, v in
-                 (("classical", PROV_CLASSICAL), ("learned", PROV_LEARNED), ("classical_untied", PROV_CLASSICAL_UNTIED))}
-        q.ok("merge", f"{100 * share['classical']:.1f}% SNAPHU, {100 * share['learned']:.1f}% network, "
-                      f"{100 * share['classical_untied']:.1f}% SNAPHU not tied; {100 * reliable_fraction:.1f}% reliable")
+        share = {
+            n: float(np.mean(prov == v))
+            for n, v in (
+                ("classical", PROV_CLASSICAL),
+                ("learned", PROV_LEARNED),
+                ("classical_untied", PROV_CLASSICAL_UNTIED),
+            )
+        }
+        q.ok(
+            "merge",
+            f"{100 * share['classical']:.1f}% SNAPHU, {100 * share['learned']:.1f}% network, "
+            f"{100 * share['classical_untied']:.1f}% SNAPHU not tied; {100 * reliable_fraction:.1f}% reliable",
+        )
         both = valid & (cc > 0) & (le.conncomp > 0) & tied_px
-        agree = float(np.mean((k_c + offsets)[both] == k_l[both])) if both.any() else float("nan")
+        agree = (
+            float(np.mean((k_c + offsets)[both] == k_l[both]))
+            if both.any()
+            else float("nan")
+        )
         diag = unwrap_diagnostics(unwrapped, psi, conncomp > 0)
         if diag.get("wrap_error_max", 0.0) > 1e-4:
-            raise UnwrapError("hybrid", f"internal check failed: wrap(unwrapped - wrapped) reaches {diag['wrap_error_max']:.2e} rad")
+            raise UnwrapError(
+                "hybrid",
+                f"internal check failed: wrap(unwrapped - wrapped) reaches {diag['wrap_error_max']:.2e} rad",
+            )
         meta = {
-            "method": "hybrid-snaphu-pyunwrap", "hybrid_config": asdict(cfg), "components": table,
-            "source_share": share, "agreement_where_both_trusted": agree, "diagnostics": diag, "quality": q.to_dict(),
-            "model": le.metadata["model"], "learned_config": le.metadata["config"], "seconds": time.time() - t0,
-            "classical_reliable_fraction": cl.reliable_fraction, "learned_reliable_fraction": le.reliable_fraction,
+            "method": "hybrid-snaphu-pyunwrap",
+            "hybrid_config": asdict(cfg),
+            "components": table,
+            "source_share": share,
+            "agreement_where_both_trusted": agree,
+            "diagnostics": diag,
+            "quality": q.to_dict(),
+            "model": le.metadata["model"],
+            "learned_config": le.metadata["config"],
+            "seconds": time.time() - t0,
+            "classical_reliable_fraction": cl.reliable_fraction,
+            "learned_reliable_fraction": le.reliable_fraction,
             "median_coherence": le.metadata["median_coherence"],
         }
         return HybridUnwrapResult(
-            unwrapped_phase=unwrapped.astype(np.float32), conncomp=conncomp, coherence=np.asarray(coherence),
-            profile=scaled_profile, reference_date=reference_date, secondary_date=secondary_date, nlooks=nlooks,
-            cost_mode="hybrid", init_method="snaphu+ambiguitynet", reliable_fraction=reliable_fraction, metadata=meta,
-            ambiguity_map=np.where(valid, k, 0).astype(np.int16), residue_prob=le.residue_prob, k_spread=le.k_spread,
-            provenance=prov)
+            unwrapped_phase=unwrapped.astype(np.float32),
+            conncomp=conncomp,
+            coherence=np.asarray(coherence),
+            profile=scaled_profile,
+            reference_date=reference_date,
+            secondary_date=secondary_date,
+            nlooks=nlooks,
+            cost_mode="hybrid",
+            init_method="snaphu+ambiguitynet",
+            reliable_fraction=reliable_fraction,
+            metadata=meta,
+            ambiguity_map=np.where(valid, k, 0).astype(np.int16),
+            residue_prob=le.residue_prob,
+            k_spread=le.k_spread,
+            provenance=prov,
+        )
 
-    def _single(self, src, psi, valid, coh, q, which, profile, d1, d2, nlooks, errors, t0, min_region_size):
+    def _single(
+        self,
+        src,
+        psi,
+        valid,
+        coh,
+        q,
+        which,
+        profile,
+        d1,
+        d2,
+        nlooks,
+        errors,
+        t0,
+        min_region_size,
+    ):
         """Result from one surviving method (``on_error='degrade'``), in the hybrid result type."""
         psi0 = np.where(valid, psi, 0.0)
         phi = np.asarray(src.unwrapped_phase, dtype=np.float64)
@@ -312,13 +492,33 @@ class HybridUnwrapper:
         conncomp = np.asarray(src.conncomp)
         unwrapped = np.where(valid, psi0 + TWO_PI * k, np.nan)
         diag = unwrap_diagnostics(unwrapped, psi, conncomp > 0)
-        meta = {"method": f"hybrid-degraded-{which}-only", "components": [], "diagnostics": diag, "quality": q.to_dict(),
-                "failures": {k_: f"{type(v).__name__}: {v}" for k_, v in errors.items()}, "seconds": time.time() - t0,
-                "hybrid_config": asdict(self.config)}
+        meta = {
+            "method": f"hybrid-degraded-{which}-only",
+            "components": [],
+            "diagnostics": diag,
+            "quality": q.to_dict(),
+            "failures": {k_: f"{type(v).__name__}: {v}" for k_, v in errors.items()},
+            "seconds": time.time() - t0,
+            "hybrid_config": asdict(self.config),
+        }
         if which == "learned":
-            meta.update(model=src.metadata["model"], learned_config=src.metadata["config"])
+            meta.update(
+                model=src.metadata["model"], learned_config=src.metadata["config"]
+            )
         return HybridUnwrapResult(
-            unwrapped_phase=unwrapped.astype(np.float32), conncomp=conncomp, coherence=np.asarray(coh), profile=profile,
-            reference_date=d1, secondary_date=d2, nlooks=nlooks, cost_mode="hybrid", init_method="degraded",
-            reliable_fraction=float(np.mean(conncomp > 0)), metadata=meta, ambiguity_map=np.where(valid, k, 0).astype(np.int16),
-            residue_prob=getattr(src, "residue_prob", None), k_spread=getattr(src, "k_spread", None), provenance=prov)
+            unwrapped_phase=unwrapped.astype(np.float32),
+            conncomp=conncomp,
+            coherence=np.asarray(coh),
+            profile=profile,
+            reference_date=d1,
+            secondary_date=d2,
+            nlooks=nlooks,
+            cost_mode="hybrid",
+            init_method="degraded",
+            reliable_fraction=float(np.mean(conncomp > 0)),
+            metadata=meta,
+            ambiguity_map=np.where(valid, k, 0).astype(np.int16),
+            residue_prob=getattr(src, "residue_prob", None),
+            k_spread=getattr(src, "k_spread", None),
+            provenance=prov,
+        )

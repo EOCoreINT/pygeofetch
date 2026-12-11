@@ -54,7 +54,13 @@ from pygeofetch.sar import geocoding as geo
 
 logger = logging.getLogger(__name__)
 
-MASK_CLEAR, MASK_SHADOW, MASK_LAYOVER, MASK_LAYOVER_SHADOW, MASK_NODATA = 0, 1, 2, 3, 255
+MASK_CLEAR, MASK_SHADOW, MASK_LAYOVER, MASK_LAYOVER_SHADOW, MASK_NODATA = (
+    0,
+    1,
+    2,
+    3,
+    255,
+)
 LAYOVER_COVERAGE = 1.5  # times a radar pixel is covered, above which it is layover
 MIN_AREA_RATIO = 0.02  # A_gamma / A_beta below which gamma0_T is not computed
 _MEMMAP_PIXELS = 20_000_000  # accumulators larger than this go to disk
@@ -104,13 +110,14 @@ def ground_point(t, slant_range, height, orbit: geo.TabulatedOrbit, max_iter: in
     down = -up
 
     def point(phi):
-        return S + R[..., None] * (np.cos(phi)[..., None] * down
-                                   + np.sin(phi)[..., None] * right)
+        return S + R[..., None] * (
+            np.cos(phi)[..., None] * down + np.sin(phi)[..., None] * right
+        )
 
     rs = np.linalg.norm(S, axis=-1)
     _, _, hs = geodetic_from_ecef(S)
     r_ground = rs - hs + h  # local radius at the height, a start value
-    c = np.clip((rs ** 2 + R ** 2 - r_ground ** 2) / (2 * rs * R), -1.0, 1.0)
+    c = np.clip((rs**2 + R**2 - r_ground**2) / (2 * rs * R), -1.0, 1.0)
     phi = np.arccos(c)
     for _ in range(max_iter):
         f = geodetic_from_ecef(point(phi))[2] - h
@@ -135,9 +142,16 @@ class BetaArea:
     (:meth:`look_index`), the axis of the shadow z-buffer.
     """
 
-    def __init__(self, geometry: geo.GRDGeometry, orbit: geo.TabulatedOrbit,
-                 row_offset: int, col_offset: int, nrows: int, ncols: int,
-                 nodes=(9, 17)):
+    def __init__(
+        self,
+        geometry: geo.GRDGeometry,
+        orbit: geo.TabulatedOrbit,
+        row_offset: int,
+        col_offset: int,
+        nrows: int,
+        ncols: int,
+        nodes=(9, 17),
+    ):
         self.lines = np.linspace(row_offset, row_offset + max(nrows - 1, 1), nodes[0])
         self.samples = np.linspace(col_offset, col_offset + max(ncols - 1, 1), nodes[1])
         L, Sm = np.meshgrid(self.lines, self.samples, indexing="ij")
@@ -146,7 +160,9 @@ class BetaArea:
         t = geometry.time_of_line(L)
         g = Sm * dg
         R = geometry.slant_range(g, t)
-        dR = geometry.slant_range(g + 0.5 * dg, t) - geometry.slant_range(g - 0.5 * dg, t)
+        dR = geometry.slant_range(g + 0.5 * dg, t) - geometry.slant_range(
+            g - 0.5 * dg, t
+        )
         P0 = ground_point(t, R, 0.0, orbit)
         P1 = ground_point(t + dt, geometry.slant_range(g, t + dt), 0.0, orbit)
         S0, _, _ = orbit.state(t)
@@ -164,8 +180,9 @@ class BetaArea:
         j = np.minimum(np.floor(si).astype(int), self.samples.size - 2)
         fi, fj = li - i, si - j
         a = self.a_beta
-        return ((1 - fi) * ((1 - fj) * a[i, j] + fj * a[i, j + 1])
-                + fi * ((1 - fj) * a[i + 1, j] + fj * a[i + 1, j + 1]))
+        return (1 - fi) * ((1 - fj) * a[i, j] + fj * a[i, j + 1]) + fi * (
+            (1 - fj) * a[i + 1, j] + fj * a[i + 1, j + 1]
+        )
 
     def look_index(self, alpha):
         """Look angle (rad, from geocentric nadir) as a fractional flat-ground sample."""
@@ -183,7 +200,9 @@ def _surface(lon, lat, h, geometry, orbit):
     vector of each interior node's cell (central differences; up = outward),
     the direction to the satellite. Returns a dict of interior arrays.
     """
-    rc = geo.radar_coordinates(lon, lat, np.where(np.isfinite(h), h, 0.0), geometry, orbit)
+    rc = geo.radar_coordinates(
+        lon, lat, np.where(np.isfinite(h), h, 0.0), geometry, orbit
+    )
     P = geo.ecef_from_geodetic(lat, lon, h)
     east = 0.5 * (P[1:-1, 2:] - P[1:-1, :-2])
     north = 0.5 * (P[:-2, 1:-1] - P[2:, 1:-1])
@@ -192,10 +211,17 @@ def _surface(lon, lat, h, geometry, orbit):
     to_sat = -look
     R = rc["slant_range"]
     S = P - R[..., None] * rc["look"]
-    ok = (rc["valid"] & np.isfinite(h))
-    ok_c = (ok[1:-1, 1:-1] & ok[1:-1, 2:] & ok[1:-1, :-2] & ok[2:, 1:-1] & ok[:-2, 1:-1])
-    return {"rc": rc, "area": area, "to_sat": to_sat, "S": S[1:-1, 1:-1],
-            "lat": lat[1:-1, 1:-1], "lon": lon[1:-1, 1:-1], "ok": ok_c}
+    ok = rc["valid"] & np.isfinite(h)
+    ok_c = ok[1:-1, 1:-1] & ok[1:-1, 2:] & ok[1:-1, :-2] & ok[2:, 1:-1] & ok[:-2, 1:-1]
+    return {
+        "rc": rc,
+        "area": area,
+        "to_sat": to_sat,
+        "S": S[1:-1, 1:-1],
+        "lat": lat[1:-1, 1:-1],
+        "lon": lon[1:-1, 1:-1],
+        "ok": ok_c,
+    }
 
 
 def _jacobian(a, b):
@@ -230,8 +256,17 @@ def _splat(acc, r, c, v, wr=None, wc=None):
     wr = np.ones_like(r) if wr is None else np.clip(wr, 1e-3, MAX_FOOTPRINT_PX)
     wc = np.ones_like(c) if wc is None else np.clip(wc, 1e-3, MAX_FOOTPRINT_PX)
     m = 0.5 * MAX_FOOTPRINT_PX + 1
-    ok = np.isfinite(r) & np.isfinite(c) & np.isfinite(v) & np.isfinite(wr) & np.isfinite(wc) \
-        & (r > -m) & (c > -m) & (r < h - 1 + m) & (c < w - 1 + m)
+    ok = (
+        np.isfinite(r)
+        & np.isfinite(c)
+        & np.isfinite(v)
+        & np.isfinite(wr)
+        & np.isfinite(wc)
+        & (r > -m)
+        & (c > -m)
+        & (r < h - 1 + m)
+        & (c < w - 1 + m)
+    )
     if not ok.any():
         return
     r, c, v, wr, wc = r[ok], c[ok], v[ok], wr[ok], wc[ok]
@@ -252,13 +287,16 @@ def _splat(acc, r, c, v, wr=None, wc=None):
             wgt = wrows[i] * wcols[j]
             sel = wgt > 0
             if sel.any():
-                tot += np.bincount(base[sel] + i * bw + j, weights=wgt[sel] * v[sel],
-                                   minlength=size)
+                tot += np.bincount(
+                    base[sel] + i * bw + j, weights=wgt[sel] * v[sel], minlength=size
+                )
     tot = tot.reshape(r_hi - r_lo, bw)
     a0, a1 = max(r_lo, 0), min(r_hi, h)
     b0, b1 = max(c_lo, 0), min(c_hi, w)
     if a1 > a0 and b1 > b0:
-        acc[a0:a1, b0:b1] += tot[a0 - r_lo:a1 - r_lo, b0 - c_lo:b1 - c_lo].astype(acc.dtype)
+        acc[a0:a1, b0:b1] += tot[a0 - r_lo : a1 - r_lo, b0 - c_lo : b1 - c_lo].astype(
+            acc.dtype
+        )
 
 
 def _zmin(acc, r, c, v, wr, wc):
@@ -266,7 +304,13 @@ def _zmin(acc, r, c, v, wr, wc):
     h, w = acc.shape
     wr = np.clip(wr, 1e-3, MAX_FOOTPRINT_PX)
     wc = np.clip(wc, 1e-3, MAX_FOOTPRINT_PX)
-    ok = np.isfinite(r) & np.isfinite(c) & np.isfinite(v) & np.isfinite(wr) & np.isfinite(wc)
+    ok = (
+        np.isfinite(r)
+        & np.isfinite(c)
+        & np.isfinite(v)
+        & np.isfinite(wr)
+        & np.isfinite(wc)
+    )
     r, c, v, wr, wc = r[ok], c[ok], v[ok], wr[ok], wc[ok]
     if not r.size:
         return
@@ -285,8 +329,9 @@ def _zmin(acc, r, c, v, wr, wc):
 
 def _footprint(a):
     """Extent (pixels) of each interior node's cell along coordinate a."""
-    return (0.5 * np.abs(a[1:-1, 2:] - a[1:-1, :-2])
-            + 0.5 * np.abs(a[2:, 1:-1] - a[:-2, 1:-1]))
+    return 0.5 * np.abs(a[1:-1, 2:] - a[1:-1, :-2]) + 0.5 * np.abs(
+        a[2:, 1:-1] - a[:-2, 1:-1]
+    )
 
 
 def _bilinear(img, rows, cols):
@@ -296,7 +341,9 @@ def _bilinear(img, rows, cols):
 
 def _alloc(shape, dtype, fill, work: Path, name: str):
     if shape[0] * shape[1] > _MEMMAP_PIXELS:
-        a = np.lib.format.open_memmap(work / f"{name}.npy", mode="w+", dtype=dtype, shape=shape)
+        a = np.lib.format.open_memmap(
+            work / f"{name}.npy", mode="w+", dtype=dtype, shape=shape
+        )
         a[:] = fill
         return a
     return np.full(shape, fill, dtype=dtype)
@@ -315,24 +362,43 @@ class RadarSimulation:
         self.nearest = _alloc((nrows, ncols), np.float32, np.inf, work, "nearest")
 
 
-def simulate(geometry, orbit, beta_area: BetaArea, dem, crs, transform, width, height,
-             to_ll, geoid_file, row_offset, col_offset, nrows, ncols, work: Path,
-             block_rows: int = 256) -> RadarSimulation:
+def simulate(
+    geometry,
+    orbit,
+    beta_area: BetaArea,
+    dem,
+    crs,
+    transform,
+    width,
+    height,
+    to_ll,
+    geoid_file,
+    row_offset,
+    col_offset,
+    nrows,
+    ncols,
+    work: Path,
+    block_rows: int = 256,
+) -> RadarSimulation:
     """Spread every DEM facet of the grid (transform, width, height) into the
     radar window: projected area, range and look-angle coverage, z-buffer."""
     sim = RadarSimulation(nrows, ncols, work)
     for r0 in range(0, height, block_rows):
         r1 = min(height, r0 + block_rows)
-        lon, lat, h = geo._surface_block(dem, crs, transform, r0, r1, 0, width, to_ll,
-                                         geoid_file, halo=1)
+        lon, lat, h = geo._surface_block(
+            dem, crs, transform, r0, r1, 0, width, to_ll, geoid_file, halo=1
+        )
         s = _surface(lon, lat, h, geometry, orbit)
         rc, ok = s["rc"], s["ok"]
         if not ok.any():
             continue
         line = rc["line"] - row_offset
         samp = rc["sample"] - col_offset
-        alpha = look_angle(rc["look"], geo.ecef_from_geodetic(lat, lon, np.nan_to_num(h))
-                           - rc["slant_range"][..., None] * rc["look"])
+        alpha = look_angle(
+            rc["look"],
+            geo.ecef_from_geodetic(lat, lon, np.nan_to_num(h))
+            - rc["slant_range"][..., None] * rc["look"],
+        )
         lidx = beta_area.look_index(alpha) - col_offset
         proj = np.maximum(_dot(s["area"], s["to_sat"]), 0.0)
         cov_r = _jacobian(line, samp)
@@ -354,7 +420,11 @@ def simulate(geometry, orbit, beta_area: BetaArea, dem, crs, transform, width, h
 
 
 def geocode_rtc(
-    radar_path, geometry: geo.GRDGeometry, orbit: geo.Orbit, dem_path, output,
+    radar_path,
+    geometry: geo.GRDGeometry,
+    orbit: geo.Orbit,
+    dem_path,
+    output,
     *,
     flatten: bool = True,
     mask_output=None,
@@ -407,8 +477,9 @@ def geocode_rtc(
     radar_path, dem_path, output = Path(radar_path), Path(dem_path), Path(output)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", NotGeoreferencedWarning)
-        scale, scale_source, _ = _resolve_input_scale(radar_path, input_scale,
-                                                      "terrain_correct")
+        scale, scale_source, _ = _resolve_input_scale(
+            radar_path, input_scale, "terrain_correct"
+        )
     out_scale = out_scale or scale
     dem_height = geo._resolve_dem_height(dem_path, dem_height)
     oversample = max(int(oversample), 1)
@@ -420,7 +491,8 @@ def geocode_rtc(
     if flatten and in_tags.get("CALIBRATION", "beta0") != "beta0":
         raise ValueError(
             f"terrain flattening needs beta0; {radar_path.name} holds "
-            f"{in_tags.get('CALIBRATION')!r}")
+            f"{in_tags.get('CALIBRATION')!r}"
+        )
 
     t_lo = geometry.time_of_line(row_offset - 50)
     t_hi = geometry.time_of_line(row_offset + nrows + 50)
@@ -442,29 +514,62 @@ def geocode_rtc(
     # pixels at the edge of the output receive all their facets
     pad = 20
     sres = resolution / oversample
-    s_transform = Affine(sres, 0.0, transform.c - pad * resolution, 0.0, -sres,
-                         transform.f + pad * resolution)
+    s_transform = Affine(
+        sres,
+        0.0,
+        transform.c - pad * resolution,
+        0.0,
+        -sres,
+        transform.f + pad * resolution,
+    )
     s_width = (width + 2 * pad) * oversample
     s_height = (height + 2 * pad) * oversample
 
     output.parent.mkdir(parents=True, exist_ok=True)
-    base = dict(driver="GTiff", height=height, width=width, count=1, crs=crs,
-                transform=transform, tiled=True, blockxsize=256, blockysize=256,
-                compress="deflate", BIGTIFF="IF_SAFER")
+    base = dict(
+        driver="GTiff",
+        height=height,
+        width=width,
+        count=1,
+        crs=crs,
+        transform=transform,
+        tiled=True,
+        blockxsize=256,
+        blockysize=256,
+        compress="deflate",
+        BIGTIFF="IF_SAFER",
+    )
     fprof = dict(base, dtype="float32", nodata=float("nan"), predictor=3)
     counts = np.zeros(4, dtype=np.int64)
     n_valid = n_dem = 0
 
-    with tempfile.TemporaryDirectory(prefix=".rtc_", dir=output.parent) as tmp, \
-            rasterio.open(dem_path) as dem:
+    with (
+        tempfile.TemporaryDirectory(prefix=".rtc_", dir=output.parent) as tmp,
+        rasterio.open(dem_path) as dem,
+    ):
         work = Path(tmp)
-        sim = simulate(geometry, table, beta_area, dem, crs, s_transform, s_width,
-                       s_height, to_ll, geoid_file, row_offset, col_offset, nrows,
-                       ncols, work)
+        sim = simulate(
+            geometry,
+            table,
+            beta_area,
+            dem,
+            crs,
+            s_transform,
+            s_width,
+            s_height,
+            to_ll,
+            geoid_file,
+            row_offset,
+            col_offset,
+            nrows,
+            ncols,
+            work,
+        )
         outs = {"value": rasterio.open(output, "w", **fprof)}
         if mask_output:
-            outs["mask"] = rasterio.open(mask_output, "w", **dict(base, dtype="uint8",
-                                                                  nodata=MASK_NODATA))
+            outs["mask"] = rasterio.open(
+                mask_output, "w", **dict(base, dtype="uint8", nodata=MASK_NODATA)
+            )
         if lia_output:
             outs["lia"] = rasterio.open(lia_output, "w", **fprof)
         if anf_output:
@@ -474,15 +579,22 @@ def geocode_rtc(
                 for r0 in range(0, height, block_rows):
                     r1 = min(height, r0 + block_rows)
                     win = Window(0, r0, width, r1 - r0)
-                    lon, lat, h = geo._surface_block(dem, crs, transform, r0, r1, 0, width,
-                                                     to_ll, geoid_file, halo=1)
+                    lon, lat, h = geo._surface_block(
+                        dem, crs, transform, r0, r1, 0, width, to_ll, geoid_file, halo=1
+                    )
                     s = _surface(lon, lat, h, geometry, table)
                     rc, ok = s["rc"], s["ok"]
                     n_dem += int(np.isfinite(h[1:-1, 1:-1]).sum())
                     line = rc["line"][1:-1, 1:-1]
                     samp = rc["sample"][1:-1, 1:-1]
                     rr, cc = line - row_offset, samp - col_offset
-                    inside = ok & (rr >= 0) & (cc >= 0) & (rr <= nrows - 1) & (cc <= ncols - 1)
+                    inside = (
+                        ok
+                        & (rr >= 0)
+                        & (cc >= 0)
+                        & (rr <= nrows - 1)
+                        & (cc <= ncols - 1)
+                    )
                     rr = np.where(inside, rr, np.nan)
                     cc = np.where(inside, cc, np.nan)
 
@@ -497,8 +609,9 @@ def geocode_rtc(
                         rb = min(int(np.floor(np.nanmax(rr))) + 2, nrows)
                         ca = max(min(int(np.floor(np.nanmin(cc))), ncols - 2), 0)
                         cb = min(int(np.floor(np.nanmax(cc))) + 2, ncols)
-                        raw = rsrc.read(1, window=Window(ca, ra, cb - ca, rb - ra)
-                                        ).astype(np.float64)
+                        raw = rsrc.read(
+                            1, window=Window(ca, ra, cb - ca, rb - ra)
+                        ).astype(np.float64)
                         valid = np.isfinite(raw)
                         if radar_nodata is not None and not np.isnan(radar_nodata):
                             valid &= raw != radar_nodata
@@ -513,10 +626,15 @@ def geocode_rtc(
                     a_gamma = _bilinear(sim.a_gamma, rr, cc)
                     coverage = _bilinear(sim.cover_range, rr, cc)
                     with np.errstate(divide="ignore", invalid="ignore"):
-                        a_gamma = np.where(coverage > LAYOVER_COVERAGE, a_gamma,
-                                           np.where(coverage > 0, a_gamma / coverage, np.nan))
+                        a_gamma = np.where(
+                            coverage > LAYOVER_COVERAGE,
+                            a_gamma,
+                            np.where(coverage > 0, a_gamma / coverage, np.nan),
+                        )
                     a_beta = beta_area(line, samp)
-                    anf = np.where(a_gamma > MIN_AREA_RATIO * a_beta, a_beta / a_gamma, np.nan)
+                    anf = np.where(
+                        a_gamma > MIN_AREA_RATIO * a_beta, a_beta / a_gamma, np.nan
+                    )
                     if flatten:
                         value = value * anf
 
@@ -537,43 +655,72 @@ def geocode_rtc(
                     shadow = (facing <= 0.0) | (folded & (R > nearest + tol))
 
                     mask = np.where(layover, MASK_LAYOVER, MASK_CLEAR) + np.where(
-                        shadow, MASK_SHADOW, MASK_CLEAR)
+                        shadow, MASK_SHADOW, MASK_CLEAR
+                    )
                     mask = np.where(inside, mask, MASK_NODATA).astype(np.uint8)
                     for k in range(4):
                         counts[k] += int((mask == k).sum())
                     n_valid += int(np.isfinite(value).sum())
 
                     with np.errstate(divide="ignore", invalid="ignore"):
-                        outs["value"].write(_from_power(value, out_scale, np).astype(np.float32),
-                                            1, window=win)
+                        outs["value"].write(
+                            _from_power(value, out_scale, np).astype(np.float32),
+                            1,
+                            window=win,
+                        )
                     if "mask" in outs:
                         outs["mask"].write(mask, 1, window=win)
                     if "lia" in outs:
-                        outs["lia"].write(np.where(inside, lia, np.nan).astype(np.float32),
-                                          1, window=win)
+                        outs["lia"].write(
+                            np.where(inside, lia, np.nan).astype(np.float32),
+                            1,
+                            window=win,
+                        )
                     if "anf" in outs:
-                        outs["anf"].write(np.where(inside, anf, np.nan).astype(np.float32),
-                                          1, window=win)
+                        outs["anf"].write(
+                            np.where(inside, anf, np.nan).astype(np.float32),
+                            1,
+                            window=win,
+                        )
 
-            tags = {k: v for k, v in in_tags.items()
-                    if k not in ("UNITS", "RADAR_ROW_OFFSET", "RADAR_COL_OFFSET",
-                                 "AOI_BBOX_LONLAT")}
+            tags = {
+                k: v
+                for k, v in in_tags.items()
+                if k
+                not in (
+                    "UNITS",
+                    "RADAR_ROW_OFFSET",
+                    "RADAR_COL_OFFSET",
+                    "AOI_BBOX_LONLAT",
+                )
+            }
             tags.update(extra_tags or {})
-            tags.update(UNITS={"linear": "linear power", "amplitude": "amplitude",
-                               "db": "dB"}[out_scale],
-                        TERRAIN_CORRECTED="range-Doppler (pygeofetch)",
-                        ORBIT=orbit.source, DEM=dem_path.name, DEM_HEIGHT=dem_height)
+            tags.update(
+                UNITS={"linear": "linear power", "amplitude": "amplitude", "db": "dB"}[
+                    out_scale
+                ],
+                TERRAIN_CORRECTED="range-Doppler (pygeofetch)",
+                ORBIT=orbit.source,
+                DEM=dem_path.name,
+                DEM_HEIGHT=dem_height,
+            )
             if flatten:
-                tags.update(CALIBRATION="gamma0_T",
-                            TERRAIN_FLATTENING="Small 2011 area projection (pygeofetch)",
-                            FLATTENING_OVERSAMPLE=str(oversample))
+                tags.update(
+                    CALIBRATION="gamma0_T",
+                    TERRAIN_FLATTENING="Small 2011 area projection (pygeofetch)",
+                    FLATTENING_OVERSAMPLE=str(oversample),
+                )
             outs["value"].update_tags(**tags)
             if "mask" in outs:
                 outs["mask"].update_tags(
                     VALUES="0 clear, 1 shadow, 2 layover, 3 layover and shadow, 255 no data",
-                    SOURCE=radar_path.name, DEM=dem_path.name)
+                    SOURCE=radar_path.name,
+                    DEM=dem_path.name,
+                )
             if "lia" in outs:
-                outs["lia"].update_tags(UNITS="degrees", QUANTITY="local incidence angle")
+                outs["lia"].update_tags(
+                    UNITS="degrees", QUANTITY="local incidence angle"
+                )
             if "anf" in outs:
                 outs["anf"].update_tags(QUANTITY="A_beta / A_gamma (gamma0_T / beta0)")
         finally:
@@ -584,25 +731,47 @@ def geocode_rtc(
     if check and max(check["line_max_px"], check["pixel_max_px"]) > 2.0:
         logger.warning(
             "Geolocation-grid residuals up to %.2f lines / %.2f samples: the orbit or "
-            "annotation may not match this product.", check["line_max_px"],
-            check["pixel_max_px"])
+            "annotation may not match this product.",
+            check["line_max_px"],
+            check["pixel_max_px"],
+        )
     total = int(counts.sum())
     return {
-        "crs": str(crs), "resolution_m": resolution, "width": width, "height": height,
+        "crs": str(crs),
+        "resolution_m": resolution,
+        "width": width,
+        "height": height,
         "bounds_lonlat": tuple(float(v) for v in bounds),
-        "valid_pixels": n_valid, "dem_pixels": n_dem,
-        "input_scale": scale, "input_scale_source": scale_source, "output_scale": out_scale,
-        "dem_height": dem_height, "geoid_grid": str(geoid_file) if geoid_file else None,
+        "valid_pixels": n_valid,
+        "dem_pixels": n_dem,
+        "input_scale": scale,
+        "input_scale_source": scale_source,
+        "output_scale": out_scale,
+        "dem_height": dem_height,
+        "geoid_grid": str(geoid_file) if geoid_file else None,
         "orbit_source": orbit.source,
         "geolocation_grid_check": check,
         "conversion_check_m": geometry.conversion_check(),
-        "terrain_flattened": bool(flatten), "flattening_oversample": oversample,
-        "mask_counts": {"clear": int(counts[0]), "shadow": int(counts[1]),
-                        "layover": int(counts[2]), "layover_and_shadow": int(counts[3]),
-                        "mapped": total},
+        "terrain_flattened": bool(flatten),
+        "flattening_oversample": oversample,
+        "mask_counts": {
+            "clear": int(counts[0]),
+            "shadow": int(counts[1]),
+            "layover": int(counts[2]),
+            "layover_and_shadow": int(counts[3]),
+            "mapped": total,
+        },
     }
 
 
-__all__ = ["geocode_rtc", "ground_point", "geodetic_from_ecef", "BetaArea",
-           "MASK_CLEAR", "MASK_SHADOW", "MASK_LAYOVER", "MASK_LAYOVER_SHADOW",
-           "MASK_NODATA"]
+__all__ = [
+    "geocode_rtc",
+    "ground_point",
+    "geodetic_from_ecef",
+    "BetaArea",
+    "MASK_CLEAR",
+    "MASK_SHADOW",
+    "MASK_LAYOVER",
+    "MASK_LAYOVER_SHADOW",
+    "MASK_NODATA",
+]

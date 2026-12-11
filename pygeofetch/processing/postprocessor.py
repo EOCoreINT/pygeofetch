@@ -138,8 +138,12 @@ class PostProcessor:
             operation="vectorize",
             input_path=inp,
             output_path=out_path,
-            metadata={"n_features": len(gdf), "threshold": threshold, "format": format,
-                      "values": values},
+            metadata={
+                "n_features": len(gdf),
+                "threshold": threshold,
+                "format": format,
+                "values": values,
+            },
         )
 
     # ── Raster mask cleanup ──────────────────────────────────────────────
@@ -188,35 +192,64 @@ class PostProcessor:
         if nd is not None and nd != _cl.NODATA:
             m = np.where(m == nd, _cl.NODATA, m)
         m = m.astype(np.uint8) if np.isin(m, (0, 1, _cl.NODATA)).all() else m
-        meta = {"pixels_in": {"class": int((m == 1).sum()), "background": int((m == 0).sum()),
-                              "nodata": int((m == _cl.NODATA).sum())}}
+        meta = {
+            "pixels_in": {
+                "class": int((m == 1).sum()),
+                "background": int((m == 0).sum()),
+                "nodata": int((m == _cl.NODATA).sum()),
+            }
+        }
         if morphology:
             m, st = _cl.morphology(m, morphology, radius)
             meta["morphology"] = st
         if min_area_m2 is not None or min_pixels is not None:
             m, st = _cl.minimum_mapping_unit(
-                m, min_area_m2, min_pixels=min_pixels, transform=profile["transform"],
-                crs=profile.get("crs"), fill_holes=fill_holes, connectivity=connectivity,
-                keep_touching_nodata=keep_touching_nodata)
+                m,
+                min_area_m2,
+                min_pixels=min_pixels,
+                transform=profile["transform"],
+                crs=profile.get("crs"),
+                fill_holes=fill_holes,
+                connectivity=connectivity,
+                keep_touching_nodata=keep_touching_nodata,
+            )
             meta["mmu"] = st
         elif fill_holes:
-            raise ValueError("fill_holes needs min_area_m2 or min_pixels (the hole size)")
-        meta["pixels_out"] = {"class": int((m == 1).sum()), "background": int((m == 0).sum())}
+            raise ValueError(
+                "fill_holes needs min_area_m2 or min_pixels (the hole size)"
+            )
+        meta["pixels_out"] = {
+            "class": int((m == 1).sum()),
+            "background": int((m == 0).sum()),
+        }
         profile.update(dtype="uint8", nodata=_cl.NODATA, count=1)
         out_path.parent.mkdir(parents=True, exist_ok=True)
         with rasterio.open(out_path, "w", **profile) as dst:
             dst.write(m.astype(np.uint8), 1)
             dst.update_tags(**tags)
-            dst.update_tags(CLEANUP=str({k: v for k, v in meta.items()
-                                         if k in ("morphology", "mmu")}))
+            dst.update_tags(
+                CLEANUP=str(
+                    {k: v for k, v in meta.items() if k in ("morphology", "mmu")}
+                )
+            )
         return _provenance.record(
-            ProcessingResult(success=True, operation="clean_mask", input_path=inp,
-                             output_path=out_path, metadata=meta),
+            ProcessingResult(
+                success=True,
+                operation="clean_mask",
+                input_path=inp,
+                output_path=out_path,
+                metadata=meta,
+            ),
             "post.clean_mask",
-            parameters={"min_area_m2": min_area_m2, "min_pixels": min_pixels,
-                        "fill_holes": fill_holes, "morphology": morphology, "radius": radius,
-                        "connectivity": connectivity,
-                        "keep_touching_nodata": keep_touching_nodata},
+            parameters={
+                "min_area_m2": min_area_m2,
+                "min_pixels": min_pixels,
+                "fill_holes": fill_holes,
+                "morphology": morphology,
+                "radius": radius,
+                "connectivity": connectivity,
+                "keep_touching_nodata": keep_touching_nodata,
+            },
             inputs=[("mask", inp)],
         )
 

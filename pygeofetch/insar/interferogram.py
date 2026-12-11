@@ -90,7 +90,9 @@ def _days_between(d1, d2):
     try:
         from datetime import date as _date
 
-        return abs((_date.fromisoformat(str(d2)[:10]) - _date.fromisoformat(str(d1)[:10])).days)
+        return abs(
+            (_date.fromisoformat(str(d2)[:10]) - _date.fromisoformat(str(d1)[:10])).days
+        )
     except Exception:  # noqa: BLE001
         return None
 
@@ -164,7 +166,8 @@ def _restore(obj):
 def _fingerprint_value(v):
     """A stable stand-in for one input. Archives and orbit files by name (it carries the acquisition id);
     GeoTIFFs by name and raster shape (a re-extracted or re-clipped copy of the same data is the same input, whereas
-    byte size and timestamps change when a file is merely rewritten); everything else by value."""
+    byte size and timestamps change when a file is merely rewritten); everything else by value.
+    """
     if isinstance(v, (str, Path)):
         pth = Path(str(v))
         try:
@@ -188,7 +191,9 @@ def _fingerprint_value(v):
     return repr(v)
 
 
-def make_fingerprint(arguments: Dict[str, Any], settings: Dict[str, Any]) -> Dict[str, Any]:
+def make_fingerprint(
+    arguments: Dict[str, Any], settings: Dict[str, Any]
+) -> Dict[str, Any]:
     """What a saved result depends on: the pipeline version, the generator settings and the process_pair inputs."""
     import hashlib
     import json
@@ -198,7 +203,9 @@ def make_fingerprint(arguments: Dict[str, Any], settings: Dict[str, Any]) -> Dic
         "settings": {k: _fingerprint_value(v) for k, v in sorted(settings.items())},
         "arguments": {k: _fingerprint_value(v) for k, v in sorted(arguments.items())},
     }
-    body["hash"] = hashlib.sha256(json.dumps(body, sort_keys=True, default=str).encode()).hexdigest()
+    body["hash"] = hashlib.sha256(
+        json.dumps(body, sort_keys=True, default=str).encode()
+    ).hexdigest()
     return body
 
 
@@ -213,7 +220,12 @@ def make_fingerprint(arguments: Dict[str, Any], settings: Dict[str, Any]) -> Dic
 # process_pair() arguments that name scene data which streaming_cleanup may
 # delete once every pair using them has been saved AND verified. Orbit files
 # and the DEM are small / shared and are never deleted.
-_CLEANUP_INPUT_KEYS = ("reference", "secondary", "reference_safe_zip", "secondary_safe_zip")
+_CLEANUP_INPUT_KEYS = (
+    "reference",
+    "secondary",
+    "reference_safe_zip",
+    "secondary_safe_zip",
+)
 
 # Written next to result.json after a verified save. It records a fingerprint of
 # everything EXCEPT the scene paths, so a later resume can still recognise the pair
@@ -258,13 +270,19 @@ def _verify_saved_pair(folder: Union[str, Path]) -> "tuple[bool, str]":
                 shapes[name] = (ds.height, ds.width)
                 if name == "coherence":
                     step = max(1, max(ds.height, ds.width) // 1024)
-                    coh = ds.read(1, out_shape=(max(1, ds.height // step), max(1, ds.width // step)))
+                    coh = ds.read(
+                        1,
+                        out_shape=(max(1, ds.height // step), max(1, ds.width // step)),
+                    )
         if len(set(shapes.values())) != 1:
             return False, f"product shapes disagree: {shapes}"
         shape = shapes["coherence"]
         cplx = np.load(folder / "interferogram_complex.npy", mmap_mode="r")
         if tuple(cplx.shape) != tuple(shape):
-            return False, f"interferogram_complex.npy shape {tuple(cplx.shape)} != {shape}"
+            return (
+                False,
+                f"interferogram_complex.npy shape {tuple(cplx.shape)} != {shape}",
+            )
         step = max(1, max(shape) // 1024)
         sample = np.asarray(cplx[::step, ::step])
         if side.get("has_geometry") and not (folder / "geometry.pkl").is_file():
@@ -272,10 +290,10 @@ def _verify_saved_pair(folder: Union[str, Path]) -> "tuple[bool, str]":
     except Exception as exc:  # noqa: BLE001 - any read failure means "not verified"
         return False, f"could not read saved products ({exc})"
 
-    valid = np.isfinite(coh) & (coh >= 0)
+    valid = np.isfinite(coh) & (coh >= 0)  # type: ignore[arg-type, operator]
     if valid.mean() < _MIN_VALID_FRACTION:
         return False, f"only {valid.mean():.2%} valid coherence pixels"
-    if not np.any(coh[valid] > 0):
+    if not np.any(coh[valid] > 0):  # type: ignore[index]
         return False, "coherence is all zero"
     if not np.any(np.isfinite(sample) & (np.abs(sample) > 0)):
         return False, "interferogram is empty"
@@ -288,7 +306,9 @@ def _write_cleanup_marker(folder: Union[str, Path], params_hash: str) -> None:
 
     folder = Path(folder)
     tmp = folder / (_CLEANUP_MARKER + ".tmp")
-    tmp.write_text(json.dumps({"params_hash": params_hash, "pipeline_version": PIPELINE_VERSION}))
+    tmp.write_text(
+        json.dumps({"params_hash": params_hash, "pipeline_version": PIPELINE_VERSION})
+    )
     tmp.replace(folder / _CLEANUP_MARKER)
 
 
@@ -320,7 +340,9 @@ def _delete_input(path: str, protect: Path) -> bool:
             logger.warning("streaming_cleanup: %s is a directory; not deleting it", p)
             return False
         if protect.resolve() in p.resolve().parents:
-            logger.warning("streaming_cleanup: %s is inside the results folder; not deleting it", p)
+            logger.warning(
+                "streaming_cleanup: %s is inside the results folder; not deleting it", p
+            )
             return False
         p.unlink()
         logger.info("streaming_cleanup: deleted %s", p.name)
@@ -356,8 +378,23 @@ class _GeometryUnpickler:
         "datetime": {"datetime", "date", "timedelta", "timezone"},
         "collections": {"OrderedDict"},
         "copyreg": {"_reconstructor"},
-        "builtins": {"object", "set", "frozenset", "complex", "slice", "range", "tuple", "list", "dict", "float",
-                     "int", "bool", "str", "bytes", "bytearray"},
+        "builtins": {
+            "object",
+            "set",
+            "frozenset",
+            "complex",
+            "slice",
+            "range",
+            "tuple",
+            "list",
+            "dict",
+            "float",
+            "int",
+            "bool",
+            "str",
+            "bytes",
+            "bytearray",
+        },
     }
 
     @classmethod
@@ -368,11 +405,14 @@ class _GeometryUnpickler:
 
         class _U(pickle.Unpickler):
             def find_class(self, module, name):
-                ok = name in allowed.get(module, ()) or (module == "numpy.dtypes" and name.endswith("DType"))
+                ok = name in allowed.get(module, ()) or (
+                    module == "numpy.dtypes" and name.endswith("DType")
+                )
                 if not ok:
                     raise pickle.UnpicklingError(
                         f"geometry.pkl refers to {module}.{name}, which a pygeofetch geometry never contains; "
-                        f"not loaded. If you wrote this file yourself, pass trust_pickle=True to InterferogramResult.load")
+                        f"not loaded. If you wrote this file yourself, pass trust_pickle=True to InterferogramResult.load"
+                    )
                 return super().find_class(module, name)
 
         return _U(fh).load()
@@ -392,7 +432,9 @@ class InterferogramResult:
     temporal_baseline_days: Optional[int] = None
     esd_azimuth_shift_px: Optional[float] = None
     metadata: Dict[str, Any] = field(default_factory=dict)
-    geometry: Any = None  # radar_geometry.GeometryNodes on the output grid (per-pixel incidence, lon/lat, baseline); None without orbits
+    geometry: Any = (
+        None  # radar_geometry.GeometryNodes on the output grid (per-pixel incidence, lon/lat, baseline); None without orbits
+    )
 
     def save(
         self, output_dir: Union[str, Path], auto_visualize: bool = False
@@ -468,7 +510,10 @@ class InterferogramResult:
         import json
         import pickle
 
-        np.save(out_dir / "interferogram_complex.npy", np.asarray(self.interferogram, dtype=np.complex64))
+        np.save(
+            out_dir / "interferogram_complex.npy",
+            np.asarray(self.interferogram, dtype=np.complex64),
+        )
         has_geometry = self.geometry is not None
         if has_geometry:
             with open(out_dir / "geometry.pkl", "wb") as fh:
@@ -509,7 +554,8 @@ class InterferogramResult:
     @staticmethod
     def saved_fingerprint(directory: Union[str, Path]) -> Optional[Dict[str, Any]]:
         """The fingerprint stored with a completed save, or None if the directory holds no complete save
-        (no result.json: never finished, or written by a version that did not store everything)."""
+        (no result.json: never finished, or written by a version that did not store everything).
+        """
         import json
 
         f = Path(directory) / _RESULT_JSON
@@ -521,7 +567,9 @@ class InterferogramResult:
             return None
 
     @classmethod
-    def load(cls, directory: Union[str, Path], trust_pickle: bool = False) -> "InterferogramResult":
+    def load(
+        cls, directory: Union[str, Path], trust_pickle: bool = False
+    ) -> "InterferogramResult":
         """Rebuild a result written by save(). Raises FileNotFoundError when the save is incomplete.
 
         geometry.pkl is a pickle. By default it is read with a restricted unpickler that accepts only the classes a
@@ -535,7 +583,9 @@ class InterferogramResult:
         d = Path(directory)
         f = d / _RESULT_JSON
         if not f.is_file():
-            raise FileNotFoundError(f"{d} holds no complete saved interferogram ({_RESULT_JSON} is missing)")
+            raise FileNotFoundError(
+                f"{d} holds no complete saved interferogram ({_RESULT_JSON} is missing)"
+            )
         side = json.loads(f.read_text())
         try:
             import rasterio
@@ -549,15 +599,21 @@ class InterferogramResult:
         geometry = None
         if side.get("has_geometry"):
             with open(d / "geometry.pkl", "rb") as fh:
-                geometry = pickle.load(fh) if trust_pickle else _GeometryUnpickler.load(fh)
+                geometry = (
+                    pickle.load(fh) if trust_pickle else _GeometryUnpickler.load(fh)
+                )
         return cls(
-            interferogram=interferogram, coherence=coherence, amplitude=amplitude,
+            interferogram=interferogram,
+            coherence=coherence,
+            amplitude=amplitude,
             profile=_restore(side.get("profile") or {}),
-            reference_date=side.get("reference_date"), secondary_date=side.get("secondary_date"),
+            reference_date=side.get("reference_date"),
+            secondary_date=side.get("secondary_date"),
             perpendicular_baseline_m=side.get("perpendicular_baseline_m"),
             temporal_baseline_days=side.get("temporal_baseline_days"),
             esd_azimuth_shift_px=side.get("esd_azimuth_shift_px"),
-            metadata=_restore(side.get("metadata") or {}), geometry=geometry,
+            metadata=_restore(side.get("metadata") or {}),
+            geometry=geometry,
         )
 
     def terrain_lonlat(self, dem: Union[str, Path]) -> "tuple":
@@ -577,10 +633,14 @@ class InterferogramResult:
         from pygeofetch.insar.topo import DemSampler, terrain_heights
 
         if self.geometry is None:
-            raise ValueError("this interferogram holds no geometry (it was formed without orbit files)")
+            raise ValueError(
+                "this interferogram holds no geometry (it was formed without orbit files)"
+            )
         g = self.geometry
         lon0, lat0 = g.dense("lon", dtype=np.float64), g.dense("lat", dtype=np.float64)
-        dlon, dlat = g.dense("dlon_dh", dtype=np.float64), g.dense("dlat_dh", dtype=np.float64)
+        dlon, dlat = g.dense("dlon_dh", dtype=np.float64), g.dense(
+            "dlat_dh", dtype=np.float64
+        )
         sampler = DemSampler(dem)
         try:
             h, _converged = terrain_heights(lon0, lat0, dlon, dlat, sampler)
@@ -789,7 +849,9 @@ class InterferogramGenerator:
         # Before an SLC pair is read, compare the estimated peak memory with what the system has available.
         # "warn" logs it, "raise" stops with MemoryError before anything is allocated, "off" skips the check.
         if memory_guard not in ("off", "warn", "raise"):
-            raise ValueError(f"memory_guard must be 'off', 'warn' or 'raise', got {memory_guard!r}")
+            raise ValueError(
+                f"memory_guard must be 'off', 'warn' or 'raise', got {memory_guard!r}"
+            )
         self._memory_guard = memory_guard
         # What to do when a step that was asked for (or whose inputs were supplied) fails:
         #   "raise"   (default) -- stop with a ProcessingError subclass naming the stage; the cause is chained.
@@ -810,7 +872,9 @@ class InterferogramGenerator:
         self._esd_enabled = esd_enabled
         self._esd_field_enabled = bool(esd_field)
         if esd_ambiguity_scan not in ("auto", "always", "never"):
-            raise ValueError(f"esd_ambiguity_scan must be 'auto', 'always' or 'never', got {esd_ambiguity_scan!r}")
+            raise ValueError(
+                f"esd_ambiguity_scan must be 'auto', 'always' or 'never', got {esd_ambiguity_scan!r}"
+            )
         self._esd_ambiguity_scan = esd_ambiguity_scan
         self._use_gpu = use_gpu
         if verbosity is not None:
@@ -820,6 +884,7 @@ class InterferogramGenerator:
         if use_gpu:
             # fail loudly at construction, with the reason, rather than quietly on CPU
             from pygeofetch.insar.gpu import get_array_module as _gam
+
             _gam(prefer_gpu=True)
         # Opt-in, off by default -- preserves exact existing behaviour
         # for current callers. When True and both SAFE zips are
@@ -1373,7 +1438,11 @@ class InterferogramGenerator:
 
         except Exception as exc:
             logger.warning("Topographic phase removal failed: %s", exc)
-            return interferogram, {"correction_applied": False, "reason": str(exc), "error": str(exc)}
+            return interferogram, {
+                "correction_applied": False,
+                "reason": str(exc),
+                "error": str(exc),
+            }
 
     # ══════════════════════════════════════════════════════════════════
     # BURST-AWARE PROCESSING (ESD + Deburst)
@@ -1618,7 +1687,9 @@ class InterferogramGenerator:
                 if _ctx is not None:
                     _df = abs(_ctx["ref_ramp"].overlap_doppler_difference_hz())
                     metadata["esd_delta_f_ovl_hz"] = _df
-                _esd_kwargs = {} if _df is None or not (_df > 0) else {"delta_f_ovl_hz": _df}
+                _esd_kwargs = (
+                    {} if _df is None or not (_df > 0) else {"delta_f_ovl_hz": _df}
+                )
                 esd_shift_s, per_overlap = estimate_esd_shift_per_burst_overlap(
                     ref_complex,
                     sec_complex,
@@ -1644,31 +1715,57 @@ class InterferogramGenerator:
                     metadata["esd_shift_px"] = esd_shift_px
                     metadata["esd_overlaps_usable"] = n_usable
                     metadata["esd_overlaps_total"] = len(per_overlap)
-                    per_px = [s / azimuth_time_interval_s for s in per_overlap if s is not None]
-                    metadata["esd_per_overlap_px"] = [round(float(v), 6) for v in per_px]
-                    metadata["esd_overlap_std_px"] = float(np_std(per_px)) if len(per_px) > 1 else None
+                    per_px = [
+                        s / azimuth_time_interval_s
+                        for s in per_overlap
+                        if s is not None
+                    ]
+                    metadata["esd_per_overlap_px"] = [
+                        round(float(v), 6) for v in per_px
+                    ]
+                    metadata["esd_overlap_std_px"] = (
+                        float(np_std(per_px)) if len(per_px) > 1 else None
+                    )
                     # Re-estimate on the corrected secondary: what is left after the shift was applied.
                     try:
                         resid_s, _ = estimate_esd_shift_per_burst_overlap(
-                            ref_complex, sec_complex, ref_burst_info, azimuth_time_interval_s,
-                            row_offset=int(ref_row_off), **_esd_kwargs,
+                            ref_complex,
+                            sec_complex,
+                            ref_burst_info,
+                            azimuth_time_interval_s,
+                            row_offset=int(ref_row_off),
+                            **_esd_kwargs,
                         )
                         metadata["esd_residual_after_correction_px"] = (
-                            None if resid_s is None else float(resid_s / azimuth_time_interval_s)
+                            None
+                            if resid_s is None
+                            else float(resid_s / azimuth_time_interval_s)
                         )
                     except Exception as exc:  # noqa: BLE001
                         metadata["esd_residual_after_correction_px"] = None
                         logger.warning("ESD residual re-estimation failed: %s", exc)
                     # Resolve ESD's whole-ambiguity blind spot (TOPS pairs only).
                     if getattr(self, "_tops_ctx", None) is not None:
-                        _amb = 1.0 / ((_df if _df else 5200.0) * azimuth_time_interval_s)
+                        _amb = 1.0 / (
+                            (_df if _df else 5200.0) * azimuth_time_interval_s
+                        )
                         try:
                             _scan, _why = self._esd_scan_needed(_amb)
                             if _scan:
-                                sec_complex, _amb_info = self._resolve_esd_ambiguity(ref_complex, sec_complex, _amb)
+                                sec_complex, _amb_info = self._resolve_esd_ambiguity(
+                                    ref_complex, sec_complex, _amb
+                                )
                             else:
-                                _amb_info = {"ambiguity_px": float(_amb), "k": 0, "scanned": False, "reason": _why}
-                                logger.info("ESD ambiguity: k = 0 kept without a coherence scan (%s)", _why)
+                                _amb_info = {
+                                    "ambiguity_px": float(_amb),
+                                    "k": 0,
+                                    "scanned": False,
+                                    "reason": _why,
+                                }
+                                logger.info(
+                                    "ESD ambiguity: k = 0 kept without a coherence scan (%s)",
+                                    _why,
+                                )
                             if _amb_info is not None:
                                 _amb_info.setdefault("scanned", True)
                                 _amb_info.setdefault("reason", _why)
@@ -1677,13 +1774,24 @@ class InterferogramGenerator:
                                     # ESD again, now within its unambiguous range of the true alignment: the first
                                     # estimate was made far from it, where the overlaps decorrelate and bias ESD.
                                     _r2, _ = estimate_esd_shift_per_burst_overlap(
-                                        ref_complex, sec_complex, ref_burst_info, azimuth_time_interval_s,
-                                        row_offset=int(ref_row_off), **_esd_kwargs,
+                                        ref_complex,
+                                        sec_complex,
+                                        ref_burst_info,
+                                        azimuth_time_interval_s,
+                                        row_offset=int(ref_row_off),
+                                        **_esd_kwargs,
                                     )
-                                    if _r2 is not None and abs(_r2 / azimuth_time_interval_s) > 1e-4:
-                                        sec_complex = self._apply_azimuth_shift(sec_complex, _r2 / azimuth_time_interval_s)
+                                    if (
+                                        _r2 is not None
+                                        and abs(_r2 / azimuth_time_interval_s) > 1e-4
+                                    ):
+                                        sec_complex = self._apply_azimuth_shift(
+                                            sec_complex, _r2 / azimuth_time_interval_s
+                                        )
                                         _total += _r2 / azimuth_time_interval_s
-                                        _amb_info["esd_refinement_px"] = float(_r2 / azimuth_time_interval_s)
+                                        _amb_info["esd_refinement_px"] = float(
+                                            _r2 / azimuth_time_interval_s
+                                        )
                                 metadata["esd_ambiguity"] = _amb_info
                                 metadata["esd_total_shift_px"] = _total
                         except Exception as exc:  # noqa: BLE001
@@ -1692,9 +1800,17 @@ class InterferogramGenerator:
                         # overlaps (steps at burst seams, ramps inside bursts).
                         if getattr(self, "_esd_field_enabled", True):
                             try:
-                                sec_complex, metadata["esd_field"] = self._esd_field_refinement(
-                                    ref_complex, sec_complex, ref_burst_info, azimuth_time_interval_s,
-                                    int(ref_row_off), _amb, _esd_kwargs)
+                                sec_complex, metadata["esd_field"] = (
+                                    self._esd_field_refinement(
+                                        ref_complex,
+                                        sec_complex,
+                                        ref_burst_info,
+                                        azimuth_time_interval_s,
+                                        int(ref_row_off),
+                                        _amb,
+                                        _esd_kwargs,
+                                    )
+                                )
                             except Exception as exc:  # noqa: BLE001
                                 logger.warning("ESD field refinement failed: %s", exc)
                 else:
@@ -1736,16 +1852,36 @@ class InterferogramGenerator:
             # coordinates match the reference's; the secondary's own un-warped timing would cut the wrong
             # rows and destroy coherence at burst edges.
             _ref_spans, ref_first_kept_row = plan_deburst(
-                ref_complex.shape[0], ref_burst_info, azimuth_time_interval_s, row_offset=int(ref_row_off))
+                ref_complex.shape[0],
+                ref_burst_info,
+                azimuth_time_interval_s,
+                row_offset=int(ref_row_off),
+            )
             _sec_spans, _sec_first = plan_deburst(
-                sec_complex.shape[0], ref_burst_info, azimuth_time_interval_s, row_offset=int(ref_row_off))
+                sec_complex.shape[0],
+                ref_burst_info,
+                azimuth_time_interval_s,
+                row_offset=int(ref_row_off),
+            )
             ref_debursted, _ = deburst_array(
-                ref_complex, ref_burst_info, azimuth_time_interval_s, row_offset=int(ref_row_off),
-                inplace=True, spans=_ref_spans, first_kept_row=ref_first_kept_row)
+                ref_complex,
+                ref_burst_info,
+                azimuth_time_interval_s,
+                row_offset=int(ref_row_off),
+                inplace=True,
+                spans=_ref_spans,
+                first_kept_row=ref_first_kept_row,
+            )
             ref_complex = None
             sec_debursted, _ = deburst_array(
-                sec_complex, ref_burst_info, azimuth_time_interval_s, row_offset=int(ref_row_off),
-                inplace=True, spans=_sec_spans, first_kept_row=_sec_first)
+                sec_complex,
+                ref_burst_info,
+                azimuth_time_interval_s,
+                row_offset=int(ref_row_off),
+                inplace=True,
+                spans=_sec_spans,
+                first_kept_row=_sec_first,
+            )
             sec_complex = None
 
             # Real correctness fix, not optional: deburst can remove
@@ -1784,7 +1920,11 @@ class InterferogramGenerator:
             logger.info(
                 "Real burst-aware processing complete: %s -> %s "
                 "(burst-boundary redundancy removed)",
-                ref_debursted.base.shape if ref_debursted.base is not None else ref_debursted.shape,
+                (
+                    ref_debursted.base.shape
+                    if ref_debursted.base is not None
+                    else ref_debursted.shape
+                ),
                 ref_debursted.shape,
             )
             return ref_debursted, sec_debursted, metadata
@@ -1819,19 +1959,43 @@ class InterferogramGenerator:
     # MAIN PROCESSING PIPELINE
     # ══════════════════════════════════════════════════════════════════
 
-    _FINGERPRINT_EXCLUDED_ARGS = frozenset({
-        "self", "chunk_rows", "use_chunked_processing", "output_dir", "resume", "save_visualizations",
-        "min_coreg_gcps", "max_coreg_rms_px", "max_burst_sync_ms"})
-    _FINGERPRINT_EXCLUDED_SETTINGS = frozenset({"_use_gpu", "_chunk_size", "_on_error", "_coherence_backend", "_memory_guard",
-                                                "_tops_ctx"})
+    _FINGERPRINT_EXCLUDED_ARGS = frozenset(
+        {
+            "self",
+            "chunk_rows",
+            "use_chunked_processing",
+            "output_dir",
+            "resume",
+            "save_visualizations",
+            "min_coreg_gcps",
+            "max_coreg_rms_px",
+            "max_burst_sync_ms",
+        }
+    )
+    _FINGERPRINT_EXCLUDED_SETTINGS = frozenset(
+        {
+            "_use_gpu",
+            "_chunk_size",
+            "_on_error",
+            "_coherence_backend",
+            "_memory_guard",
+            "_tops_ctx",
+        }
+    )
 
     def _pair_fingerprint(self, arguments: Dict[str, Any]) -> Dict[str, Any]:
         """What a saved result depends on, from the process_pair arguments (all of them, defaults included)."""
-        args = {k: v for k, v in arguments.items()
-                if k not in self._FINGERPRINT_EXCLUDED_ARGS and not k.startswith("_")}
-        settings = {k: v for k, v in vars(self).items()
-                    if isinstance(v, (bool, int, float, str, type(None)))
-                    and k not in self._FINGERPRINT_EXCLUDED_SETTINGS}
+        args = {
+            k: v
+            for k, v in arguments.items()
+            if k not in self._FINGERPRINT_EXCLUDED_ARGS and not k.startswith("_")
+        }
+        settings = {
+            k: v
+            for k, v in vars(self).items()
+            if isinstance(v, (bool, int, float, str, type(None)))
+            and k not in self._FINGERPRINT_EXCLUDED_SETTINGS
+        }
         return make_fingerprint(args, settings)
 
     def pair_fingerprint(self, **process_pair_kwargs) -> Dict[str, Any]:
@@ -1843,22 +2007,39 @@ class InterferogramGenerator:
         bound.apply_defaults()
         return self._pair_fingerprint(dict(bound.arguments))
 
-    def is_pair_current(self, output_dir, reference_date: str, secondary_date: str, **process_pair_kwargs) -> bool:
+    def is_pair_current(
+        self,
+        output_dir,
+        reference_date: str,
+        secondary_date: str,
+        **process_pair_kwargs,
+    ) -> bool:
         """True when output_dir/<ref>_<sec> holds a complete save made with exactly these inputs and settings."""
-        saved = InterferogramResult.saved_fingerprint(Path(output_dir) / f"{reference_date}_{secondary_date}")
+        saved = InterferogramResult.saved_fingerprint(
+            Path(output_dir) / f"{reference_date}_{secondary_date}"
+        )
         if not saved:
             return False
-        return saved.get("hash") == self.pair_fingerprint(
-            reference_date=reference_date, secondary_date=secondary_date, **process_pair_kwargs)["hash"]
+        return (
+            saved.get("hash")
+            == self.pair_fingerprint(
+                reference_date=reference_date,
+                secondary_date=secondary_date,
+                **process_pair_kwargs,
+            )["hash"]
+        )
 
     def _pair_params_hash(self, kw: Dict[str, Any]) -> str:
         """Fingerprint hash of a pair's dates, settings and non-scene inputs (orbit files, DEM, options),
-        deliberately excluding the scene paths that streaming_cleanup deletes. See _CLEANUP_MARKER."""
+        deliberately excluding the scene paths that streaming_cleanup deletes. See _CLEANUP_MARKER.
+        """
         import inspect
 
         bound = inspect.signature(self.process_pair).bind(**kw)
         bound.apply_defaults()
-        args = {k: v for k, v in bound.arguments.items() if k not in _CLEANUP_INPUT_KEYS}
+        args = {
+            k: v for k, v in bound.arguments.items() if k not in _CLEANUP_INPUT_KEYS
+        }
         return self._pair_fingerprint(args)["hash"]
 
     def _resume_state(self, out: Path, kw: Dict[str, Any], verify: bool):
@@ -1867,15 +2048,20 @@ class InterferogramGenerator:
         The regular fingerprint check is tried first. If it fails only because streaming_cleanup already
         deleted the scenes, the marker written at the time of cleanup is accepted instead, provided its
         scene-independent hash still matches. A pair is only called current when its saved products also
-        verify (always when scenes are gone or verify=True; the plain resume path is unchanged)."""
+        verify (always when scenes are gone or verify=True; the plain resume path is unchanged).
+        """
         rd, sd = kw["reference_date"], kw["secondary_date"]
         folder = out / f"{rd}_{sd}"
-        pair_kw = {k: v for k, v in kw.items() if k not in ("reference_date", "secondary_date")}
+        pair_kw = {
+            k: v for k, v in kw.items() if k not in ("reference_date", "secondary_date")
+        }
         current = self.is_pair_current(out, rd, sd, **pair_kw)
         via_marker = False
         if not current:
-            scenes_gone = any(kw.get(k) is not None and not Path(str(kw[k])).exists()
-                              for k in _CLEANUP_INPUT_KEYS)
+            scenes_gone = any(
+                kw.get(k) is not None and not Path(str(kw[k])).exists()
+                for k in _CLEANUP_INPUT_KEYS
+            )
             marker = _read_cleanup_marker(folder) if scenes_gone else None
             if marker and marker.get("params_hash") == self._pair_params_hash(kw):
                 current = via_marker = True
@@ -1938,14 +2124,18 @@ class InterferogramGenerator:
         pairs = list(pairs)
         records = []
         n_skip = n_done = n_fail = 0
-        print(f"process_pairs: {len(pairs)} pairs, output_dir={out}, resume={resume}"
-              + (", streaming_cleanup=True" if streaming_cleanup else ""))
+        print(
+            f"process_pairs: {len(pairs)} pairs, output_dir={out}, resume={resume}"
+            + (", streaming_cleanup=True" if streaming_cleanup else "")
+        )
 
         specs = []
         for spec in pairs:
             kw = {**common_kwargs, **spec}
             if not (kw.get("reference_date") and kw.get("secondary_date")):
-                raise InputError("input", "every pair needs reference_date and secondary_date")
+                raise InputError(
+                    "input", "every pair needs reference_date and secondary_date"
+                )
             specs.append(kw)
 
         # Streaming bookkeeping. pending[input] = indices of pairs that still need that input; an input
@@ -1962,7 +2152,9 @@ class InterferogramGenerator:
         for held in (keep_inputs or ()) if streaming_cleanup else ():
             held = os.path.abspath(str(held))
             if held in pending:
-                pending[held].add(-1)      # -1 is never finished: this call leaves the file alone
+                pending[held].add(
+                    -1
+                )  # -1 is never finished: this call leaves the file alone
 
         def _finish(i: int) -> list:
             """Pair i is saved and verified: release its inputs and delete those nobody else needs."""
@@ -1982,8 +2174,12 @@ class InterferogramGenerator:
                 try:
                     states[i] = self._resume_state(out, kw, verify=True)
                 except Exception as exc:  # noqa: BLE001
-                    logger.warning("resume check failed for %s_%s (%s); computing it",
-                                   kw["reference_date"], kw["secondary_date"], exc)
+                    logger.warning(
+                        "resume check failed for %s_%s (%s); computing it",
+                        kw["reference_date"],
+                        kw["secondary_date"],
+                        exc,
+                    )
             for i, st in states.items():
                 if st[0]:
                     _finish(i)
@@ -1991,8 +2187,15 @@ class InterferogramGenerator:
         for i, (kw, spec) in enumerate(zip(specs, pairs), 1):
             rd, sd = kw["reference_date"], kw["secondary_date"]
             folder = out / f"{rd}_{sd}"
-            rec = {"reference_date": rd, "secondary_date": sd, "folder": folder, "status": None,
-                   "metadata": None, "error": None, "result": None}
+            rec = {
+                "reference_date": rd,
+                "secondary_date": sd,
+                "folder": folder,
+                "status": None,
+                "metadata": None,
+                "error": None,
+                "result": None,
+            }
             if streaming_cleanup:
                 rec["deleted"] = []
             tag = f"[{i}/{len(pairs)}] {rd} -> {sd}"
@@ -2003,23 +2206,42 @@ class InterferogramGenerator:
                         # Plain resume keeps its original cost; verification is added only for streaming runs
                         # (or when the scenes are gone and the marker is all there is to go on).
                         current, why_not, _ = states.get(i - 1) or self._resume_state(
-                            out, kw, verify=streaming_cleanup)
+                            out, kw, verify=streaming_cleanup
+                        )
                     except Exception as exc:  # noqa: BLE001
-                        logger.warning("resume check failed for %s_%s (%s); computing it", rd, sd, exc)
+                        logger.warning(
+                            "resume check failed for %s_%s (%s); computing it",
+                            rd,
+                            sd,
+                            exc,
+                        )
                 if current:
                     rec["status"] = "skipped: already generated"
                     try:
-                        rec["metadata"] = _restore(json.loads((folder / _RESULT_JSON).read_text()).get("metadata") or {})
+                        rec["metadata"] = _restore(
+                            json.loads((folder / _RESULT_JSON).read_text()).get(
+                                "metadata"
+                            )
+                            or {}
+                        )
                         if keep_results:
                             rec["result"] = InterferogramResult.load(folder)
                     except Exception as exc:  # noqa: BLE001
-                        logger.warning("could not read saved result for %s_%s (%s)", rd, sd, exc)
+                        logger.warning(
+                            "could not read saved result for %s_%s (%s)", rd, sd, exc
+                        )
                     n_skip += 1
                     print(f"{tag}: {rec['status']}")
                 else:
-                    why = why_not or ("resume off" if not resume else (
-                        "no complete save" if InterferogramResult.saved_fingerprint(folder) is None
-                        else "saved with different inputs/settings/version"))
+                    why = why_not or (
+                        "resume off"
+                        if not resume
+                        else (
+                            "no complete save"
+                            if InterferogramResult.saved_fingerprint(folder) is None
+                            else "saved with different inputs/settings/version"
+                        )
+                    )
                     print(f"{tag}: computing ({why})")
                     try:
                         res = self.process_pair(output_dir=out, resume=False, **kw)
@@ -2030,8 +2252,10 @@ class InterferogramGenerator:
                         if streaming_cleanup:
                             ok, bad = _verify_saved_pair(folder)
                             if not ok:
-                                raise RuntimeError(f"saved products failed verification ({bad}); "
-                                                   f"input scenes kept")
+                                raise RuntimeError(
+                                    f"saved products failed verification ({bad}); "
+                                    f"input scenes kept"
+                                )
                             _write_cleanup_marker(folder, self._pair_params_hash(kw))
                             rec["deleted"] = _finish(i - 1)
                         rec["status"] = "computed"
@@ -2040,7 +2264,9 @@ class InterferogramGenerator:
                         rec["status"] = "failed"
                         rec["error"] = f"{type(exc).__name__}: {exc}"
                         if streaming_cleanup:
-                            logger.error("%s: %s -- inputs of this pair kept", tag, rec["error"])
+                            logger.error(
+                                "%s: %s -- inputs of this pair kept", tag, rec["error"]
+                            )
                         n_fail += 1
                         print(f"{tag}: FAILED {rec['error']}")
                         if stop_on_error:
@@ -2228,30 +2454,54 @@ class InterferogramGenerator:
         _resume_note = "resume not requested" if not resume else "no output_dir"
         if output_dir is not None:
             if not (reference_date and secondary_date):
-                raise InputError("input", "output_dir needs reference_date and secondary_date to name the pair folder")
+                raise InputError(
+                    "input",
+                    "output_dir needs reference_date and secondary_date to name the pair folder",
+                )
             _pair_dir = Path(output_dir) / f"{reference_date}_{secondary_date}"
             if resume:
                 _saved = InterferogramResult.saved_fingerprint(_pair_dir)
                 if _saved is None:
                     _resume_note = "computed: no complete saved result in the folder"
-                    logger.info("resume: %s_%s has no complete saved result; computing it", reference_date, secondary_date)
+                    logger.info(
+                        "resume: %s_%s has no complete saved result; computing it",
+                        reference_date,
+                        secondary_date,
+                    )
                 elif _saved.get("hash") == _fingerprint["hash"]:
-                    logger.info("resume: %s_%s already generated with the same inputs and settings; loaded from disk",
-                                reference_date, secondary_date)
+                    logger.info(
+                        "resume: %s_%s already generated with the same inputs and settings; loaded from disk",
+                        reference_date,
+                        secondary_date,
+                    )
                     _loaded = InterferogramResult.load(_pair_dir)
                     _loaded.metadata["resumed_from_disk"] = True
                     _loaded.metadata["resume_status"] = "loaded from disk"
                     return _loaded
                 else:
-                    _changed = [f"{grp}.{k}" for grp in ("settings", "arguments")
-                                for k in sorted(set(_saved.get(grp, {})) | set(_fingerprint[grp]))
-                                if _saved.get(grp, {}).get(k) != _fingerprint[grp].get(k)]
+                    _changed = [
+                        f"{grp}.{k}"
+                        for grp in ("settings", "arguments")
+                        for k in sorted(
+                            set(_saved.get(grp, {})) | set(_fingerprint[grp])
+                        )
+                        if _saved.get(grp, {}).get(k) != _fingerprint[grp].get(k)
+                    ]
                     if _saved.get("pipeline_version") != PIPELINE_VERSION:
-                        _changed.insert(0, f"pipeline_version ({_saved.get('pipeline_version')} -> {PIPELINE_VERSION})")
-                    _resume_note = "computed: saved result differs in " + (", ".join(_changed) or "unknown")
-                    logger.warning("resume: %s_%s was saved with different inputs, settings or pipeline version "
-                                   "(changed: %s); recomputing it", reference_date, secondary_date,
-                                   ", ".join(_changed) or "unknown")
+                        _changed.insert(
+                            0,
+                            f"pipeline_version ({_saved.get('pipeline_version')} -> {PIPELINE_VERSION})",
+                        )
+                    _resume_note = "computed: saved result differs in " + (
+                        ", ".join(_changed) or "unknown"
+                    )
+                    logger.warning(
+                        "resume: %s_%s was saved with different inputs, settings or pipeline version "
+                        "(changed: %s); recomputing it",
+                        reference_date,
+                        secondary_date,
+                        ", ".join(_changed) or "unknown",
+                    )
 
         quality = QualityRecord(on_error=self._on_error)
         # TOPS deramp context of this pair (set by _orbit_based_coregister, used by the ESD shift).
@@ -2263,10 +2513,15 @@ class InterferogramGenerator:
         from pygeofetch.insar.memory import check_memory
 
         _need_gb, _have_gb = check_memory(
-            reference, secondary, chunked=bool(use_chunked_processing and effective_chunk is not None),
-            mode=self._memory_guard)
+            reference,
+            secondary,
+            chunked=bool(use_chunked_processing and effective_chunk is not None),
+            mode=self._memory_guard,
+        )
         if _need_gb is not None and _have_gb is not None:
-            logger.info("memory: estimated peak %.1f GB, %.1f GB available", _need_gb, _have_gb)
+            logger.info(
+                "memory: estimated peak %.1f GB, %.1f GB available", _need_gb, _have_gb
+            )
 
         # ── Step 0: Read SLCs ──
         # Use chunked reading for large files if chunking is enabled
@@ -2284,31 +2539,47 @@ class InterferogramGenerator:
         # Validate
         from pygeofetch.insar.validate import DataValidator
 
-        for _arr, _nm in ((ref_complex, "reference SLC"), (sec_complex, "secondary SLC")):
+        for _arr, _nm in (
+            (ref_complex, "reference SLC"),
+            (sec_complex, "secondary SLC"),
+        ):
             try:
                 DataValidator.validate_slc(_arr, name=_nm).raise_if_invalid()
             except ProcessingError:
                 raise
             except Exception as exc:
                 raise InputError("input", f"{_nm} failed validation: {exc}") from exc
-        quality.ok("input", f"reference {ref_complex.shape}, secondary {sec_complex.shape}")
+        quality.ok(
+            "input", f"reference {ref_complex.shape}, secondary {sec_complex.shape}"
+        )
 
         # Platform/sub-swath mismatch warnings
         pair_platforms: Dict[str, Any] = {
-            "reference_platform": None, "secondary_platform": None,
-            "reference_track": None, "secondary_track": None,
-            "cross_satellite": None, "cross_track": None,
+            "reference_platform": None,
+            "secondary_platform": None,
+            "reference_track": None,
+            "secondary_track": None,
+            "cross_satellite": None,
+            "cross_track": None,
         }
         if reference_safe_zip is not None and secondary_safe_zip is not None:
             ref_platform, ref_track = _s1_platform_and_track(reference_safe_zip)
             sec_platform, sec_track = _s1_platform_and_track(secondary_safe_zip)
             pair_platforms.update(
-                reference_platform=ref_platform, secondary_platform=sec_platform,
-                reference_track=ref_track, secondary_track=sec_track,
-                cross_satellite=(ref_platform != sec_platform
-                                 if ref_platform and sec_platform else None),
-                cross_track=(ref_track != sec_track
-                             if ref_track is not None and sec_track is not None else None),
+                reference_platform=ref_platform,
+                secondary_platform=sec_platform,
+                reference_track=ref_track,
+                secondary_track=sec_track,
+                cross_satellite=(
+                    ref_platform != sec_platform
+                    if ref_platform and sec_platform
+                    else None
+                ),
+                cross_track=(
+                    ref_track != sec_track
+                    if ref_track is not None and sec_track is not None
+                    else None
+                ),
             )
             if pair_platforms["cross_satellite"]:
                 msg = (
@@ -2330,21 +2601,37 @@ class InterferogramGenerator:
             try:
                 from pygeofetch.insar.coregister import read_matched_swath
 
-                ref_swath = read_matched_swath(reference) if reference is not None else None
-                sec_swath = read_matched_swath(secondary) if secondary is not None else None
+                ref_swath = (
+                    read_matched_swath(reference) if reference is not None else None
+                )
+                sec_swath = (
+                    read_matched_swath(secondary) if secondary is not None else None
+                )
             except Exception as exc:  # noqa: BLE001
                 quality.flag("swath_label_unreadable")
-                logger.warning("Could not read the sub-swath labels of the SLCs (%s); the same-swath check was skipped.", exc)
+                logger.warning(
+                    "Could not read the sub-swath labels of the SLCs (%s); the same-swath check was skipped.",
+                    exc,
+                )
             if ref_swath and sec_swath and ref_swath != sec_swath:
                 # Different sub-swaths see different ground: there is no common area to interfere.
                 if self._on_error == "raise":
                     raise InputError(
-                        "input", f"reference was extracted from {ref_swath} and secondary from {sec_swath}",
+                        "input",
+                        f"reference was extracted from {ref_swath} and secondary from {sec_swath}",
                         {"reference_swath": ref_swath, "secondary_swath": sec_swath},
                     )
-                quality.failed("input", f"different sub-swaths {ref_swath} / {sec_swath}", "different_subswaths")
+                quality.failed(
+                    "input",
+                    f"different sub-swaths {ref_swath} / {sec_swath}",
+                    "different_subswaths",
+                )
             if pair_platforms["cross_satellite"] or pair_platforms["cross_track"]:
-                quality.flag("cross_satellite" if pair_platforms["cross_satellite"] else "cross_track")
+                quality.flag(
+                    "cross_satellite"
+                    if pair_platforms["cross_satellite"]
+                    else "cross_track"
+                )
 
         # ── Step 1: Coregistration ──
         if coregistration_refine_by_coherence is None:
@@ -2397,8 +2684,12 @@ class InterferogramGenerator:
                     "rms_mean_px": None,
                     "mean_coherence": None,
                 }
-                quality.skipped("coregistration", "raster collocation needs a CRS and transform on both SLCs; "
-                                "shape-based resample only", flag="not_orbit_registered")
+                quality.skipped(
+                    "coregistration",
+                    "raster collocation needs a CRS and transform on both SLCs; "
+                    "shape-based resample only",
+                    flag="not_orbit_registered",
+                )
         elif coregistration_method == "orbit_dem":
             real_coreg_inputs = (
                 dem,
@@ -2445,11 +2736,28 @@ class InterferogramGenerator:
                     "rms_mean_px": None,
                     "mean_coherence": None,
                 }
-                _missing = [n for n, x in zip(
-                    ("dem", "reference_safe_zip", "secondary_safe_zip", "reference_orbit_file", "secondary_orbit_file"),
-                    real_coreg_inputs) if x is None]
-                quality.skipped("coregistration", "orbit/DEM inputs not supplied (" + ", ".join(_missing) +
-                                "); shape-based resample only", flag="not_orbit_registered", missing=_missing)
+                _missing = [
+                    n
+                    for n, x in zip(
+                        (
+                            "dem",
+                            "reference_safe_zip",
+                            "secondary_safe_zip",
+                            "reference_orbit_file",
+                            "secondary_orbit_file",
+                        ),
+                        real_coreg_inputs,
+                    )
+                    if x is None
+                ]
+                quality.skipped(
+                    "coregistration",
+                    "orbit/DEM inputs not supplied ("
+                    + ", ".join(_missing)
+                    + "); shape-based resample only",
+                    flag="not_orbit_registered",
+                    missing=_missing,
+                )
         else:
             raise ValueError(
                 f"coregistration_method must be 'orbit_dem' or "
@@ -2476,13 +2784,18 @@ class InterferogramGenerator:
         coreg_fallback = "fallback" in str(coreg_metadata.get("method") or "")
         if coreg_fallback and quality.status_of("coregistration") is None:
             # only reachable with on_error="degrade": a requested registration failed
-            quality.failed("coregistration", str(coreg_metadata.get("error") or "registration fell back"),
-                           "registration_fallback")
+            quality.failed(
+                "coregistration",
+                str(coreg_metadata.get("error") or "registration fell back"),
+                "registration_fallback",
+            )
         if not coreg_fallback:
             _n = coreg_metadata.get("n_gcps_final")
             _r = coreg_metadata.get("rms_mean_px")
             _lim_n = min_coreg_gcps if min_coreg_gcps is not None else MIN_COREG_GCPS
-            _lim_r = max_coreg_rms_px if max_coreg_rms_px is not None else MAX_COREG_RMS_PX
+            _lim_r = (
+                max_coreg_rms_px if max_coreg_rms_px is not None else MAX_COREG_RMS_PX
+            )
             _mode = coreg_metadata.get("coreg_mode")
             if _mode is not None:
                 _bad = []
@@ -2492,35 +2805,56 @@ class InterferogramGenerator:
                     _bad.append(f"RMS {_r:.3f} px (limit {max_coreg_rms_px})")
                 if _bad:
                     raise CoregistrationError(
-                        "coregistration", "fit rejected: " + "; ".join(_bad),
-                        {"n_gcps_final": _n, "rms_mean_px": _r, "coreg_mode": _mode})
+                        "coregistration",
+                        "fit rejected: " + "; ".join(_bad),
+                        {"n_gcps_final": _n, "rms_mean_px": _r, "coreg_mode": _mode},
+                    )
                 if _mode == "geometry_only":
                     quality.flag("coreg_geometry_only")
                 elif _n < 3 or (_r is not None and _r > MAX_COREG_RMS_PX):
                     quality.flag("coreg_unreliable")
-                quality.ok("coregistration", f"{_mode}: {_n} supporting cross-correlation GCPs"
-                           + (f", RMS {_r:.3f} px" if _n else "; image content did not constrain it")
-                           + f" [{coreg_metadata.get('n_geometry_points')} orbit/DEM points]",
-                           n_gcps_final=_n, rms_mean_px=_r)
+                quality.ok(
+                    "coregistration",
+                    f"{_mode}: {_n} supporting cross-correlation GCPs"
+                    + (
+                        f", RMS {_r:.3f} px"
+                        if _n
+                        else "; image content did not constrain it"
+                    )
+                    + f" [{coreg_metadata.get('n_geometry_points')} orbit/DEM points]",
+                    n_gcps_final=_n,
+                    rms_mean_px=_r,
+                )
             elif _n is None or _r is None:
                 quality.flag("coreg_quality_unknown")
-                quality.ok("coregistration", "registered; fit quality not reported by this method")
+                quality.ok(
+                    "coregistration",
+                    "registered; fit quality not reported by this method",
+                )
             else:
                 _bad = []
                 if _n < _lim_n:
                     _bad.append(f"{_n} GCPs after rejection (limit {_lim_n})")
                 if _r > _lim_r:
                     _bad.append(f"RMS {_r:.3f} px (limit {_lim_r})")
-                _hard = (min_coreg_gcps is not None and _n < min_coreg_gcps) or \
-                        (max_coreg_rms_px is not None and _r > max_coreg_rms_px)
+                _hard = (min_coreg_gcps is not None and _n < min_coreg_gcps) or (
+                    max_coreg_rms_px is not None and _r > max_coreg_rms_px
+                )
                 if _bad and _hard:
                     raise CoregistrationError(
-                        "coregistration", "fit rejected: " + "; ".join(_bad),
-                        {"n_gcps_final": _n, "rms_mean_px": _r})
+                        "coregistration",
+                        "fit rejected: " + "; ".join(_bad),
+                        {"n_gcps_final": _n, "rms_mean_px": _r},
+                    )
                 if _bad:
                     quality.flag("coreg_unreliable")
-                quality.ok("coregistration", ("; ".join(_bad) if _bad else "fit within limits") +
-                           f" [{_n} GCPs, RMS {_r:.3f} px]", n_gcps_final=_n, rms_mean_px=_r)
+                quality.ok(
+                    "coregistration",
+                    ("; ".join(_bad) if _bad else "fit within limits")
+                    + f" [{_n} GCPs, RMS {_r:.3f} px]",
+                    n_gcps_final=_n,
+                    rms_mean_px=_r,
+                )
         if coreg_fallback:
             msg = (
                 f"Registration fell back to '{coreg_metadata.get('method')}': the secondary was NOT "
@@ -2559,23 +2893,42 @@ class InterferogramGenerator:
             rows_removed = burst_metadata.get("rows_removed_from_top", 0)
 
             if burst_metadata.get("burst_processing_failed"):
-                quality.failed("burst_processing", burst_metadata["burst_processing_failed"], "burst_processing_failed")
+                quality.failed(
+                    "burst_processing",
+                    burst_metadata["burst_processing_failed"],
+                    "burst_processing_failed",
+                )
             else:
-                quality.ok("burst_processing", f"{burst_metadata.get('method')}; deburst "
-                           f"{'applied' if burst_metadata.get('deburst_applied') else 'not applied'}")
+                quality.ok(
+                    "burst_processing",
+                    f"{burst_metadata.get('method')}; deburst "
+                    f"{'applied' if burst_metadata.get('deburst_applied') else 'not applied'}",
+                )
             _sync = burst_metadata.get("burst_sync_offset_ms")
             if _sync is None:
                 quality.flag("burst_sync_unknown")
             else:
-                _lim = max_burst_sync_ms if max_burst_sync_ms is not None else BURST_SYNC_REQUIREMENT_MS
+                _lim = (
+                    max_burst_sync_ms
+                    if max_burst_sync_ms is not None
+                    else BURST_SYNC_REQUIREMENT_MS
+                )
                 if _sync > _lim:
                     if max_burst_sync_ms is not None:
                         raise BurstProcessingError(
-                            "burst_timing", f"burst synchronisation offset {_sync:.2f} ms exceeds {max_burst_sync_ms} ms",
-                            {"burst_sync_offset_ms": _sync})
+                            "burst_timing",
+                            f"burst synchronisation offset {_sync:.2f} ms exceeds {max_burst_sync_ms} ms",
+                            {"burst_sync_offset_ms": _sync},
+                        )
                     quality.flag("burst_sync_exceeds_requirement")
-            _usable, _total = burst_metadata.get("esd_overlaps_usable"), burst_metadata.get("esd_overlaps_total")
-            if self._esd_enabled and burst_metadata.get("esd_shift_px") is None and not burst_metadata.get("burst_processing_failed"):
+            _usable, _total = burst_metadata.get(
+                "esd_overlaps_usable"
+            ), burst_metadata.get("esd_overlaps_total")
+            if (
+                self._esd_enabled
+                and burst_metadata.get("esd_shift_px") is None
+                and not burst_metadata.get("burst_processing_failed")
+            ):
                 quality.flag("esd_not_estimated")
             _res = burst_metadata.get("esd_residual_after_correction_px")
             if _res is not None and abs(_res) > AZIMUTH_COREG_REQUIREMENT_PX:
@@ -2605,10 +2958,16 @@ class InterferogramGenerator:
             if esd_shift is not None and abs(esd_shift) > 1e-4:
                 sec_complex = self._apply_azimuth_shift(sec_complex, esd_shift)
                 logger.info("ESD azimuth shift applied: %.5f px", esd_shift)
-            quality.skipped("burst_processing", "real burst processing not enabled (use_real_burst_processing=False): "
-                            "no per-burst ESD, no deburst; whole-image ESD only", flag="no_deburst")
+            quality.skipped(
+                "burst_processing",
+                "real burst processing not enabled (use_real_burst_processing=False): "
+                "no per-burst ESD, no deburst; whole-image ESD only",
+                flag="no_deburst",
+            )
         else:
-            quality.skipped("burst_processing", "ESD disabled and no deburst", flag="no_deburst")
+            quality.skipped(
+                "burst_processing", "ESD disabled and no deburst", flag="no_deburst"
+            )
 
         # ═══════════════════════════════════════════════════════════════
         # STEP 2.5: CROP TO AOI AFTER DEBURST (SNAP-style workflow)
@@ -2632,9 +2991,13 @@ class InterferogramGenerator:
             if crop_info is None:
                 if self._on_error == "raise":
                     raise CropError(
-                        "crop", "the AOI crop was requested but could not be done (no georeferencing on the SLC, an AOI "
-                        "outside the swath, or an empty window); the output would not cover the area asked for")
-                quality.failed("crop", "AOI crop requested but not applied", "crop_not_applied")
+                        "crop",
+                        "the AOI crop was requested but could not be done (no georeferencing on the SLC, an AOI "
+                        "outside the swath, or an empty window); the output would not cover the area asked for",
+                    )
+                quality.failed(
+                    "crop", "AOI crop requested but not applied", "crop_not_applied"
+                )
             else:
                 quality.ok("crop", f"cropped to {ref_complex.shape}")
 
@@ -2654,12 +3017,18 @@ class InterferogramGenerator:
         _h_full = (ref_complex.shape[0] // looks_azimuth) * looks_azimuth
         _w_full = (ref_complex.shape[1] // looks_range) * looks_range
         if _h_full == 0 or _w_full == 0:
-            raise InputError("input", f"the {ref_complex.shape} crop is smaller than one {looks_azimuth}x{looks_range} multilook window")
+            raise InputError(
+                "input",
+                f"the {ref_complex.shape} crop is smaller than one {looks_azimuth}x{looks_range} multilook window",
+            )
         out_shape = (_h_full // looks_azimuth, _w_full // looks_range)
         if _ml:
             logger.info(
                 "Multilook %dx%d (azimuth x range) of the interferogram: %s -> %s",
-                looks_azimuth, looks_range, ref_complex.shape, out_shape,
+                looks_azimuth,
+                looks_range,
+                ref_complex.shape,
+                out_shape,
             )
         # Row blocks into one complex64 array. The one-line form built a conjugated copy, the product and a
         # third astype() copy of the whole scene; this holds only the result and one block.
@@ -2668,14 +3037,21 @@ class InterferogramGenerator:
         _rb = max(16, 4_000_000 // _w_full)
         for _r0 in range(0, _h_full, _rb):
             _r1 = min(_h_full, _r0 + _rb)
-            interferogram[_r0:_r1] = ref_complex[_r0:_r1, :_w_full] * _np_.conj(sec_complex[_r0:_r1, :_w_full])
+            interferogram[_r0:_r1] = ref_complex[_r0:_r1, :_w_full] * _np_.conj(
+                sec_complex[_r0:_r1, :_w_full]
+            )
 
         # amplitude of the reference (dB): the root-mean-square over the look window. For one look this is 20*log10|ref|.
         if _ml:
             from pygeofetch.insar.unwrap import multilook
 
-            _power = (self._np().abs(ref_complex[:_h_full, :_w_full]) ** 2).astype(self._np().float32)
-            amplitude = 10.0 * self._np().log10(multilook(_power, looks_azimuth, looks_range, wrapped_phase=False) + 1e-20)
+            _power = (self._np().abs(ref_complex[:_h_full, :_w_full]) ** 2).astype(
+                self._np().float32
+            )
+            amplitude = 10.0 * self._np().log10(
+                multilook(_power, looks_azimuth, looks_range, wrapped_phase=False)
+                + 1e-20
+            )
             del _power
         else:
             amplitude = self._np().log10(self._np().abs(ref_complex) + 1e-10) * 20  # dB
@@ -2723,12 +3099,26 @@ class InterferogramGenerator:
             else _fe_inputs_ok
         )
         flat_earth_metadata["requested"] = bool(_fe_requested)
-        if _fe_requested and not _fe_inputs_ok and self._remove_flat_earth_phase is True and self._on_error == "raise":
+        if (
+            _fe_requested
+            and not _fe_inputs_ok
+            and self._remove_flat_earth_phase is True
+            and self._on_error == "raise"
+        ):
             raise FlatEarthError(
-                "flat_earth", "flat-earth removal was requested explicitly but needs both SAFE zips and both orbit files")
+                "flat_earth",
+                "flat-earth removal was requested explicitly but needs both SAFE zips and both orbit files",
+            )
         if not _fe_requested:
-            quality.skipped("flat_earth", "not requested" if self._remove_flat_earth_phase is False
-                            else "SAFE zips / orbit files not supplied", flag="no_flat_earth_removal")
+            quality.skipped(
+                "flat_earth",
+                (
+                    "not requested"
+                    if self._remove_flat_earth_phase is False
+                    else "SAFE zips / orbit files not supplied"
+                ),
+                flag="no_flat_earth_removal",
+            )
         if _fe_requested and not _fe_inputs_ok:
             msg = (
                 "Flat-earth phase removal was requested but needs both SAFE zips and both orbit "
@@ -2747,108 +3137,210 @@ class InterferogramGenerator:
         acq_times: Dict[str, Any] = {}
         geo_info: Dict[str, Any] = {}
         topo_metadata = {"correction_applied": False}
-        baseline_info: Dict[str, Any] = {"perpendicular_baseline_m": None, "perpendicular_baseline_source": None}
+        baseline_info: Dict[str, Any] = {
+            "perpendicular_baseline_m": None,
+            "perpendicular_baseline_source": None,
+        }
         _simulate = _fe_inputs_ok and (_fe_requested or dem is not None)
         if _simulate:
             try:
                 from pygeofetch.insar.annotation import parse_slc_geometry
-                from pygeofetch.insar.coregister import read_crop_offset, read_matched_swath
+                from pygeofetch.insar.coregister import (
+                    read_crop_offset,
+                    read_matched_swath,
+                )
                 from pygeofetch.insar.geolocation import parse_orbit_file
-                from pygeofetch.insar.radar_geometry import PixelFrame, compute_geometry_nodes
+                from pygeofetch.insar.radar_geometry import (
+                    PixelFrame,
+                    compute_geometry_nodes,
+                )
 
                 assert reference_safe_zip is not None and secondary_safe_zip is not None
-                assert reference_orbit_file is not None and secondary_orbit_file is not None
+                assert (
+                    reference_orbit_file is not None
+                    and secondary_orbit_file is not None
+                )
                 ref_geom_fe = parse_slc_geometry(
-                    reference_safe_zip, member_hint=read_matched_swath(reference) if reference is not None else None)
+                    reference_safe_zip,
+                    member_hint=(
+                        read_matched_swath(reference) if reference is not None else None
+                    ),
+                )
                 sec_geom_fe = parse_slc_geometry(
-                    secondary_safe_zip, member_hint=read_matched_swath(secondary) if secondary is not None else None)
+                    secondary_safe_zip,
+                    member_hint=(
+                        read_matched_swath(secondary) if secondary is not None else None
+                    ),
+                )
                 _ci = crop_info or {}
                 frame = PixelFrame(
                     shape=out_shape,
                     geometry=ref_geom_fe,
                     looks=(looks_azimuth, looks_range),
-                    slc_offset=read_crop_offset(reference) if reference is not None else (0.0, 0.0),
-                    crop_offset=(float(_ci.get("row_off", 0)), float(_ci.get("col_off", 0))),
-                    deburst_first_kept_row=(burst_metadata.get("deburst_first_kept_row")
-                                            if burst_metadata.get("deburst_applied") else None),
+                    slc_offset=(
+                        read_crop_offset(reference)
+                        if reference is not None
+                        else (0.0, 0.0)
+                    ),
+                    crop_offset=(
+                        float(_ci.get("row_off", 0)),
+                        float(_ci.get("col_off", 0)),
+                    ),
+                    deburst_first_kept_row=(
+                        burst_metadata.get("deburst_first_kept_row")
+                        if burst_metadata.get("deburst_applied")
+                        else None
+                    ),
                 )
                 geometry_nodes = compute_geometry_nodes(
-                    frame, parse_orbit_file(reference_orbit_file), parse_orbit_file(secondary_orbit_file), sec_geom_fe)
+                    frame,
+                    parse_orbit_file(reference_orbit_file),
+                    parse_orbit_file(secondary_orbit_file),
+                    sec_geom_fe,
+                )
                 acq_times = {
-                    "reference_time_utc": frame.azimuth_time(out_shape[0] / 2).isoformat(),
-                    "secondary_time_utc": sec_geom_fe.azimuth_time(sec_geom_fe.n_lines / 2).isoformat(),
+                    "reference_time_utc": frame.azimuth_time(
+                        out_shape[0] / 2
+                    ).isoformat(),
+                    "secondary_time_utc": sec_geom_fe.azimuth_time(
+                        sec_geom_fe.n_lines / 2
+                    ).isoformat(),
                 }
             except Exception as exc:  # noqa: BLE001
                 if self._on_error == "raise":
-                    raise FlatEarthError("geometry", f"radar geometry could not be solved: {exc}") from exc
-                quality.failed("flat_earth", f"radar geometry: {exc}", "flat_earth_failed")
-                warnings.warn(f"Radar geometry failed ({exc}); no flat-earth or topographic phase removed.",
-                              FlatEarthWarning, stacklevel=2)
+                    raise FlatEarthError(
+                        "geometry", f"radar geometry could not be solved: {exc}"
+                    ) from exc
+                quality.failed(
+                    "flat_earth", f"radar geometry: {exc}", "flat_earth_failed"
+                )
+                warnings.warn(
+                    f"Radar geometry failed ({exc}); no flat-earth or topographic phase removed.",
+                    FlatEarthWarning,
+                    stacklevel=2,
+                )
             if geometry_nodes is not None:
                 try:
                     from pygeofetch.insar.topo import apply_geometric_phase
 
                     interferogram, geo_info = apply_geometric_phase(
-                        interferogram, geometry_nodes, dem, remove_flat=bool(_fe_requested),
-                        remove_topo=dem is not None, geoid_offset_m=self._dem_geoid_offset_m,
-                        looks=(looks_azimuth, looks_range), inplace=True)
+                        interferogram,
+                        geometry_nodes,
+                        dem,
+                        remove_flat=bool(_fe_requested),
+                        remove_topo=dem is not None,
+                        geoid_offset_m=self._dem_geoid_offset_m,
+                        looks=(looks_azimuth, looks_range),
+                        inplace=True,
+                    )
                 except Exception as exc:  # noqa: BLE001
                     _cls = TopographicPhaseError if dem is not None else FlatEarthError
                     if self._on_error == "raise":
-                        raise _cls("topographic_phase" if dem is not None else "flat_earth",
-                                   f"geometric phase removal failed: {exc}") from exc
-                    quality.failed("topographic_phase" if dem is not None else "flat_earth", str(exc), "geometry_phase_failed")
+                        raise _cls(
+                            "topographic_phase" if dem is not None else "flat_earth",
+                            f"geometric phase removal failed: {exc}",
+                        ) from exc
+                    quality.failed(
+                        "topographic_phase" if dem is not None else "flat_earth",
+                        str(exc),
+                        "geometry_phase_failed",
+                    )
                     geo_info = {}
                 else:
                     if _fe_requested:
-                        flat_earth_metadata = {"applied": True, "requested": True,
-                                               "phase_range_rad": None}
-                        quality.ok("flat_earth", "removed from orbit geometry on the output grid")
+                        flat_earth_metadata = {
+                            "applied": True,
+                            "requested": True,
+                            "phase_range_rad": None,
+                        }
+                        quality.ok(
+                            "flat_earth",
+                            "removed from orbit geometry on the output grid",
+                        )
                     if dem is not None:
-                        topo_metadata = {"correction_applied": True, "method": "simulated",
-                                         "r_squared": None}
+                        topo_metadata = {
+                            "correction_applied": True,
+                            "method": "simulated",  # type: ignore[dict-item]
+                            "r_squared": None,  # type: ignore[dict-item]
+                        }
                         _cov = geo_info.get("dem_coverage_fraction")
                         _lay = geo_info.get("layover_shadow_fraction")
-                        quality.ok("topographic_phase",
-                                   f"simulated from DEM and orbits (DEM coverage {100 * (_cov or 0):.0f}%, "
-                                   f"layover/shadow {100 * (_lay or 0):.1f}%)", **{k: v for k, v in geo_info.items()
-                                                                                    if k in ("dem_coverage_fraction",
-                                                                                             "layover_shadow_fraction",
-                                                                                             "height_range_m")})
+                        quality.ok(
+                            "topographic_phase",
+                            f"simulated from DEM and orbits (DEM coverage {100 * (_cov or 0):.0f}%, "
+                            f"layover/shadow {100 * (_lay or 0):.1f}%)",
+                            **{
+                                k: v
+                                for k, v in geo_info.items()
+                                if k
+                                in (
+                                    "dem_coverage_fraction",
+                                    "layover_shadow_fraction",
+                                    "height_range_m",
+                                )
+                            },
+                        )
                         if (_cov or 0) < 0.95:
                             quality.flag("dem_coverage_incomplete")
                     _bs = geometry_nodes.summary()
-                    baseline_info = {"perpendicular_baseline_m": abs(_bs["bperp_mean_m"]),
-                                     "perpendicular_baseline_source": "geometry_nodes_mean",
-                                     "perpendicular_baseline_signed_mean_m": _bs["bperp_mean_m"],
-                                     "perpendicular_baseline_range_m": (_bs["bperp_min_m"], _bs["bperp_max_m"]),
-                                     "incidence_range_deg": (_bs["incidence_min_deg"], _bs["incidence_max_deg"])}
+                    baseline_info = {
+                        "perpendicular_baseline_m": abs(_bs["bperp_mean_m"]),
+                        "perpendicular_baseline_source": "geometry_nodes_mean",
+                        "perpendicular_baseline_signed_mean_m": _bs["bperp_mean_m"],
+                        "perpendicular_baseline_range_m": (
+                            _bs["bperp_min_m"],
+                            _bs["bperp_max_m"],
+                        ),
+                        "incidence_range_deg": (
+                            _bs["incidence_min_deg"],
+                            _bs["incidence_max_deg"],
+                        ),
+                    }
         if not _fe_inputs_ok:
             quality.flag("bperp_unknown")
-        elif geometry_nodes is None and baseline_info["perpendicular_baseline_m"] is None:
+        elif (
+            geometry_nodes is None and baseline_info["perpendicular_baseline_m"] is None
+        ):
             quality.flag("bperp_unknown")
 
         # Fallback for a DEM without orbit geometry (or a failed simulation in on_error="degrade"): the old empirical
         # phase-vs-height regression. It is not a topographic-phase model; the result is flagged so it is not mistaken for one.
-        if dem is not None and not topo_metadata["correction_applied"] and quality.status_of("topographic_phase") != "failed":
+        if (
+            dem is not None
+            and not topo_metadata["correction_applied"]
+            and quality.status_of("topographic_phase") != "failed"
+        ):
             if use_chunked_processing and effective_chunk is not None:
                 interferogram, topo_metadata = self._remove_topographic_phase_chunked(
-                    interferogram, Path(dem), profile, chunk_rows=effective_chunk)
+                    interferogram, Path(dem), profile, chunk_rows=effective_chunk
+                )
             else:
-                interferogram, topo_metadata = self._remove_topographic_phase(interferogram, Path(dem), profile)
+                interferogram, topo_metadata = self._remove_topographic_phase(
+                    interferogram, Path(dem), profile
+                )
             if topo_metadata["correction_applied"]:
                 topo_metadata["method"] = "regression"
-                quality.skipped("topographic_phase", "orbit geometry not available: empirical phase-vs-height regression "
-                                f"used (R2={topo_metadata.get('r_squared'):.2f}), not a topographic-phase model",
-                                flag="topo_regression_fallback")
+                quality.skipped(
+                    "topographic_phase",
+                    "orbit geometry not available: empirical phase-vs-height regression "
+                    f"used (R2={topo_metadata.get('r_squared'):.2f}), not a topographic-phase model",
+                    flag="topo_regression_fallback",
+                )
             elif topo_metadata.get("error"):
                 if self._on_error == "raise":
-                    raise TopographicPhaseError("topographic_phase", f"removal failed: {topo_metadata['error']}")
-                quality.failed("topographic_phase", str(topo_metadata["error"]), "topo_failed")
+                    raise TopographicPhaseError(
+                        "topographic_phase", f"removal failed: {topo_metadata['error']}"
+                    )
+                quality.failed(
+                    "topographic_phase", str(topo_metadata["error"]), "topo_failed"
+                )
             else:
-                quality.skipped("topographic_phase", "orbit geometry not available and the regression did not reach R2 >= 0.5 "
-                                f"({topo_metadata.get('reason') or topo_metadata.get('r_squared')}); nothing removed",
-                                flag="topo_not_removed")
+                quality.skipped(
+                    "topographic_phase",
+                    "orbit geometry not available and the regression did not reach R2 >= 0.5 "
+                    f"({topo_metadata.get('reason') or topo_metadata.get('r_squared')}); nothing removed",
+                    flag="topo_not_removed",
+                )
         elif dem is None:
             quality.skipped("topographic_phase", "no DEM supplied", flag="no_dem")
             logger.warning("No DEM provided — topographic phase NOT removed.")
@@ -2857,7 +3349,9 @@ class InterferogramGenerator:
         if _ml:
             from pygeofetch.insar.unwrap import multilook
 
-            interferogram = multilook(interferogram, looks_azimuth, looks_range).astype(self._np().complex64)
+            interferogram = multilook(interferogram, looks_azimuth, looks_range).astype(
+                self._np().complex64
+            )
 
         # ── Step 5b: Goldstein filter (moved here -- see the ordering
         # note above Step 4b) -- runs on the RESIDUAL phase (deformation
@@ -2933,7 +3427,9 @@ class InterferogramGenerator:
                 ),
                 "flat_earth_phase_removed": flat_earth_metadata["applied"],
                 "flat_earth_phase_requested": flat_earth_metadata.get("requested"),
-                "perpendicular_baseline_source": baseline_info.get("perpendicular_baseline_source"),
+                "perpendicular_baseline_source": baseline_info.get(
+                    "perpendicular_baseline_source"
+                ),
                 "coregistration_fallback": coreg_fallback,
                 "looks_azimuth": looks_azimuth,
                 "looks_range": looks_range,
@@ -2943,9 +3439,17 @@ class InterferogramGenerator:
                 "topographic_phase_r_squared": topo_metadata.get("r_squared"),
                 "topographic_phase_method": topo_metadata.get("method"),
                 **acq_times,
-                "geometry": {k: v for k, v in geo_info.items() if k not in ("phase", "terrain_valid", "layover_shadow")},
-                "perpendicular_baseline_signed_mean_m": baseline_info.get("perpendicular_baseline_signed_mean_m"),
-                "perpendicular_baseline_range_m": baseline_info.get("perpendicular_baseline_range_m"),
+                "geometry": {
+                    k: v
+                    for k, v in geo_info.items()
+                    if k not in ("phase", "terrain_valid", "layover_shadow")
+                },
+                "perpendicular_baseline_signed_mean_m": baseline_info.get(
+                    "perpendicular_baseline_signed_mean_m"
+                ),
+                "perpendicular_baseline_range_m": baseline_info.get(
+                    "perpendicular_baseline_range_m"
+                ),
                 "incidence_range_deg": baseline_info.get("incidence_range_deg"),
                 "coregistration_method": coreg_metadata.get("method"),
                 "coregistration_refined_by_coherence": coreg_metadata.get(
@@ -2969,16 +3473,22 @@ class InterferogramGenerator:
                 "tops_deramp": coreg_metadata.get("tops_deramp", False),
                 "tops_deramp_reason": coreg_metadata.get("tops_deramp_reason"),
                 "tops_sign": coreg_metadata.get("tops_sign"),
-                "tops_sign_check_secondary": coreg_metadata.get("tops_sign_check_secondary"),
+                "tops_sign_check_secondary": coreg_metadata.get(
+                    "tops_sign_check_secondary"
+                ),
                 "tops_doppler_rate_hz_s": coreg_metadata.get("tops_doppler_rate_hz_s"),
-                "burst_exact_azimuth_mapping": coreg_metadata.get("burst_exact_azimuth_mapping", False),
+                "burst_exact_azimuth_mapping": coreg_metadata.get(
+                    "burst_exact_azimuth_mapping", False
+                ),
                 "burst_timing_steps_px": coreg_metadata.get("burst_timing_steps_px"),
                 "coreg_rms_px": coreg_metadata.get("rms_mean_px"),
                 "esd_delta_f_ovl_hz": burst_metadata.get("esd_delta_f_ovl_hz"),
                 "esd_ambiguity": burst_metadata.get("esd_ambiguity"),
                 "esd_total_shift_px": burst_metadata.get("esd_total_shift_px"),
                 "esd_field": burst_metadata.get("esd_field"),
-                "esd_residual_after_correction_px": burst_metadata.get("esd_residual_after_correction_px"),
+                "esd_residual_after_correction_px": burst_metadata.get(
+                    "esd_residual_after_correction_px"
+                ),
                 "quality": quality.to_dict(),
                 "quality_grade": quality.grade,
                 "resume_fingerprint": _fingerprint,
@@ -2994,8 +3504,16 @@ class InterferogramGenerator:
     # ══════════════════════════════════════════════════════════════════
 
     def _pair_perpendicular_baseline(
-        self, reference, reference_safe_zip, secondary_safe_zip,
-        reference_orbit_file, secondary_orbit_file, secondary, profile, aoi_bbox, dem,
+        self,
+        reference,
+        reference_safe_zip,
+        secondary_safe_zip,
+        reference_orbit_file,
+        secondary_orbit_file,
+        secondary,
+        profile,
+        aoi_bbox,
+        dem,
     ) -> Dict[str, Any]:
         """Perpendicular baseline (m, unsigned) at the zero-Doppler time of one ground point.
 
@@ -3006,8 +3524,11 @@ class InterferogramGenerator:
         from pygeofetch.insar.annotation import parse_slc_geometry
         from pygeofetch.insar.coregister import read_matched_swath
         from pygeofetch.insar.geolocation import (
-            find_zero_doppler_time, geodetic_to_ecef, interpolate_orbit_state,
-            parse_orbit_file, perpendicular_baseline,
+            find_zero_doppler_time,
+            geodetic_to_ecef,
+            interpolate_orbit_state,
+            parse_orbit_file,
+            perpendicular_baseline,
         )
 
         lat = lon = None
@@ -3028,20 +3549,34 @@ class InterferogramGenerator:
 
             with rasterio.open(str(dem)) as d:
                 b = d.bounds
-            lat, lon, source = (b.bottom + b.top) / 2, (b.left + b.right) / 2, "dem_centre"
+            lat, lon, source = (
+                (b.bottom + b.top) / 2,
+                (b.left + b.right) / 2,
+                "dem_centre",
+            )
         if lat is None:
-            raise ValueError("no ground point (give aoi_bbox, a georeferenced SLC or a DEM)")
-        gp = geodetic_to_ecef(lat, lon, 0.0)
+            raise ValueError(
+                "no ground point (give aoi_bbox, a georeferenced SLC or a DEM)"
+            )
+        gp = geodetic_to_ecef(lat, lon, 0.0)  # type: ignore[arg-type]
         pos = []
-        for safe, orbit, slc in ((reference_safe_zip, reference_orbit_file, reference),
-                                 (secondary_safe_zip, secondary_orbit_file, secondary)):
+        for safe, orbit, slc in (
+            (reference_safe_zip, reference_orbit_file, reference),
+            (secondary_safe_zip, secondary_orbit_file, secondary),
+        ):
             hint = read_matched_swath(slc) if slc is not None else None
             geom = parse_slc_geometry(safe, member_hint=hint)
             times, positions, velocities = parse_orbit_file(orbit)
             tz = find_zero_doppler_time(
-                times, positions, velocities, gp, initial_time_guess=geom.azimuth_time(geom.n_lines / 2)
+                times,
+                positions,
+                velocities,
+                gp,
+                initial_time_guess=geom.azimuth_time(geom.n_lines / 2),
             )
-            p_sat, _ = interpolate_orbit_state(times, positions, velocities, target_time=tz)
+            p_sat, _ = interpolate_orbit_state(
+                times, positions, velocities, target_time=tz
+            )
             pos.append(p_sat)
         b = float(perpendicular_baseline(pos[0], pos[1], gp))
         return {"perpendicular_baseline_m": b, "perpendicular_baseline_source": source}
@@ -3249,23 +3784,38 @@ class InterferogramGenerator:
             try:
                 from pygeofetch.insar.tops import parse_tops_ramp
 
-                ref_ramp = parse_tops_ramp(reference_safe_zip, member_hint=ref_swath_hint)
-                sec_ramp = parse_tops_ramp(secondary_safe_zip, member_hint=sec_swath_hint)
-                sec_scores = sec_ramp.calibrate_sign(sec_complex, sec_row_off, sec_col_off)
-                ref_scores = ref_ramp.calibrate_sign(ref_complex, ref_row_off, ref_col_off)
+                ref_ramp = parse_tops_ramp(
+                    reference_safe_zip, member_hint=ref_swath_hint
+                )
+                sec_ramp = parse_tops_ramp(
+                    secondary_safe_zip, member_hint=sec_swath_hint
+                )
+                sec_scores = sec_ramp.calibrate_sign(
+                    sec_complex, sec_row_off, sec_col_off
+                )
+                ref_scores = ref_ramp.calibrate_sign(
+                    ref_complex, ref_row_off, ref_col_off
+                )
                 tops_meta = {
                     "tops_deramp": True,
                     "tops_sign": sec_ramp.sign,
-                    "tops_sign_check_secondary": {k: (float(v) if isinstance(v, (int, float)) else v)
-                                                  for k, v in sec_scores.items()},
-                    "tops_sign_check_reference": {k: (float(v) if isinstance(v, (int, float)) else v)
-                                                  for k, v in ref_scores.items()},
+                    "tops_sign_check_secondary": {
+                        k: (float(v) if isinstance(v, (int, float)) else v)
+                        for k, v in sec_scores.items()
+                    },
+                    "tops_sign_check_reference": {
+                        k: (float(v) if isinstance(v, (int, float)) else v)
+                        for k, v in ref_scores.items()
+                    },
                     "tops_doppler_rate_hz_s": ref_ramp.doppler_rate_hz_s(),
                     "tops_overlap_doppler_difference_hz": ref_ramp.overlap_doppler_difference_hz(),
                 }
                 if ref_ramp.sign != sec_ramp.sign:
-                    logger.warning("TOPS deramp sign differs between reference (%+d) and secondary (%+d)",
-                                   int(ref_ramp.sign), int(sec_ramp.sign))
+                    logger.warning(
+                        "TOPS deramp sign differs between reference (%+d) and secondary (%+d)",
+                        int(ref_ramp.sign),
+                        int(sec_ramp.sign),
+                    )
             except Exception as exc:  # stripmap, or annotation without the TOPS fields
                 ref_ramp = sec_ramp = None
                 tops_meta = {"tops_deramp": False, "tops_deramp_reason": str(exc)}
@@ -3346,17 +3896,30 @@ class InterferogramGenerator:
 
                     timing_map = BurstTimingMap(ref_geom, sec_geom)
                     g_r = _np.asarray(geom_rows, dtype=float)
-                    geom_off_rows = list(timing_map.to_u(g_r, g_r + _np.asarray(geom_off_rows, dtype=float)))
+                    geom_off_rows = list(
+                        timing_map.to_u(
+                            g_r, g_r + _np.asarray(geom_off_rows, dtype=float)
+                        )
+                    )
                     if xc_available:
                         x_r = _np.asarray(grid_rows, dtype=float)
-                        off_rows = list(timing_map.to_u(x_r, x_r + _np.asarray(off_rows, dtype=float)))
+                        off_rows = list(
+                            timing_map.to_u(
+                                x_r, x_r + _np.asarray(off_rows, dtype=float)
+                            )
+                        )
                     timing_map.set_matching(float(_np.median(geom_off_rows)))
                     steps = timing_map.steps_px()
                     tops_meta["burst_timing_steps_px"] = steps
-                    logger.info("Burst-exact azimuth mapping: relative burst timing steps (px) %s",
-                                ", ".join(f"{s_:+.3f}" for s_ in steps))
+                    logger.info(
+                        "Burst-exact azimuth mapping: relative burst timing steps (px) %s",
+                        ", ".join(f"{s_:+.3f}" for s_ in steps),
+                    )
                 except Exception as exc:  # noqa: BLE001
-                    logger.warning("Burst-exact azimuth mapping unavailable (%s); fitting row offsets directly", exc)
+                    logger.warning(
+                        "Burst-exact azimuth mapping unavailable (%s); fitting row offsets directly",
+                        exc,
+                    )
                     timing_map = None
             if fit == "geometry_first":
                 if xc_available:
@@ -3364,8 +3927,12 @@ class InterferogramGenerator:
                 else:
                     xc_args = ([], [], [], [])
                 row_fn, col_fn, coreg_quality = fit_geometry_first_offsets(
-                    geom_rows, geom_cols, geom_off_rows, geom_off_cols,
-                    *xc_args, degree=degree,
+                    geom_rows,
+                    geom_cols,
+                    geom_off_rows,
+                    geom_off_cols,
+                    *xc_args,
+                    degree=degree,
                 )
             elif fit == "polynomial":
                 row_fn, col_fn, coreg_quality = fit_offset_polynomial_robust(
@@ -3437,7 +4004,7 @@ class InterferogramGenerator:
                 sec_row_offset=sec_row_off,
                 sec_col_offset=sec_col_off,
                 phase_ramp=None if sec_ramp is None else sec_ramp.phase,
-                output_shape=ref_complex.shape,      # resample onto the reference grid, whatever the crop sizes
+                output_shape=ref_complex.shape,  # resample onto the reference grid, whatever the crop sizes
             )
             if resampled.shape != ref_complex.shape:
                 resampled = self._resample_to_reference(resampled, ref_complex.shape)
@@ -3445,10 +4012,15 @@ class InterferogramGenerator:
                 # Remember where the resampled secondary's samples came from, so a later azimuth shift (ESD)
                 # can deramp and reramp it with the right phase.
                 self._tops_ctx = {
-                    "ref_ramp": ref_ramp, "sec_ramp": sec_ramp, "row_fn": row_fn, "col_fn": col_fn,
-                    "ref_row_off": float(ref_row_off), "ref_col_off": float(ref_col_off),
+                    "ref_ramp": ref_ramp,
+                    "sec_ramp": sec_ramp,
+                    "row_fn": row_fn,
+                    "col_fn": col_fn,
+                    "ref_row_off": float(ref_row_off),
+                    "ref_col_off": float(ref_col_off),
                     # how well the first stage pins the constant azimuth offset (decides the ESD ambiguity scan)
-                    "coreg_mode": coreg_quality.mode, "coreg_n": coreg_quality.n_gcps_final,
+                    "coreg_mode": coreg_quality.mode,
+                    "coreg_n": coreg_quality.n_gcps_final,
                     "coreg_rms_px": coreg_quality.rms_mean,
                 }
             return resampled, coreg_metadata
@@ -3461,7 +4033,8 @@ class InterferogramGenerator:
             )
             if self._on_error == "raise":
                 raise CoregistrationError(
-                    "coregistration", f"orbit/DEM coregistration failed: {exc}",
+                    "coregistration",
+                    f"orbit/DEM coregistration failed: {exc}",
                     {"method": "orbit_dem"},
                 ) from exc
             fallback_metadata = {
@@ -3626,7 +4199,8 @@ class InterferogramGenerator:
             )
             if self._on_error == "raise":
                 raise CoregistrationError(
-                    "coregistration", f"raster-collocation coregistration failed: {exc}",
+                    "coregistration",
+                    f"raster-collocation coregistration failed: {exc}",
                     {"method": "raster_collocation"},
                 ) from exc
             fallback_metadata = {
@@ -3686,7 +4260,9 @@ class InterferogramGenerator:
         sec_ramp, row_fn, col_fn = ctx["sec_ramp"], ctx["row_fn"], ctx["col_fn"]
         r_off, c_off = ctx["ref_row_off"], ctx["ref_col_off"] + col_offset
         applied = ctx.get("applied_shift_px", 0.0)
-        fields = list(ctx.get("applied_shift_fields", ()))      # spatially varying shifts, local coordinates
+        fields = list(
+            ctx.get("applied_shift_fields", ())
+        )  # spatially varying shifts, local coordinates
 
         def content_phase(rows, cols):
             rows = np.asarray(rows, dtype=np.float64)
@@ -3696,8 +4272,10 @@ class InterferogramGenerator:
                 rl = rl - np.asarray(f(rows, cols + col_offset), dtype=np.float64)
             rg = rl + r_off
             cg = cols + c_off
-            return sec_ramp.phase(rg + np.asarray(row_fn(rg, cg), dtype=np.float64),
-                                  cg + np.asarray(col_fn(rg, cg), dtype=np.float64))
+            return sec_ramp.phase(
+                rg + np.asarray(row_fn(rg, cg), dtype=np.float64),
+                cg + np.asarray(col_fn(rg, cg), dtype=np.float64),
+            )
 
         return content_phase
 
@@ -3710,14 +4288,28 @@ class InterferogramGenerator:
         from pygeofetch.insar.tops import shift_azimuth_tops_field
 
         content_phase = self._tops_content_phase(ctx)
-        out = shift_azimuth_tops_field(np.asarray(data), shift_fn, content_phase, ctx["ref_ramp"].lines_per_burst,
-                                       ctx["ref_row_off"])
+        out = shift_azimuth_tops_field(
+            np.asarray(data),
+            shift_fn,
+            content_phase,
+            ctx["ref_ramp"].lines_per_burst,
+            ctx["ref_row_off"],
+        )
         ctx.setdefault("applied_shift_fields", []).append(shift_fn)
         return out
 
-    def _esd_field_refinement(self, ref_complex, sec_complex, swath_timing, dt: float, row_offset: int,
-                              ambiguity_px: float, esd_kwargs: dict, n_col_blocks: int = 10,
-                              min_ptp_px: float = 0.002):
+    def _esd_field_refinement(
+        self,
+        ref_complex,
+        sec_complex,
+        swath_timing,
+        dt: float,
+        row_offset: int,
+        ambiguity_px: float,
+        esd_kwargs: dict,
+        n_col_blocks: int = 10,
+        min_ptp_px: float = 0.002,
+    ):
         """Measure ESD per overlap and range block, fit a smooth residual misregistration field and remove it.
 
         After the constant ESD shift (and its ambiguity), the misregistration can still vary across the scene: in
@@ -3728,29 +4320,56 @@ class InterferogramGenerator:
         """
         from pygeofetch.insar.esd import estimate_esd_blocks, fit_esd_field
 
-        blocks = estimate_esd_blocks(ref_complex, sec_complex, swath_timing, dt, row_offset=row_offset,
-                                     n_col_blocks=n_col_blocks, **esd_kwargs)
+        blocks = estimate_esd_blocks(
+            ref_complex,
+            sec_complex,
+            swath_timing,
+            dt,
+            row_offset=row_offset,
+            n_col_blocks=n_col_blocks,
+            **esd_kwargs,
+        )
         fit = fit_esd_field(blocks, ambiguity_px, ref_complex.shape)
         if fit is None:
-            logger.info("ESD field: too few usable overlap blocks (%d) for a spatially varying correction", len(blocks))
+            logger.info(
+                "ESD field: too few usable overlap blocks (%d) for a spatially varying correction",
+                len(blocks),
+            )
             return sec_complex, {"applied": False, "n_blocks": len(blocks)}
         info = {k: v for k, v in fit.items() if k != "fn"}
         info["applied"] = False
         if fit["ptp_px"] >= min_ptp_px or abs(fit["coef_px"]["const"]) >= 1e-4:
             sec_complex = self._apply_azimuth_shift_field(sec_complex, fit["fn"])
             info["applied"] = True
-            after = estimate_esd_blocks(ref_complex, sec_complex, swath_timing, dt, row_offset=row_offset,
-                                        n_col_blocks=n_col_blocks, **esd_kwargs)
+            after = estimate_esd_blocks(
+                ref_complex,
+                sec_complex,
+                swath_timing,
+                dt,
+                row_offset=row_offset,
+                n_col_blocks=n_col_blocks,
+                **esd_kwargs,
+            )
             refit = fit_esd_field(after, ambiguity_px, ref_complex.shape)
             if refit is not None:
                 info["residual_rms_px"] = refit["rms_before_px"]
                 info["residual_coef_px"] = refit["coef_px"]
-        logger.info("ESD field (%d blocks in %d overlap(s), terms %s): %s px, spread %.4f px across the image; "
-                    "block scatter %.4f px before, %.4f px about the field%s",
-                    fit["n_used"], fit["n_overlaps"], "+".join(fit["terms"]),
-                    ", ".join(f"{k} {v:+.4f}" for k, v in fit["coef_px"].items()), fit["ptp_px"],
-                    fit["rms_before_px"], fit["rms_after_px"],
-                    f"; after correction {info['residual_rms_px']:.4f} px" if "residual_rms_px" in info else "")
+        logger.info(
+            "ESD field (%d blocks in %d overlap(s), terms %s): %s px, spread %.4f px across the image; "
+            "block scatter %.4f px before, %.4f px about the field%s",
+            fit["n_used"],
+            fit["n_overlaps"],
+            "+".join(fit["terms"]),
+            ", ".join(f"{k} {v:+.4f}" for k, v in fit["coef_px"].items()),
+            fit["ptp_px"],
+            fit["rms_before_px"],
+            fit["rms_after_px"],
+            (
+                f"; after correction {info['residual_rms_px']:.4f} px"
+                if "residual_rms_px" in info
+                else ""
+            ),
+        )
         return sec_complex, info
 
     def _esd_scan_needed(self, ambiguity_px: float):
@@ -3771,17 +4390,33 @@ class InterferogramGenerator:
         if policy == "never":
             return False, "esd_ambiguity_scan='never'"
         ctx = getattr(self, "_tops_ctx", None) or {}
-        mode, n, rms = ctx.get("coreg_mode"), ctx.get("coreg_n"), ctx.get("coreg_rms_px")
+        mode, n, rms = (
+            ctx.get("coreg_mode"),
+            ctx.get("coreg_n"),
+            ctx.get("coreg_rms_px"),
+        )
         if mode in (None, "geometry_only") or not n or rms is None:
             return True, f"first stage without cross-correlation support (mode {mode})"
         sigma = float(rms) / max(float(n), 1.0) ** 0.5
         if sigma < ambiguity_px / 2:
-            return False, (f"first stage {mode} from {n} cross-correlation points pins the offset to "
-                           f"{sigma:.3f} px (< ambiguity/2 = {ambiguity_px / 2:.3f} px)")
-        return True, f"first stage offset uncertain ({sigma:.3f} px >= ambiguity/2 = {ambiguity_px / 2:.3f} px)"
+            return False, (
+                f"first stage {mode} from {n} cross-correlation points pins the offset to "
+                f"{sigma:.3f} px (< ambiguity/2 = {ambiguity_px / 2:.3f} px)"
+            )
+        return (
+            True,
+            f"first stage offset uncertain ({sigma:.3f} px >= ambiguity/2 = {ambiguity_px / 2:.3f} px)",
+        )
 
-    def _resolve_esd_ambiguity(self, ref_complex, sec_complex, ambiguity_px: float, k_max: int = 4,
-                               max_cols: int = 1536, k_limit: int = 15):
+    def _resolve_esd_ambiguity(
+        self,
+        ref_complex,
+        sec_complex,
+        ambiguity_px: float,
+        k_max: int = 4,
+        max_cols: int = 1536,
+        k_limit: int = 15,
+    ):
         """Pick the whole number of ESD ambiguities to add to the azimuth shift, by coherence.
 
         ESD measures the azimuth misregistration only modulo ``1 / (delta_f_ovl * dt_az)`` (about 0.1 px for IW):
@@ -3808,10 +4443,15 @@ class InterferogramGenerator:
 
         def coherence(a, b, la=4, lr=16):
             n_r, n_c = (a.shape[0] // la) * la, (a.shape[1] // lr) * lr
-            a, b = a[:n_r, :n_c].astype(np.complex128), b[:n_r, :n_c].astype(np.complex128)
+            a, b = a[:n_r, :n_c].astype(np.complex128), b[:n_r, :n_c].astype(
+                np.complex128
+            )
             shp = (n_r // la, la, n_c // lr, lr)
             num = np.abs((a * np.conj(b)).reshape(shp).sum(axis=(1, 3)))
-            den = np.sqrt((np.abs(a) ** 2).reshape(shp).sum(axis=(1, 3)) * (np.abs(b) ** 2).reshape(shp).sum(axis=(1, 3)))
+            den = np.sqrt(
+                (np.abs(a) ** 2).reshape(shp).sum(axis=(1, 3))
+                * (np.abs(b) ** 2).reshape(shp).sum(axis=(1, 3))
+            )
             ok = den > 0
             return float(np.mean(num[ok] / den[ok])) if ok.any() else float("nan")
 
@@ -3819,7 +4459,13 @@ class InterferogramGenerator:
 
         def score(k):
             if k not in cache:
-                shifted = sec_s if k == 0 else shift_azimuth_tops(sec_s.copy(), k * ambiguity_px, content_phase, lpb, r_off)
+                shifted = (
+                    sec_s
+                    if k == 0
+                    else shift_azimuth_tops(
+                        sec_s.copy(), k * ambiguity_px, content_phase, lpb, r_off
+                    )
+                )
                 cache[k] = coherence(ref_s, shifted)
             return cache[k]
 
@@ -3837,14 +4483,27 @@ class InterferogramGenerator:
                 break
         ks = sorted(cache)
         scores = [cache[k] for k in ks]
-        info = {"ambiguity_px": float(ambiguity_px), "k": int(k_best),
-                "coherence_scan": {int(k): round(float(cache[k]), 5) for k in ks},
-                "at_scan_edge": abs(k_best) >= k_limit}
-        logger.info("ESD ambiguity scan (coherence for k = %d..%d ambiguities of %.4f px): %s -> k = %+d",
-                    ks[0], ks[-1], ambiguity_px, ", ".join(f"{v:.4f}" for v in scores), k_best)
+        info = {
+            "ambiguity_px": float(ambiguity_px),
+            "k": int(k_best),
+            "coherence_scan": {int(k): round(float(cache[k]), 5) for k in ks},
+            "at_scan_edge": abs(k_best) >= k_limit,
+        }
+        logger.info(
+            "ESD ambiguity scan (coherence for k = %d..%d ambiguities of %.4f px): %s -> k = %+d",
+            ks[0],
+            ks[-1],
+            ambiguity_px,
+            ", ".join(f"{v:.4f}" for v in scores),
+            k_best,
+        )
         if info["at_scan_edge"]:
-            logger.warning("ESD ambiguity scan peaks at its limit (k = %+d): the first-stage coregistration is off "
-                           "by more than %d ambiguities", k_best, k_limit)
+            logger.warning(
+                "ESD ambiguity scan peaks at its limit (k = %+d): the first-stage coregistration is off "
+                "by more than %d ambiguities",
+                k_best,
+                k_limit,
+            )
         if k_best != 0:
             sec_complex = self._apply_azimuth_shift(sec_complex, k_best * ambiguity_px)
         return sec_complex, info
@@ -3856,7 +4515,8 @@ class InterferogramGenerator:
         double-precision FFT, ramp product and inverse FFT then exist for one block instead of the whole scene
         (three full-size complex128 arrays, about 4 GB on a 4500 x 18000 crop). The block results are identical to
         the whole-array ones. Written into ``data`` when that is a plain writable complex64 array of its own
-        (every caller replaces its variable with the return value); otherwise into a new array."""
+        (every caller replaces its variable with the return value); otherwise into a new array.
+        """
         np = self._np()
         ctx = getattr(self, "_tops_ctx", None)
         if ctx is not None:
@@ -3867,20 +4527,29 @@ class InterferogramGenerator:
             from pygeofetch.insar.tops import shift_azimuth_tops
 
             content_phase = self._tops_content_phase(ctx)
-            out = shift_azimuth_tops(np.asarray(data), float(shift_px), content_phase,
-                                     ctx["ref_ramp"].lines_per_burst, ctx["ref_row_off"])
+            out = shift_azimuth_tops(
+                np.asarray(data),
+                float(shift_px),
+                content_phase,
+                ctx["ref_ramp"].lines_per_burst,
+                ctx["ref_row_off"],
+            )
             # The data now carry the ramp of the positions r - shift; a later shift must start from there.
             ctx["applied_shift_px"] = ctx.get("applied_shift_px", 0.0) + float(shift_px)
             return out
         h, w = data.shape
         freq = np.fft.fftfreq(h).reshape(-1, 1)
         ramp = np.exp(-2j * np.pi * freq * shift_px)
-        in_place = data.dtype == np.complex64 and data.flags.writeable and data.flags.owndata
+        in_place = (
+            data.dtype == np.complex64 and data.flags.writeable and data.flags.owndata
+        )
         out = data if in_place else np.empty((h, w), dtype=np.complex64)
         cb = max(16, 4_000_000 // max(h, 1))
         for c0 in range(0, w, cb):
             c1 = min(w, c0 + cb)
-            out[:, c0:c1] = np.fft.ifft(np.fft.fft(data[:, c0:c1], axis=0) * ramp, axis=0)
+            out[:, c0:c1] = np.fft.ifft(
+                np.fft.fft(data[:, c0:c1], axis=0) * ramp, axis=0
+            )
         return out
 
     def _remove_topographic_phase(self, interferogram, dem_path: Path, profile) -> Any:
@@ -4039,7 +4708,11 @@ class InterferogramGenerator:
             logger.warning(
                 "Topographic phase removal failed: %s — returning uncorrected", exc
             )
-            return interferogram, {"correction_applied": False, "reason": str(exc), "error": str(exc)}
+            return interferogram, {
+                "correction_applied": False,
+                "reason": str(exc),
+                "error": str(exc),
+            }
 
     def _estimate_coherence(self, ref, sec, window: int) -> Any:
         """Estimate interferometric coherence via local windowed correlation."""
