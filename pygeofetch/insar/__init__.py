@@ -23,9 +23,12 @@ components wherever a proven one exists:
   6. Time series         — Small BAseline Subset (SBAS) inversion
                           (Berardino et al. 2002), with optional weighted,
                           bridge-pair-aware inversion (invert_weighted) and
-                          real, native phase-closure (Yunjun et al. 2019
-                          style) and DEM-error correction — no external
-                          MintPy installation required for either.
+                          a native unwrapped phase-closure correction of
+                          unwrapping errors (Yunjun et al. 2019 style) and
+                          DEM-error correction — no external MintPy
+                          installation required for either. The wrapped
+                          triplet-closure diagnostic (stack_closure) checks
+                          a stack's consistency before unwrapping.
   7. PS-InSAR            — Persistent Scatterer densification (Ferretti,
                           Prati & Rocca 2001): amplitude dispersion index
                           selection, post-inversion temporal coherence
@@ -137,6 +140,13 @@ from pygeofetch.insar.atmosphere_core import (
     fit_height_dependence,
     structure_function,
     variance_reduction,
+)
+from pygeofetch.insar.closure import (
+    ClosureResult,
+    TripletClosure,
+    find_triplets,
+    stack_closure,
+    triplet_closure,
 )
 from pygeofetch.insar.coregister import (
     CoregistrationQuality,
@@ -445,6 +455,11 @@ __all__ = [
     "plan_pairs",
     "select_track",
     "MapGrid",
+    "ClosureResult",
+    "TripletClosure",
+    "find_triplets",
+    "stack_closure",
+    "triplet_closure",
     "aliasing_limit_m_per_yr",
     "interferogram_pixels",
     "GUNWName",
