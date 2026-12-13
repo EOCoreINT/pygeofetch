@@ -317,23 +317,35 @@ _GRID_CACHE = os.environ.get("PYGEOFETCH_MEXICO_GRID_CACHE")
     reason="set PYGEOFETCH_MEXICO_GRID_CACHE to the Mexico City grid_cache folder",
 )
 def test_mexico_city_reproduces_the_paper():
+    import re
+
     folder = Path(_GRID_CACHE)
 
     def load(prefix):
         out = {}
-        for f in sorted(folder.glob(f"{prefix}_*_120m.npz")):
-            d1, d2 = f.stem.split("_")[1:3]
+        for f in sorted(folder.glob(f"{prefix}_2026-*_120m.npz")):
+            m = re.search(r"(\d{4}-\d\d-\d\d)_(\d{4}-\d\d-\d\d)_120m", f.name)
             z = np.load(f)
-            out[(d1, d2)] = {
+            out[(m[1], m[2])] = {
                 "phase": z["phase"],
                 "phase_coherence": z["phase_coherence"],
             }
         return out
 
     pgf, hyp3 = load("S1"), load("HyP3")
-    assert pgf and hyp3
-    # paper, experiment E5 (results/e5_hyp3_like_for_like.json): 0.12 and 0.13 rad over 17 triplets
+    assert len(pgf) == len(hyp3) == 36
+    # paper, experiment E5 (results/e5_hyp3_like_for_like.json): 0.12 and 0.13 rad over 17 triplets,
+    # 0.12 and 0.12 on one common mask
     r_pgf, r_hyp3 = stack_closure(pgf), stack_closure(hyp3)
-    assert r_pgf.n_triplets == 17
-    assert abs(r_pgf.median_abs_rad - 0.12) < 0.01
-    assert abs(r_hyp3.median_abs_rad - 0.13) < 0.01
+    assert r_pgf.n_triplets == r_hyp3.n_triplets == 17
+    assert round(r_pgf.median_abs_rad, 2) == 0.12
+    assert round(r_hyp3.median_abs_rad, 2) == 0.13
+    both = [pgf, hyp3]
+    assert round(stack_closure(pgf, mask_stacks=both).median_abs_rad, 2) == 0.12
+    assert round(stack_closure(hyp3, mask_stacks=both).median_abs_rad, 2) == 0.12
+    # before the crop-origin fix (interferograms of ifg_s1_part7): closure caught the half-pixel defect, 1.14 rad
+    before = load("S1-ifg_s1_part7")
+    if before:
+        r_before = stack_closure(before)
+        assert r_before.n_triplets == 17
+        assert round(r_before.median_abs_rad, 2) == 1.14
