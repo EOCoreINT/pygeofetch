@@ -2353,8 +2353,9 @@ class InterferogramGenerator:
                        only, as ISCE2 topsApp and ASF HyP3 do: the orbit
                        and DEM give the offsets to a few hundredths of a
                        pixel, and on 36 Mexico City pairs geometry-only
-                       registration agreed with HyP3 at median 0.90 with
-                       triplet closure 0.07 rad against HyP3's 0.09),
+                       registration agreed with HyP3 at median 0.93 with
+                       triplet closure 0.12 rad against HyP3's 0.13;
+                       see stack_closure),
                        True for "raster_collocation", whose geocoding
                        is too coarse to stand alone.
             coregistration_degree: Warp polynomial order (1, 2, or 3).
