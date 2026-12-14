@@ -153,24 +153,72 @@ def test_noise_cancels_in_mean_angle_but_not_in_rms():
     assert m_angle.mask[_clean_cells()].all()
 
 
-def test_missing_pair_skips_the_closures_that_need_it():
-    stack = _stack(n_dates=8)
-    dates = _dates(8)
-    del stack[(dates[2], dates[3])]
+def test_missing_short_pair_the_chain_steps_over_the_gap():
+    stack = _stack(n_dates=8, bias=False)
+    d = _dates(8)
+    del stack[(d[2], d[3])]
+    r = sequential_closure(stack, order=2, keep_maps=True)
+    spans = [c.dates for c in r.used]
+    assert (d[1], d[2], d[4]) in spans and (
+        d[2],
+        d[4],
+        d[5],
+    ) in spans  # d2 hops along its 2-step pair
+    for (
+        span
+    ) in (
+        spans
+    ):  # every pair a closure used is in the stack, and the closure is still about zero
+        assert (
+            all((a, b) in stack for a, b in zip(span, span[1:]))
+            and (span[0], span[-1]) in stack
+        )
+        assert np.allclose(r.maps[span][np.isfinite(r.maps[span])], 0.0, atol=1e-5)
+
+
+def test_interleaved_network_follows_the_shortest_pairs():
+    """Dates 6 days apart, pairs of 12 and 24 days only (as the Mexico City stack): neighbours in the date list
+    are never paired, so the chains must follow the 12 day pairs."""
+    rng = np.random.default_rng(4)
+    d0 = date(2026, 6, 17)
+    dates = [(d0 + timedelta(days=6 * i)).isoformat() for i in range(12)]
+    date_phase = {d: rng.uniform(-np.pi, np.pi, (H, W)) for d in dates}
+    stack = {}
+    for i, a in enumerate(dates):
+        for k, bias in ((2, 0.3), (4, 0.1)):
+            if i + k < len(dates):
+                b = dates[i + k]
+                ph = date_phase[b] - date_phase[a]
+                ph[PATCH] += bias
+                stack[(a, b)] = {
+                    "phase": _wrap(ph),
+                    "phase_coherence": np.full((H, W), 0.9),
+                }
     r = sequential_closure(stack, order=2)
-    skipped = {c.dates: c.skipped for c in r.skipped}
-    assert set(skipped) == {
-        (dates[1], dates[2], dates[3]),
-        (dates[2], dates[3], dates[4]),
-    }
-    assert all(f"{dates[2]}->{dates[3]}" in why for why in skipped.values())
-    assert r.n_closures == 6 - 2
+    assert (
+        r.n_closures == 8
+    )  # starts 0..7: a -> a+12 d -> a+24 d, closed by the 24 day pair
+    assert all(
+        (date.fromisoformat(c.dates[1]) - date.fromisoformat(c.dates[0])).days == 12
+        for c in r.used
+    )
+    assert np.allclose(r.mean_angle[PATCH], 0.5, atol=1e-9)
+    assert np.allclose(r.mean_angle[_clean_cells()], 0.0, atol=1e-9)
+    # no 36 day pair: every order 3 chain lacks its long pair, or runs out of pairs near the end
+    r3 = sequential_closure(stack, order=3)
+    assert r3.n_closures == 0
+    assert all(
+        "missing long pair" in c.skipped or "chain ends" in c.skipped
+        for c in r3.skipped
+    )
+    assert sum("missing long pair" in c.skipped for c in r3.skipped) == 6
 
 
 def test_long_pair_missing_for_the_order_is_skipped():
     stack = _stack(n_dates=8, max_step=2)  # no 3-step pairs: order 3 cannot close
     r = sequential_closure(stack, order=3)
-    assert r.n_closures == 0 and len(r.skipped) == 5
+    assert r.n_closures == 0 and len(r.skipped) == 7
+    assert sum("missing long pair" in c.skipped for c in r.skipped) == 5
     assert any("no closure of order 3" in w for w in r.warnings)
     assert np.isnan(r.mean_angle).all()
 
@@ -481,10 +529,15 @@ def test_mexico_city_sequential_closure():
             "phase_coherence": z["phase_coherence"],
         }
     assert len(stack) == 36
-    for order in (2, 3):
-        r = sequential_closure(stack, order=order)
-        assert r.n_closures >= 3
-        m = closure_mask(r)
-        # a city: few pixels stand out; the mask must not throw away most of the scene
-        assert m.n_judged > 1000
-        assert m.fraction_flagged < 0.15
+    # the stack is interleaved (dates 6 days apart, pairs of 12 and 24 days): order 2 chains follow the 12 day
+    # pairs and close on the 24 day pair; there is no 36 day pair, so order 3 cannot close
+    r = sequential_closure(stack, order=2)
+    assert r.n_closures >= 15
+    m = closure_mask(r)
+    # a city: few pixels stand out; the mask must not throw away most of the scene
+    assert m.n_judged > 1000
+    assert m.fraction_flagged < 0.15
+    r3 = sequential_closure(stack, order=3)
+    assert r3.n_closures == 0 and any(
+        "missing long pair" in c.skipped for c in r3.skipped
+    )

@@ -550,11 +550,17 @@ def sequential_closure(
 ) -> SequentialClosureResult:
     """Sequential wrapped closures of one order, summed per pixel.
 
-    With the dates of the stack sorted ``t0 < t1 < ...``, the closure of order ``n`` starting at ``ti`` is::
+    From a start date ``t0`` the chain takes ``n`` hops, each along the *shortest pair the stack has* from the
+    current date (``t0 -> t1``, ``t1 -> t2``, ...), and the closure of order ``n`` is::
 
-        C = W(psi(ti, ti+1) + psi(ti+1, ti+2) + ... + psi(ti+n-1, ti+n) - psi(ti, ti+n))
+        C = W(psi(t0, t1) + psi(t1, t2) + ... + psi(tn-1, tn) - psi(t0, tn))
 
-    ``n`` consecutive short pairs against the one long pair spanning them. Order 2 is the sequential triplet and
+    ``n`` consecutive short pairs against the one long pair spanning them. Consecutive is by the network, not the
+    calendar: in a regular stack (each date paired with the next) the hops go date to next date; in an interleaved
+    one (dates 6 days apart, pairs of 12 and 24 days) they follow the 12 day pairs. Where a short pair is missing,
+    the hop takes the next shortest, so in a gappy network a chain can mix pair lengths; the dates of every
+    closure are listed in :attr:`SequentialClosureResult.closures`. A start whose long pair is missing is skipped
+    with the reason. Order 2 is the sequential triplet and
     equals :func:`triplet_closure` exactly. A bias carried by short pairs grows with ``n``, so higher orders show a
     weak bias more clearly. Everything that belongs to a date (motion, topography, atmosphere) cancels.
 
@@ -579,7 +585,7 @@ def sequential_closure(
     order = int(order)
     if not stack:
         raise ValueError("the stack is empty")
-    present = {tuple(k) for k in stack}
+    present: set[tuple[Any, ...]] = {tuple(k) for k in stack}
     lookup = {tuple(k): v for k, v in stack.items()}
     dates: List[Any] = sorted({d for k in present for d in k})  # type: ignore[type-var]
     shape = _phase_and_consistency(next(iter(lookup.values())))[0].shape
@@ -600,18 +606,34 @@ def sequential_closure(
     closures: List[SequentialClosure] = []
     maps: Dict[Tuple[Hashable, ...], np.ndarray] = {}
 
-    for i in range(len(dates) - order):
-        span = tuple(dates[i : i + order + 1])
-        chain = [(span[k], span[k + 1]) for k in range(order)]
-        long_pair = (span[0], span[-1])
-        needed = chain + [long_pair]
-        missing = [p for p in needed if p not in present]
-        if missing:
+    # each date's shortest pair forward in the stack: the hop of a chain
+    next_of: Dict[Any, Any] = {}
+    for a, b in present:
+        if b > a and (a not in next_of or b < next_of[a]):
+            next_of[a] = b
+    for start in dates:
+        if start not in next_of:
+            continue  # no later pair from here: no chain starts at this date
+        hops = [start]
+        while len(hops) <= order and hops[-1] in next_of:
+            hops.append(next_of[hops[-1]])
+        span = tuple(hops)
+        if len(hops) <= order:
             closures.append(
                 SequentialClosure(
                     span,
                     0,
-                    "missing pair(s) " + ", ".join(f"{a}->{b}" for a, b in missing),
+                    f"chain ends at {hops[-1]} after {len(hops) - 1} of {order} hop(s)",
+                )
+            )
+            continue
+        chain = [(span[k], span[k + 1]) for k in range(order)]
+        long_pair = (span[0], span[-1])
+        needed = chain + [long_pair]
+        if long_pair not in present:
+            closures.append(
+                SequentialClosure(
+                    span, 0, f"missing long pair {long_pair[0]}->{long_pair[1]}"
                 )
             )
             continue
@@ -653,7 +675,7 @@ def sequential_closure(
             maps[span] = m
 
     settings = {
-        "rule": f"sequential wrapped closure of order {order}",
+        "rule": f"sequential wrapped closure of order {order} (hops along each date's shortest pair)",
         "order": order,
         "min_consistency": min_consistency,
         "pairs": len(present),
