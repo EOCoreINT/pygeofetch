@@ -430,6 +430,7 @@ def estimate_esd_shift_per_burst_overlap(
     delta_f_ovl_hz=SENTINEL1_IW_DELTA_F_OVL_HZ,
     coherence_threshold: float = 0.2,
     min_common_lines: int = 3,
+    context: str = "",
 ):
     """
     Real per-burst-overlap ESD: estimate azimuth misregistration from
@@ -465,6 +466,18 @@ def estimate_esd_shift_per_burst_overlap(
         min_common_lines: Overlaps shorter than this (in azimuth lines)
                        are skipped as too small to give a reliable
                        estimate.
+        context:       Label for log and error messages, e.g. the
+                       sub-swath and pair ("IW2 20230905-20230917").
+
+    An overlap cut by the edge of a cropped extract keeps only the lines
+    whose backward AND forward look are both inside the array (each line
+    is compared with the same ground time in the other burst); a WARNING
+    reports how many lines were dropped. Fewer than min_common_lines left
+    -> the overlap is skipped as "outside_array_bounds".
+
+    Raises:
+        ValueError: ref_complex and sec_complex differ in shape (they must
+            be on the same grid), naming both shapes and ``context``.
 
     Returns:
         (combined_shift_s, per_overlap_shifts) -- combined_shift_s is
@@ -475,9 +488,16 @@ def estimate_esd_shift_per_burst_overlap(
     import numpy as np
     from scipy.ndimage import uniform_filter
 
+    if ref_complex.shape != sec_complex.shape:
+        raise ValueError(
+            f"ESD{_ctx(context)}: reference {ref_complex.shape} and secondary "
+            f"{sec_complex.shape} are not on the same grid (azimuth rows and range "
+            "columns must match); coregister and crop both to a common shape first"
+        )
+
     dt = azimuth_time_interval_s
-    L = swath_timing.lines_per_burst
     ref_wins = overlap_time_windows(swath_timing, dt)
+    n_rows = ref_complex.shape[0]
 
     per_overlap_shifts: List[Optional[float]] = []
     skip_reasons = []
@@ -504,25 +524,23 @@ def estimate_esd_shift_per_burst_overlap(
             skip_reasons.append("overlap_too_short")
             continue
 
-        bw_rows, fw_rows = [], []
-        for k in range(n_lines):
-            tt = r_start + timedelta(seconds=k * dt)
-            bw_rows.append(
-                i * L
-                + round((tt - swath_timing.bursts[i].azimuth_time).total_seconds() / dt)
-                - row_offset
+        bw, fw, n_bw_in, n_fw_in = _paired_overlap_rows(
+            swath_timing, i, r_start, n_lines, dt, row_offset, n_rows
+        )
+        if n_bw_in != n_fw_in and n_bw_in and n_fw_in:
+            # e.g. (171, w) backward-look rows against (167, w) forward-look
+            # rows: the crop edge cuts one burst's copy of the overlap
+            logger.warning(
+                "ESD%s overlap %d: %d backward-look and %d forward-look lines inside "
+                "the array (crop edge cuts the overlap); keeping the %d lines present "
+                "in both",
+                _ctx(context),
+                i,
+                n_bw_in,
+                n_fw_in,
+                len(bw),
             )
-            fw_rows.append(
-                (i + 1) * L
-                + round(
-                    (tt - swath_timing.bursts[i + 1].azimuth_time).total_seconds() / dt
-                )
-                - row_offset
-            )
-
-        bw = np.array([r for r in bw_rows if 0 <= r < ref_complex.shape[0]])
-        fw = np.array([r for r in fw_rows if 0 <= r < ref_complex.shape[0]])
-        if len(bw) < min_common_lines or len(fw) < min_common_lines:
+        if len(bw) < min_common_lines:
             per_overlap_shifts.append(None)
             skip_reasons.append("outside_array_bounds")
             continue
@@ -591,33 +609,49 @@ def _overlap_rows(swath_timing, dt: float, row_offset: int, n_rows: int):
     Same row arithmetic as estimate_esd_shift_per_burst_overlap: both images are on the reference's grid, so the
     reference's own overlap windows locate the overlap rows of both.
     """
-    import numpy as np
-
-    L = swath_timing.lines_per_burst
     for i, r_start, r_end in overlap_time_windows(swath_timing, dt):
         n_lines = int(round((r_end - r_start).total_seconds() / dt)) + 1
         if n_lines < 3:
             continue
-        bw, fw = [], []
-        for k in range(n_lines):
-            tt = r_start + timedelta(seconds=k * dt)
-            b = (
-                i * L
-                + round((tt - swath_timing.bursts[i].azimuth_time).total_seconds() / dt)
-                - row_offset
-            )
-            f = (
-                (i + 1) * L
-                + round(
-                    (tt - swath_timing.bursts[i + 1].azimuth_time).total_seconds() / dt
-                )
-                - row_offset
-            )
-            if 0 <= b < n_rows and 0 <= f < n_rows:
-                bw.append(b)
-                fw.append(f)
+        bw, fw, _, _ = _paired_overlap_rows(
+            swath_timing, i, r_start, n_lines, dt, row_offset, n_rows
+        )
         if len(bw) >= 3:
-            yield i, np.array(bw), np.array(fw)
+            yield i, bw, fw
+
+
+def _ctx(context: str) -> str:
+    return f" [{context}]" if context else ""
+
+
+def _paired_overlap_rows(
+    swath_timing, i: int, r_start, n_lines: int, dt: float, row_offset: int, n_rows: int
+):
+    """Rows of burst overlap i/i+1 in an array of ``n_rows`` rows, paired line by line.
+
+    Line k of the overlap is seen at row ``bw[k]`` (end of burst i, backward look) and row ``fw[k]`` (start of
+    burst i+1, forward look). Only the lines with BOTH rows inside the array are kept, so ``bw`` and ``fw`` always
+    have the same length and stay matched in ground time. Returns (bw, fw, n_bw_inside, n_fw_inside): the paired
+    rows, and how many rows of each look were inside the array before pairing.
+    """
+    import numpy as np
+
+    L = swath_timing.lines_per_burst
+    t_i = swath_timing.bursts[i].azimuth_time
+    t_n = swath_timing.bursts[i + 1].azimuth_time
+    bw, fw = [], []
+    n_bw_in = n_fw_in = 0
+    for k in range(n_lines):
+        tt = r_start + timedelta(seconds=k * dt)
+        b = i * L + round((tt - t_i).total_seconds() / dt) - row_offset
+        f = (i + 1) * L + round((tt - t_n).total_seconds() / dt) - row_offset
+        b_in, f_in = 0 <= b < n_rows, 0 <= f < n_rows
+        n_bw_in += b_in
+        n_fw_in += f_in
+        if b_in and f_in:
+            bw.append(b)
+            fw.append(f)
+    return np.array(bw, dtype=int), np.array(fw, dtype=int), n_bw_in, n_fw_in
 
 
 def estimate_esd_blocks(

@@ -32,6 +32,27 @@ audit and remain open for a follow-up pass.
 ```
 
 ### Fixed
+- **ESD dropped pairs whose crop edge cut a burst overlap** —
+  `estimate_esd_shift_per_burst_overlap` bounds-checked an overlap's
+  backward-look (burst *i*) and forward-look (burst *i+1*) rows
+  separately, so an AOI crop that cut one copy of the overlap gave e.g.
+  `(171, 4994)` against `(167, 4994)` and a broadcast error; the pair was
+  then not formed (seen on IW2 of a Vienna 2023 stack). Rows are now
+  paired line by line by ground time, keeping only lines whose two looks
+  are both inside the array (a WARNING names the sub-swath, pair,
+  overlap and line counts). The block ESD shares the same helper.
+  Reference and secondary arrays of different shapes now raise a clear
+  `ValueError`.
+- **Geometry-only coregistration reported a fake 0 px residual** — with
+  no supporting cross-correlation GCPs, `CoregistrationQuality` carried
+  `RMS mean 0.000 px` and the pair metadata `rms_mean_px = 0.0`. The
+  residual fields are now NaN (`None` in `to_dict()` and pair metadata),
+  `has_residual_fit` / `fitted_rms_mean()` say whether a residual
+  exists, and the logs distinguish "no GCPs were available
+  (geometry_only)" from "all N GCPs were rejected". The "Real
+  orbit-based coregistration applied" line no longer mixes orbit/DEM
+  points with GCP counts.
+
 - **Pipeline `process`/`export` steps were stub implementations** —
   logged a message and returned `{"status": "stub"}` without doing
   any real work. Both now delegate to real, tested logic: `process`
@@ -81,6 +102,17 @@ audit and remain open for a follow-up pass.
   matplotlib type stubs). Fixing the deprecated call unmasked one
   further latent type mismatch (`classification_colors` typed too
   narrowly for what it actually accepts at runtime), also fixed.
+
+### Changed
+- **Orbit and annotation metadata parsed once per file** —
+  `parse_orbit_file`, `parse_slc_geometry` and `parse_burst_info` cache
+  their result in memory, keyed by the file's path, size and
+  modification time and by the arguments (sub-swath), so a stack no
+  longer re-parses each `.EOF` and SAFE annotation for every pair, step
+  and sub-swath. Callers get a copy; streams are not cached.
+  `pygeofetch.insar._file_cache.clear_metadata_cache()` empties it.
+  Annotation log lines now name the sub-swath, e.g. `Parsed real burst
+  metadata (IW2) from ...`.
 
 ### Added
 - **New: optical data validation and preflight system**
