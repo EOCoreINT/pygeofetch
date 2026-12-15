@@ -1021,6 +1021,72 @@ def despike_velocity(
     return filtered.astype(np.float32)
 
 
+def _mask_array(mask: Any, shape: Tuple[int, ...]) -> np.ndarray:
+    """The boolean keep-array of ``mask`` (a boolean array or a ClosureMask), checked against ``shape``."""
+    from pygeofetch.insar.closure import ClosureMask
+
+    if isinstance(mask, ClosureMask):
+        arr = np.asarray(mask.mask)
+    else:
+        arr = np.asarray(mask)
+        if arr.dtype != bool:
+            raise TypeError(
+                f"mask must be a boolean array (True = keep) or a ClosureMask, got dtype {arr.dtype}"
+            )
+    if arr.shape != tuple(shape):
+        raise ValueError(
+            f"mask shape {arr.shape} does not match the interferograms {tuple(shape)}"
+        )
+    return arr.astype(bool, copy=False)
+
+
+def _auto_reference_pixel(
+    pairs: List["InterferogramPair"], keep: np.ndarray
+) -> Tuple[int, int]:
+    """Pixel of highest mean coherence among the kept pixels (the rule of _reference_pairs, limited to ``keep``)."""
+    mean_coh = np.stack([p.coherence for p in pairs], axis=0).mean(axis=0)
+    mean_coh = np.where(keep & np.isfinite(mean_coh), mean_coh, -np.inf)
+    if not np.isfinite(mean_coh).any():
+        raise ValueError(
+            "the mask keeps no pixel with a finite coherence to use as reference"
+        )
+    ry, rx = np.unravel_index(np.argmax(mean_coh), mean_coh.shape)
+    return int(ry), int(rx)
+
+
+def _resolve_mask(
+    mask: Any, shape: Tuple[int, ...], reference_pixel: Optional[Tuple[int, int]]
+) -> Tuple[Optional[np.ndarray], Optional[Dict[str, Any]]]:
+    """Keep-array and metadata for an inversion ``mask``; checks the reference pixel against it.
+
+    A reference pixel the mask drops raises ValueError: its bias would be copied to every pixel. A high or
+    unjudged closure there warns.
+    """
+    if mask is None:
+        return None, None
+    import warnings as _warnings
+
+    from pygeofetch.insar.closure import ClosureMask, check_reference
+
+    keep = _mask_array(mask, shape)
+    info: Dict[str, Any] = (
+        mask.to_dict() if isinstance(mask, ClosureMask) else {"source": "boolean array"}
+    )
+    info["n_masked"] = int((~keep).sum())
+    if reference_pixel is not None:
+        check = check_reference(
+            mask if isinstance(mask, ClosureMask) else keep, reference_pixel
+        )
+        info["reference_check"] = check.to_dict()
+        if check.status == "masked":
+            raise ValueError(check.message)
+        if check.status in ("high", "unjudged"):
+            _warnings.warn(check.message, UserWarning, stacklevel=3)
+            logger.warning("%s", check.message)
+    logger.info("SBAS inversion: mask leaves out %d pixel(s)", info["n_masked"])
+    return keep, info
+
+
 class SBASTimeSeries:
     """
     Native SBAS Inversion Engine with Advanced Corrections.
@@ -1044,6 +1110,7 @@ class SBASTimeSeries:
         correct_unwrap: bool = True,
         correct_dem: bool = True,
         reference_pixel: Optional[Tuple[int, int]] = None,
+        mask: Any = None,
     ) -> TimeSeriesResult:
         """
         Invert the SBAS network with optional advanced corrections.
@@ -1054,6 +1121,13 @@ class SBASTimeSeries:
             correct_unwrap: If True, apply greedy phase closure correction.
             correct_dem: If True, apply DEM error correction via residual regression.
             reference_pixel: (row, col) of a stable reference pixel.
+            mask: optional pixels to keep, a boolean (h, w) array or a
+                :class:`~pygeofetch.insar.closure.ClosureMask` from
+                :func:`~pygeofetch.insar.closure.closure_mask`. Pixels where it is False are left out of the
+                inversion and come out NaN, like low-coherence pixels; every other pixel is solved exactly as
+                without a mask. A reference pixel the mask drops raises ``ValueError``; one with a high closure
+                warns. The mask settings and the reference check go into ``result.metadata``. ``None`` (default)
+                changes nothing.
         """
         from pygeofetch.insar.validate import DataValidator
 
@@ -1062,6 +1136,10 @@ class SBASTimeSeries:
             {p.reference_date for p in pairs} | {p.secondary_date for p in pairs}
         )
         DataValidator.validate_sbas_network(pairs, all_dates).raise_if_invalid()
+        # mask and reference check first, so a bad reference fails before the corrections run
+        keep, mask_info = _resolve_mask(
+            mask, pairs[0].unwrapped_phase.shape, reference_pixel
+        )
 
         # Deep copy to avoid mutating original data during corrections
         working_pairs = [
@@ -1087,7 +1165,12 @@ class SBASTimeSeries:
             working_pairs = self._correct_dem_error(working_pairs, all_dates)
 
         # 3. Final Native Inversion
-        return self._invert_native(working_pairs, coherence_threshold, reference_pixel)
+        result = self._invert_native(
+            working_pairs, coherence_threshold, reference_pixel, keep=keep
+        )
+        if mask_info is not None:
+            result.metadata["closure_mask"] = mask_info
+        return result
 
     # ═══════════════════════════════════════════════════════════════════
     # ADVANCED CORRECTION 1: UNWRAPPING ERROR (PHASE CLOSURE)
@@ -1340,6 +1423,7 @@ class SBASTimeSeries:
         correct_unwrap: bool = True,
         correct_dem: bool = True,
         reference_pixel: Optional[Tuple[int, int]] = None,
+        mask: Any = None,
     ) -> TimeSeriesResult:
         """
         Weighted-least-squares SBAS inversion, using real per-pixel
@@ -1400,7 +1484,11 @@ class SBASTimeSeries:
                 weight (default 0.3, matching this feature's real
                 specification).
             reference_pixel: Same meaning as invert() -- required for
-                correct results; see invert()'s own docstring.
+                correct results; see invert()'s own docstring. With a
+                ``mask`` and no reference pixel, the automatic choice
+                (highest mean coherence) is made among the kept pixels only.
+            mask: Same meaning as invert(): pixels to keep, a boolean array
+                or a ClosureMask; dropped pixels come out NaN.
 
         Returns:
             TimeSeriesResult, same shape and fields as invert().
@@ -1446,6 +1534,14 @@ class SBASTimeSeries:
                 working_pairs = self._correct_dem_error(working_pairs, all_dates)
             pairs = working_pairs
 
+        shape = pairs[0].unwrapped_phase.shape
+        if mask is not None and reference_pixel is None:
+            reference_pixel = _auto_reference_pixel(pairs, _mask_array(mask, shape))
+            logger.info(
+                "invert_weighted: auto-selected reference pixel %s among the pixels the mask keeps",
+                reference_pixel,
+            )
+        keep, mask_info = _resolve_mask(mask, shape, reference_pixel)
         pairs = self._reference_pairs(pairs, reference_pixel)
 
         bridge_pair_ids = set()
@@ -1500,6 +1596,8 @@ class SBASTimeSeries:
         usable_mask = np.isfinite(coh_stack) & (
             coh_stack >= coherence_threshold * 0.0 + 1e-6
         )
+        if keep is not None:
+            usable_mask &= keep[None, :, :]
         pattern = np.zeros((h, w), dtype=np.int64)
         for i in range(n_pairs):
             pattern += usable_mask[i].astype(np.int64) << i
@@ -1600,6 +1698,7 @@ class SBASTimeSeries:
                 "n_bridge_pairs": len(bridge_pair_ids),
                 "bridge_penalty": bridge_penalty,
                 "method": "SBAS weighted least squares, per-pixel coherence^2 weighting (Berardino et al. 2002)",
+                **({"closure_mask": mask_info} if mask_info is not None else {}),
             },
         )
 
@@ -1610,8 +1709,9 @@ class SBASTimeSeries:
         pairs: List[InterferogramPair],
         coherence_threshold: float,
         reference_pixel: Optional[Tuple[int, int]] = None,
+        keep: Optional[np.ndarray] = None,
     ) -> TimeSeriesResult:
-        """Core WLS SBAS inversion (Berardino et al., 2002)."""
+        """Core WLS SBAS inversion (Berardino et al., 2002). ``keep``: optional (h, w) mask of pixels to solve."""
         dates = sorted(
             set([p.reference_date for p in pairs] + [p.secondary_date for p in pairs])
         )
@@ -1641,6 +1741,8 @@ class SBASTimeSeries:
 
         # Group pixels by their valid-pair pattern for efficient batch solving
         usable_mask = np.isfinite(coh_stack) & (coh_stack >= coherence_threshold)
+        if keep is not None:
+            usable_mask &= keep[None, :, :]
         pattern = np.zeros((h, w), dtype=np.int64)
         for i in range(n_pairs):
             pattern += usable_mask[i].astype(np.int64) << i

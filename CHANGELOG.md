@@ -31,6 +31,22 @@ alaska_satellite_facility, maxar_gbdx) still need the same real-API
 audit and remain open for a follow-up pass.
 ```
 
+### Added
+- **Wrapped triplet closure (`insar.stack_closure`)** — one number per
+  stack that exposes pair-specific processing errors (misregistration,
+  burst-seam steps) before unwrapping; reproduces the paper's E5
+  values on the Mexico City stack (0.12 rad, HyP3 0.13 rad, 1.14 rad
+  before the crop-origin fix).
+- **Per-pixel closure tools for non-conservative phase** (soil
+  moisture, crops, vegetation): `sequential_closure` (closures of any
+  order, summed per pixel; `mean_angle`, `mean_abs`, `rms`),
+  `closure_mask` (keep/drop mask, automatic or given threshold) and
+  `check_reference` (is the reference pixel itself biased?).
+  `SBASTimeSeries.invert()` and `invert_weighted()` take the mask as
+  `mask=`: dropped pixels come out NaN, every other pixel is solved as
+  before, and a reference pixel the mask drops is refused. Without
+  `mask` nothing changes.
+
 ### Fixed
 - **Pipeline `process`/`export` steps were stub implementations** —
   logged a message and returned `{"status": "stub"}` without doing

@@ -28,7 +28,12 @@ components wherever a proven one exists:
                           DEM-error correction — no external MintPy
                           installation required for either. The wrapped
                           triplet-closure diagnostic (stack_closure) checks
-                          a stack's consistency before unwrapping.
+                          a stack's consistency before unwrapping; the
+                          sequential closure, closure mask and reference
+                          check (sequential_closure, closure_mask,
+                          check_reference) leave out pixels whose phase is
+                          biased by soil moisture or vegetation
+                          (invert(..., mask=...)).
   7. PS-InSAR            — Persistent Scatterer densification (Ferretti,
                           Prati & Rocca 2001): amplitude dispersion index
                           selection, post-inversion temporal coherence
@@ -142,9 +147,16 @@ from pygeofetch.insar.atmosphere_core import (
     variance_reduction,
 )
 from pygeofetch.insar.closure import (
+    ClosureMask,
     ClosureResult,
+    ReferenceCheck,
+    SequentialClosure,
+    SequentialClosureResult,
     TripletClosure,
+    check_reference,
+    closure_mask,
     find_triplets,
+    sequential_closure,
     stack_closure,
     triplet_closure,
 )
@@ -460,6 +472,13 @@ __all__ = [
     "find_triplets",
     "stack_closure",
     "triplet_closure",
+    "sequential_closure",
+    "SequentialClosure",
+    "SequentialClosureResult",
+    "closure_mask",
+    "ClosureMask",
+    "check_reference",
+    "ReferenceCheck",
     "aliasing_limit_m_per_yr",
     "interferogram_pixels",
     "GUNWName",
