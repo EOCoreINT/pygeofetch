@@ -32,6 +32,17 @@ audit and remain open for a follow-up pass.
 ```
 
 ### Fixed
+- **Sentinel-1 orbit lookup missed scenes acquired on the 1st of a
+  month** — `fetch_orbit_file` / `get_orbit` listed only the ESA STEP
+  folder for the acquisition's own month, but ESA files each orbit under
+  the month its validity window *starts*. A POEORB starts at 22:59:42 the
+  day before, so every scene on the 1st has its precise orbit in the
+  previous month's folder and the lookup returned nothing (seen on real
+  data: S1A 2023-02-01 and 2023-06-01 were silently dropped from a
+  30-date stack). The lookup now also searches the previous month's
+  folder for scenes within two days of a month start, for POEORB and
+  RESORB alike, and does so even when the own-month folder is not
+  published yet.
 - **Pipeline `process`/`export` steps were stub implementations** —
   logged a message and returned `{"status": "stub"}` without doing
   any real work. Both now delegate to real, tested logic: `process`
