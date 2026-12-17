@@ -6,7 +6,7 @@ import pytest
 rasterio = pytest.importorskip("rasterio")
 from rasterio.transform import Affine, from_origin
 
-from pygeofetch.insar.interferogram import InterferogramGenerator
+from pygeofetch.insar.interferogram import InterferogramGenerator, InterferogramResult
 
 
 def _write_complex_geotiff(path, array, transform):
@@ -54,6 +54,7 @@ def test_multilook_scales_profile_transform_and_size(tmp_path):
     assert tuple(result.profile["transform"]) == pytest.approx(
         tuple(expected_transform)
     )
+    assert result.metadata["native_profile_transform"] == native_transform
 
     for row, col in [(0, 0), (out_h // 2, out_w // 2), (out_h - 1, out_w - 1)]:
         x, y = result.profile["transform"] @ (col + 0.5, row + 0.5)
@@ -62,3 +63,14 @@ def test_multilook_scales_profile_transform_and_size(tmp_path):
         assert native_row == pytest.approx((row + 0.5) * looks_azimuth)
         out_col, out_row = ~result.profile["transform"] @ (x, y)
         assert (out_col, out_row) == pytest.approx((col + 0.5, row + 0.5))
+
+    out_dir = tmp_path / "saved"
+    paths = result.save(out_dir, auto_visualize=False)
+    with rasterio.open(paths["wrapped_phase"]) as src:
+        assert (src.height, src.width) == (out_h, out_w)
+        assert tuple(src.transform) == pytest.approx(tuple(expected_transform))
+    loaded = InterferogramResult.load(out_dir)
+    assert loaded.metadata["native_profile_transform"] == native_transform
+    assert tuple(loaded.profile["transform"]) == pytest.approx(
+        tuple(expected_transform)
+    )

@@ -420,7 +420,12 @@ class _GeometryUnpickler:
 
 @dataclass
 class InterferogramResult:
-    """Result of interferogram formation for one SLC pair."""
+    """Result of interferogram formation for one SLC pair.
+
+    ``profile`` describes the output grid: for multilooked results its transform
+    and ``height``/``width`` match the arrays, and the pre-look transform is
+    available in ``metadata["native_profile_transform"]``.
+    """
 
     interferogram: Any  # complex64 numpy array (wrapped phase)
     coherence: Any  # float32 numpy array, 0-1
@@ -3404,10 +3409,11 @@ class InterferogramGenerator:
         # coherence arrays are (h // looks_azimuth, w // looks_range), so both
         # the size and the affine transform must describe that grid.
         profile = dict(profile)
-        if _ml and profile.get("transform") is not None:
+        native_transform = profile.get("transform")
+        if _ml and native_transform is not None:
             from rasterio.transform import Affine
 
-            profile["transform"] = profile["transform"] * Affine.scale(
+            profile["transform"] = native_transform * Affine.scale(
                 looks_range, looks_azimuth
             )
         profile["height"] = int(interferogram.shape[0])
@@ -3447,6 +3453,7 @@ class InterferogramGenerator:
                 "coregistration_fallback": coreg_fallback,
                 "looks_azimuth": looks_azimuth,
                 "looks_range": looks_range,
+                "native_profile_transform": native_transform,
                 "goldstein_applied": bool(apply_goldstein_filter),
                 **pair_platforms,
                 "topographic_phase_removed": topo_metadata["correction_applied"],
