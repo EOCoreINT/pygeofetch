@@ -118,6 +118,11 @@ restricted unpickler that accepts only the classes a pygeofetch geometry is
 made of: a tampered file stops the load with `pickle.UnpicklingError` instead
 of running code. Pass `trust_pickle=True` only for folders you wrote yourself.
 
+`InterferogramResult.profile` describes the output grid. With
+`looks_azimuth > 1` or `looks_range > 1`, its `transform`, `height` and
+`width` are scaled to the multilooked arrays; the pre-look transform is
+kept in `result.metadata["native_profile_transform"]`.
+
 ## Phase unwrapping
 
 SNAPHU (Chen & Zebker 2001) via `snaphu-py` — the same algorithm ASF's

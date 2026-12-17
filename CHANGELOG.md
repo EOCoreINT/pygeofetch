@@ -48,6 +48,12 @@ audit and remain open for a follow-up pass.
   `mask` nothing changes.
 
 ### Fixed
+- **Multilooked interferogram profiles now match their output grid** —
+  `InterferogramGenerator.process_pair(..., looks_azimuth=..., looks_range=...)`
+  scales `result.profile["transform"]` by the look factors and updates
+  `height`/`width`, so saved GeoTIFFs and pixel/coordinate round trips refer to
+  the multilooked grid instead of the native one (#9). The pre-look transform
+  is kept in `result.metadata["native_profile_transform"]`.
 - **Pipeline `process`/`export` steps were stub implementations** —
   logged a message and returned `{"status": "stub"}` without doing
   any real work. Both now delegate to real, tested logic: `process`
