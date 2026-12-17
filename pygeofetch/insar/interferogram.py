@@ -3400,6 +3400,19 @@ class InterferogramGenerator:
         # amplitude was already computed above (Step 4), before
         # ref_complex was freed -- not recomputed here.
 
+        # Keep the output profile on the multilooked grid: the wrapped phase and
+        # coherence arrays are (h // looks_azimuth, w // looks_range), so both
+        # the size and the affine transform must describe that grid.
+        profile = dict(profile)
+        if _ml and profile.get("transform") is not None:
+            from rasterio.transform import Affine
+
+            profile["transform"] = profile["transform"] * Affine.scale(
+                looks_range, looks_azimuth
+            )
+        profile["height"] = int(interferogram.shape[0])
+        profile["width"] = int(interferogram.shape[1])
+
         result = InterferogramResult(
             interferogram=interferogram,
             coherence=coherence,
