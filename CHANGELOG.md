@@ -48,6 +48,44 @@ audit and remain open for a follow-up pass.
   `mask` nothing changes.
 
 ### Fixed
+- **SBAS inversion took ~15 minutes per pass on a real stack** —
+  `_invert_native` and `invert_weighted` solve pixels in groups that
+  share a valid-pair pattern, and with tens of pairs nearly every pixel
+  has its own (61,650 groups for 43 pairs on a 372 x 495 grid). Each
+  group indexed the pair axis first (`stack[pairs][:, rows, cols]`),
+  copying the whole stack per group; `invert()` with DEM-error
+  correction runs three such passes (~45 min on a Vienna 2023 stack).
+  The group's pixels are now picked first, and the groups come from one
+  sort instead of one full-grid comparison each. Results are
+  bit-identical.
+- **SBAS solved pixels whose pair network splits** — pairs below the
+  coherence threshold are dropped pixel by pixel, and a pixel was solved
+  whenever enough pairs were left, even when they no longer linked every
+  date. The offset between the two groups of dates is then arbitrary, and
+  it came out as a step of tens to hundreds of mm. On a Vienna 2023 stack
+  all five "fastest-subsiding" sites (-130 to -220 mm/yr LOS, where EGMS
+  sees stable ground) were such pixels. `invert()` and `invert_weighted()`
+  now leave them out (NaN) and report the count in
+  `metadata["n_pixels_split_network"]`.
+- **The unwrapping-error correction never corrected anything** — it
+  wrapped the closure phase into +-pi before counting cycles, so the count
+  always rounded to 0. It now references each pair to the reference pixel
+  (removing SNAPHU's per-pair 2*pi constant), counts cycles from the
+  unwrapped closure, and corrects only where the closure is within pi/2 of
+  a whole number of cycles.
+- **The DEM-error correction distorted the result** — it regressed the
+  inversion's residuals on B_perp, but the DEM term closes around every
+  triangle and is already taken up by the inversion, so it only spread
+  noise and unwrapping errors (a +-15 mm/yr ramp on the Vienna map); it was
+  applied in some pairs of a pixel and not in others, and wrote NaN into
+  pairs. It is now fitted on the time series (d = c + v t + gamma
+  B_perp(t), Fattahi & Amelung 2013) and skipped, with a warning and the
+  reason in `metadata["dem_error"]`, when the pair baselines are not
+  differences of per-date baselines (the unsigned |B_perp| that
+  `geolocation.perpendicular_baseline` returns) or follow time too closely
+  to separate from the velocity. On the Vienna stack the three fixes take
+  the agreement with EGMS from NMAD 7.7 to 4.5 mm/yr and the share within
+  +-5 mm/yr from 49% to 68%.
 - **Pipeline `process`/`export` steps were stub implementations** —
   logged a message and returned `{"status": "stub"}` without doing
   any real work. Both now delegate to real, tested logic: `process`
