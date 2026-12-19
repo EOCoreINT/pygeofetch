@@ -32,6 +32,17 @@ audit and remain open for a follow-up pass.
 ```
 
 ### Added
+- **From SBAS to reportable maps (`insar.results`)** —
+  `select_reference_area` (a square of stable, well-measured ground chosen
+  from the study's own data) and `rereference` (every date measured against
+  its mean), `quality_mask` (velocity uncertainty and isolated cells),
+  `map_datum`, `los_to_vertical` with per-cell incidence, `fastest_sites`
+  (candidates with a sparse-coverage flag), `vertical_history`,
+  `classify_motion` with `MOTION_CLASSES`, and `robust_scatter`. Moved out of
+  the Vienna case-study notebook; they reproduce its numbers exactly.
+- **Reproducible runs (`utils.run_record`)** — `RunRecord` keeps every
+  reported number in `results.json` and saves numbered figures with their
+  captions; `read_raster`, `write_geotiff`, `download_once` and `cached_dem`.
 - **Wrapped triplet closure (`insar.stack_closure`)** — one number per
   stack that exposes pair-specific processing errors (misregistration,
   burst-seam steps) before unwrapping; reproduces the paper's E5
