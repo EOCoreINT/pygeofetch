@@ -311,7 +311,7 @@ def vertical_history(
     t = pd.to_datetime(ts.dates)
     years = ((t - t[0]).days / 365.25).to_numpy()
     inc = incidence_deg[row, col] if np.ndim(incidence_deg) else incidence_deg
-    values = (1e3 * np.asarray(ts.displacement[:, row, col], dtype=float) - datum_mm_yr * years) / np.cos(np.radians(inc))
+    values = (1e3 * ts.displacement[:, row, col] - datum_mm_yr * years) / np.cos(np.radians(inc))
     return pd.Series(values, index=t)
 
 

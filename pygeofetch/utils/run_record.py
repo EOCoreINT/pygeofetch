@@ -103,10 +103,19 @@ class RunRecord:
         n = self.figures.setdefault(name, {"n": len(self.figures) + 1})["n"]
         return self.figures_dir / f"fig_{n:02d}_{name}.png"
 
-    def save_fig(self, fig, name: str, caption: str) -> Path:
-        """Save ``fig`` as the next numbered figure (or under its old number), with its caption."""
+    def save_fig(self, fig, name: Optional[str] = None, caption: Optional[str] = None) -> Path:
+        """
+        Save ``fig`` as the next numbered figure (or under its old number), with its caption.
+
+        ``fig`` is a matplotlib figure with ``name`` and ``caption``, or a figure object from
+        :mod:`pygeofetch.viz.sbas_figures`, which carries its own (``name`` / ``caption`` given here win).
+        """
         import matplotlib.pyplot as plt
 
+        if hasattr(fig, "figure") and hasattr(fig, "caption") and not hasattr(fig, "savefig"):
+            name, caption, fig = name or fig.name, caption or fig.caption, fig.figure
+        if not name or caption is None:
+            raise ValueError("save_fig needs a name and a caption")
         path = self.figure_path(name)
         self.figures[name]["caption"] = caption
         fig.savefig(path, dpi=self.dpi, bbox_inches="tight")

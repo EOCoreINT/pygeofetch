@@ -40,6 +40,15 @@ audit and remain open for a follow-up pass.
   (candidates with a sparse-coverage flag), `vertical_history`,
   `classify_motion` with `MOTION_CLASSES`, and `robust_scatter`. Moved out of
   the Vienna case-study notebook; they reproduce its numbers exactly.
+- **Figures of an SBAS study (`viz.sbas_figures`)** — one function per
+  figure, each returning a `ReportFigure` (figure, name, caption) that
+  `RunRecord.save_fig` numbers and saves: `study_area`, `orbit_and_bursts`
+  (with `viewing_geometry`: heading, look direction, ground track),
+  `acquisitions_and_baselines`, `subswath_merge`, `interferograms`,
+  `closure`, `closure_mask`, `vertical_velocity`, `ground_motion_map`
+  (classes on a street basemap, suspect sites marked) and `egms_comparison`.
+  Redrawn from the Vienna notebook's results, all 11 figures are identical
+  to the notebook's, pixel for pixel.
 - **EGMS benchmark (`insar.egms`)** — `fetch_egms` (EGMS Explorer download
   links or a CLMS service key from the keyring; only the L2b of the track and
   the L3 Up tiles over the area, one release, complete files kept),
