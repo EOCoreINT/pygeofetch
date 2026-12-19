@@ -39,6 +39,8 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Any, List, Optional, Union
 
+from pygeofetch.insar._file_cache import cached_file_parse
+
 
 def _display_name(safe_zip_path: Any) -> str:
     """
@@ -162,6 +164,14 @@ class SLCGeometry:
         return (range_time_s - self.near_range_time_s) * self.range_sampling_rate_hz
 
 
+def _swath_of(member: str) -> str:
+    """Sub-swath of an annotation member name, e.g. ".../s1a-iw2-slc-vv-...xml" -> "IW2"."""
+    import re
+
+    m = re.search(r"-(iw[1-3]|ew[1-5]|s[1-6]|wv[12])-", Path(member).name.lower())
+    return m.group(1).upper() if m else "?"
+
+
 def _parse_swath_timing(root) -> tuple[Optional[List[datetime]], Optional[int]]:
     """Extract (burst_azimuth_times, lines_per_burst) from an annotation
     XML root, or (None, None) if swathTiming is absent/incomplete."""
@@ -210,6 +220,7 @@ def _extract_burst_timing_from_root(root: ET.Element) -> list[dict]:
     return burst_timings
 
 
+@cached_file_parse()
 def parse_slc_geometry(
     safe_zip_path: Union[str, Path], member_hint: Optional[str] = None
 ) -> SLCGeometry:
@@ -315,7 +326,8 @@ def parse_slc_geometry(
         )
 
         logger.info(
-            "Parsed real SLC geometry from %s: %d x %d, starting %s%s",
+            "Parsed real SLC geometry (%s) from %s: %d x %d, starting %s%s",
+            _swath_of(candidates[0]),
             _display_name(safe_zip_path),
             geometry.n_lines,
             geometry.n_columns,
@@ -416,6 +428,7 @@ class SwathTiming:
     bursts: List[BurstInfo] = field(default_factory=list)
 
 
+@cached_file_parse()
 def parse_burst_info(
     safe_zip_path: Union[str, Path], member_hint: Optional[str] = None
 ) -> SwathTiming:
@@ -536,8 +549,9 @@ def parse_burst_info(
             )
 
         logger.info(
-            "Parsed real burst metadata from %s: %d bursts, %d lines/burst, "
+            "Parsed real burst metadata (%s) from %s: %d bursts, %d lines/burst, "
             "%d samples/burst",
+            _swath_of(candidates[0]),
             _display_name(safe_zip_path),
             len(bursts),
             lines_per_burst,
