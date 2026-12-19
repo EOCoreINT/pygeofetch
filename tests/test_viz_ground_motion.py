@@ -1,4 +1,4 @@
-"""pygeofetch.viz.sbas_figures: every figure draws from simulated results and saves through RunRecord (no network)."""
+"""pygeofetch.viz.ground_motion: every figure draws from simulated results and saves through RunRecord (no network)."""
 
 from __future__ import annotations
 
@@ -25,7 +25,7 @@ from pygeofetch.insar.egms import EGMSComparison  # noqa: E402
 from pygeofetch.insar.mapgrid import MapGrid  # noqa: E402
 from pygeofetch.insar.timeseries import TimeSeriesResult  # noqa: E402
 from pygeofetch.utils.run_record import RunRecord, write_geotiff  # noqa: E402
-from pygeofetch.viz import sbas_figures as F  # noqa: E402
+from pygeofetch.viz import ground_motion as F  # noqa: E402
 
 AOI = (16.18, 48.12, 16.58, 48.32)
 

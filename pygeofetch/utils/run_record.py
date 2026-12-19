@@ -108,7 +108,7 @@ class RunRecord:
         Save ``fig`` as the next numbered figure (or under its old number), with its caption.
 
         ``fig`` is a matplotlib figure with ``name`` and ``caption``, or a figure object from
-        :mod:`pygeofetch.viz.sbas_figures`, which carries its own (``name`` / ``caption`` given here win).
+        :mod:`pygeofetch.viz.ground_motion`, which carries its own (``name`` / ``caption`` given here win).
         """
         import matplotlib.pyplot as plt
 

@@ -6,7 +6,7 @@ matplotlib figure, a file name and a caption); :meth:`pygeofetch.utils.run_recor
 saves it::
 
     from pygeofetch.utils.run_record import RunRecord
-    from pygeofetch.viz import sbas_figures as figs
+    from pygeofetch.viz import ground_motion as figs
     run = RunRecord()
     run.save_fig(figs.study_area(AOI, austria, vienna, "data/dem_sea_level.tif", rivers=danube, towns=towns))
     run.save_fig(figs.vertical_velocity(vertical, grid, sites, ts, incidence, datum, ref_lonlat=(lon, lat)))

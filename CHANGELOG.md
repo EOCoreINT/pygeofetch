@@ -50,7 +50,7 @@ audit and remain open for a follow-up pass.
   elevation-correlated delay fitted on a lon/lat grid, phase and DEM smoothed
   alike). Reproduce the Vienna notebook's pairs, seam checks and atmospheric
   correction exactly.
-- **Figures of an SBAS study (`viz.sbas_figures`)** — one function per
+- **Figures of a ground-motion study (`viz.ground_motion`)** — one function per
   figure, each returning a `ReportFigure` (figure, name, caption) that
   `RunRecord.save_fig` numbers and saves: `study_area`, `orbit_and_bursts`
   (with `viewing_geometry`: heading, look direction, ground track),
