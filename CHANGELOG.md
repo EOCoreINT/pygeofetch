@@ -40,6 +40,15 @@ audit and remain open for a follow-up pass.
   (candidates with a sparse-coverage flag), `vertical_history`,
   `classify_motion` with `MOTION_CLASSES`, and `robust_scatter`. Moved out of
   the Vienna case-study notebook; they reproduce its numbers exactly.
+- **EGMS benchmark (`insar.egms`)** — `fetch_egms` (EGMS Explorer download
+  links or a CLMS service key from the keyring; only the L2b of the track and
+  the L3 Up tiles over the area, one release, complete files kept),
+  `load_egms_points` (read from the zips, with EGMS's velocity fitted over the
+  study's own period), `compare_to_egms` (offset, NMAD, share within ±5/±10
+  mm/yr, RMSE, MAE; no correlation, which over stable ground measures noise),
+  `audit_sites` and `site_verdicts`. New optional extra `pygeofetch[egms]`
+  (keyring, cryptography) for the CLMS key. Reproduces the Vienna notebook's
+  points, scores and verdicts exactly.
 - **Reproducible runs (`utils.run_record`)** — `RunRecord` keeps every
   reported number in `results.json` and saves numbered figures with their
   captions; `read_raster`, `write_geotiff`, `download_once` and `cached_dem`.
