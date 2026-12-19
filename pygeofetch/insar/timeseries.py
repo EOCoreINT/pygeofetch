@@ -13,6 +13,8 @@ Reference:
   Berardino, P., Fornaro, G., Lanari, R., & Sansosti, E. (2002). A new
     algorithm for surface deformation monitoring based on small baseline
     differential SAR interferograms. IEEE TGRS, 40(11), 2375-2383.
+  Fattahi, H., & Amelung, F. (2013). DEM error correction in InSAR time
+    series. IEEE TGRS, 51(7), 4249-4259.
   Yunjun, Z., Fattahi, H., & Amelung, F. (2019). Small baseline InSAR time
     series analysis: unwrapping error correction and noise reduction.
     Computers & Geosciences, 133, 104331.
@@ -49,7 +51,7 @@ logger = logging.getLogger("pygeofetch.insar.timeseries")
 #
 # Native Advanced Corrections included in this module:
 # 1. Unwrapping Error Correction via Greedy Phase Closure (Yunjun et al., 2019).
-# 2. DEM Error Correction via Weighted Linear Regression of Residuals vs. Perpendicular Baseline.
+# 2. DEM Error Correction on the time series (Fattahi & Amelung 2013): d(t) = c + v t + gamma B_perp(t).
 logger = logging.getLogger("pygeofetch.insar.timeseries")
 
 # Sentinel-1 C-band wavelength (meters)
@@ -100,6 +102,47 @@ class PairCandidate:
     coherence: float
     coregistration_method: Optional[str] = None
     coregistration_refined_by_coherence: Optional[bool] = None
+
+
+def _pattern_groups(pattern):
+    """Yield (pattern value, rows, cols) for each distinct value of a 2-D integer array.
+
+    One stable sort of all pixels instead of a full-grid comparison per value: with tens of pairs nearly every
+    pixel has its own valid-pair pattern (tens of thousands of groups). Within a group the pixels come in row-major
+    order, the same order np.where(pattern == value) gives.
+    """
+    flat = np.asarray(pattern).ravel()
+    order = np.argsort(flat, kind="stable")
+    values, starts = np.unique(flat[order], return_index=True)
+    ends = np.append(starts[1:], flat.size)
+    w = pattern.shape[1]
+    for value, s0, s1 in zip(values, starts, ends):
+        idx = order[s0:s1]
+        yield value, idx // w, idx % w
+
+
+def _network_connected(ends: np.ndarray, n_dates: int) -> bool:
+    """True when the pairs ``ends`` (k x 2 date indices) link all ``n_dates`` dates into one network.
+
+    Enough pairs is not enough: with one date's pairs all dropped at a pixel, the dates fall into separate groups whose
+    offset against each other the inversion cannot know, yet the normal equations can still be solved numerically and
+    return an arbitrary step.
+    """
+    parent = list(range(n_dates))
+
+    def find(x):
+        while parent[x] != x:
+            parent[x] = parent[parent[x]]
+            x = parent[x]
+        return x
+
+    groups = n_dates
+    for a, b in ends:
+        ra, rb = find(int(a)), find(int(b))
+        if ra != rb:
+            parent[ra] = rb
+            groups -= 1
+    return groups == 1
 
 
 def _select_redundant_connected(
@@ -1021,6 +1064,156 @@ def despike_velocity(
     return filtered.astype(np.float32)
 
 
+def _velocity_from_displacement(displacement: np.ndarray, t_years: np.ndarray) -> np.ndarray:
+    """Least-squares slope of each pixel's displacement against time (NaN where a date is NaN)."""
+    tc = t_years - t_years.mean()
+    mean = displacement.mean(axis=0)
+    return (np.tensordot(tc, displacement - mean, axes=([0], [0])) / np.sum(tc**2)).astype(np.float32)
+
+
+def velocity_std_error(result: "TimeSeriesResult") -> np.ndarray:
+    """
+    Standard error (m/yr) of each pixel's velocity: the scatter of its displacement around the fitted line.
+
+    sigma_v = sqrt(sum(residual^2) / (n_dates - 2)) / sqrt(sum((t - mean t)^2)). It treats the residuals as
+    independent, so it is a lower bound where they are correlated in time (seasonal motion, a missed
+    unwrapping cycle), but it ranks pixels well: noisy pixels, where unwrapping and atmosphere leave the
+    largest errors, get the largest values. NaN where the time series is incomplete.
+    """
+    disp = np.asarray(result.displacement, dtype=np.float64)
+    n = disp.shape[0]
+    if n < 3:
+        raise ValueError("a velocity standard error needs at least 3 dates")
+    t = np.array(
+        [(datetime.strptime(d, "%Y-%m-%d") - datetime.strptime(result.reference_date, "%Y-%m-%d")).days / 365.25
+         for d in result.dates]
+    )
+    tc = t - t.mean()
+    slope = np.tensordot(tc, disp - disp.mean(axis=0), axes=([0], [0])) / np.sum(tc**2)
+    residual = disp - disp.mean(axis=0) - tc[:, None, None] * slope[None]
+    sigma = np.sqrt(np.sum(residual**2, axis=0) / (n - 2)) / np.sqrt(np.sum(tc**2))
+    return sigma.astype(np.float32)
+
+
+def remove_spatial_trends(
+    result: "TimeSeriesResult",
+    x: Optional[np.ndarray] = None,
+    y: Optional[np.ndarray] = None,
+    elevation: Optional[np.ndarray] = None,
+    ramp: Optional[str] = "quadratic",
+    fit_mask: Optional[np.ndarray] = None,
+    max_abs_velocity_m_yr: float = 0.01,
+    reference_pixel: Optional[Tuple[int, int]] = None,
+    iterations: int = 3,
+) -> "TimeSeriesResult":
+    """
+    Remove, from every date of an SBAS time series, a smooth surface and a term linear in elevation.
+
+    Each date carries its own long-wavelength error, from the orbits and from water vapour, and part of it
+    follows the terrain (more air over low ground). Per date, the displacement of the fit cells is fitted with
+    a ramp in ``x``, ``y`` (``"linear"``: a plane; ``"quadratic"``: plus x^2, y^2, xy) and, with ``elevation``,
+    a term proportional to height; that model is subtracted from every cell. This is MintPy's deramping and
+    its elevation-correlated tropospheric correction, applied to the time series.
+
+    It also removes any real deformation that is smooth over the whole area or follows elevation, so use it
+    where the motion of interest is local (cities, mines, landslides), not for basin-wide subsidence. The fit
+    is repeated ``iterations`` times: after each pass, cells whose corrected velocity is further than
+    ``max_abs_velocity_m_yr`` from the scene median are left out of the next, so a local hotspot does not
+    tilt the surface.
+
+    Args:
+        result: an SBAS TimeSeriesResult (displacement in metres).
+        x, y: (H, W) coordinates of each cell (e.g. longitude, latitude); default the column and row index.
+        elevation: (H, W) heights in metres, or None for no elevation term.
+        ramp: "quadratic", "linear" or None.
+        fit_mask: (H, W) boolean, cells allowed in the fit; default all cells with a complete time series.
+        max_abs_velocity_m_yr: after the first pass, cells moving faster than this (corrected velocity,
+            relative to the scene median) are not fitted.
+        reference_pixel: (row, col) kept at zero displacement on every date after the correction.
+        iterations: number of fit passes (at least 1).
+
+    Returns:
+        A new TimeSeriesResult with the corrected displacement and velocity; ``metadata["spatial_trends"]``
+        records the terms, the number of fit cells and the RMS removed per date.
+    """
+    disp = np.asarray(result.displacement, dtype=np.float64)
+    n_dates, h, w = disp.shape
+    if ramp not in (None, "linear", "quadratic"):
+        raise ValueError(f"ramp must be 'quadratic', 'linear' or None, got {ramp!r}")
+    if ramp is None and elevation is None:
+        raise ValueError("nothing to remove: give a ramp or an elevation")
+    rows, cols = np.mgrid[:h, :w].astype(np.float64)
+    x = cols if x is None else np.asarray(x, dtype=np.float64)
+    y = rows if y is None else np.asarray(y, dtype=np.float64)
+    for name, arr in (("x", x), ("y", y)) + ((("elevation", elevation),) if elevation is not None else ()):
+        if np.shape(arr) != (h, w):
+            raise ValueError(f"{name} has shape {np.shape(arr)}, the time series is {(h, w)}")
+
+    def scaled(a):
+        a = np.asarray(a, dtype=np.float64)
+        centre, spread = np.nanmean(a), np.nanstd(a)
+        return (a - centre) / (spread if spread > 0 else 1.0)
+
+    xs, ys = scaled(x), scaled(y)
+    terms, names = [np.ones((h, w))], ["offset"]
+    if ramp in ("linear", "quadratic"):
+        terms += [xs, ys]; names += ["x", "y"]
+    if ramp == "quadratic":
+        terms += [xs**2, ys**2, xs * ys]; names += ["x2", "y2", "xy"]
+    if elevation is not None:
+        terms.append(scaled(elevation)); names.append("elevation")
+    design = np.stack(terms, axis=-1)                                # (h, w, k)
+
+    complete = np.all(np.isfinite(disp), axis=0) & np.all(np.isfinite(design), axis=-1)
+    allowed = complete if fit_mask is None else complete & np.asarray(fit_mask, dtype=bool)
+    model_ok = np.all(np.isfinite(design), axis=-1)
+    t_years = np.array(
+        [(datetime.strptime(d, "%Y-%m-%d") - datetime.strptime(result.reference_date, "%Y-%m-%d")).days / 365.25
+         for d in result.dates]
+    )
+
+    use = allowed
+    for _ in range(max(1, int(iterations))):
+        if use.sum() < 10 * design.shape[-1]:
+            raise ValueError(f"only {int(use.sum())} cells to fit {design.shape[-1]} terms: too few")
+        G = design[use]
+        fitted = use
+        out = np.full_like(disp, np.nan)
+        removed_rms = []
+        for i in range(n_dates):
+            coef = np.linalg.lstsq(G, disp[i][use], rcond=None)[0]
+            model = np.where(model_ok, design @ coef, np.nan)
+            out[i] = disp[i] - model
+            removed_rms.append(float(np.sqrt(np.nanmean((model[use] - model[use].mean()) ** 2))))
+        if reference_pixel is not None:
+            ref_series = out[:, int(reference_pixel[0]), int(reference_pixel[1])].copy()
+            if not np.all(np.isfinite(ref_series)):
+                raise ValueError(f"reference_pixel {reference_pixel} has no complete time series")
+            out -= ref_series[:, None, None]
+        velocity = _velocity_from_displacement(out, t_years)
+        moving = np.abs(velocity - np.nanmedian(velocity[allowed])) > max_abs_velocity_m_yr
+        use = allowed & ~moving
+
+    metadata = dict(result.metadata)
+    metadata["spatial_trends"] = {
+        "terms": names,
+        "ramp": ramp,
+        "elevation": elevation is not None,
+        "n_fit_cells": int(fitted.sum()),
+        "max_abs_velocity_m_yr": max_abs_velocity_m_yr,
+        "removed_rms_m_by_date": dict(zip(result.dates, np.round(removed_rms, 5).tolist())),
+    }
+    displacement = out.astype(np.float32)
+    return TimeSeriesResult(
+        dates=list(result.dates),
+        displacement=displacement,
+        velocity=velocity,
+        residual_rms=result.residual_rms,
+        reference_date=result.reference_date,
+        metadata=metadata,
+    )
+
+
 def _mask_array(mask: Any, shape: Tuple[int, ...]) -> np.ndarray:
     """The boolean keep-array of ``mask`` (a boolean array or a ClosureMask), checked against ``shape``."""
     from pygeofetch.insar.closure import ClosureMask
@@ -1153,21 +1346,30 @@ class SBASTimeSeries:
             for p in pairs
         ]
 
-        # 2. Apply Advanced Corrections (Order matters: Unwrap -> DEM)
+        # 2. Unwrapping errors are corrected on the pairs, before the inversion
         if correct_unwrap:
             logger.info(
                 "Applying native unwrapping error correction (Phase Closure)..."
             )
-            working_pairs = self._correct_unwrapping_errors(working_pairs, all_dates)
+            closure_ref = reference_pixel
+            if closure_ref is None:
+                closure_ref = _auto_reference_pixel(
+                    working_pairs,
+                    keep if keep is not None else np.ones(pairs[0].unwrapped_phase.shape, bool),
+                )
+            working_pairs = self._correct_unwrapping_errors(
+                working_pairs, all_dates, reference_pixel=closure_ref
+            )
 
-        if correct_dem:
-            logger.info("Applying native DEM error correction...")
-            working_pairs = self._correct_dem_error(working_pairs, all_dates)
-
-        # 3. Final Native Inversion
+        # 3. Native inversion
         result = self._invert_native(
             working_pairs, coherence_threshold, reference_pixel, keep=keep
         )
+
+        # 4. DEM error, on the time series
+        if correct_dem:
+            logger.info("Applying native DEM error correction...")
+            result = self._correct_dem_error(result, working_pairs)
         if mask_info is not None:
             result.metadata["closure_mask"] = mask_info
         return result
@@ -1179,20 +1381,28 @@ class SBASTimeSeries:
         self,
         pairs: List[InterferogramPair],
         dates: List[str],
+        reference_pixel: Optional[Tuple[int, int]] = None,
         max_iterations: int = 3,
-        closure_threshold_rad: float = np.pi / 2,
+        closure_tolerance_rad: float = np.pi / 2,
     ) -> List[InterferogramPair]:
         """
-        Greedy phase closure correction (MintPy style).
+        Greedy phase-closure correction of unwrapping errors (after Yunjun et al. 2019).
 
-        Physics: In a closed triangle of interferograms (i->j, j->k, i->k),
-        the sum of phases should be zero modulo 2*pi. If not, an unwrapping
-        error (integer 2*pi jump) exists in the pair with the lowest coherence.
+        In a closed triangle of pairs (i->j, j->k, i->k) the unwrapped phases must add up to about zero:
+        phi_ij + phi_jk - phi_ik = 2*pi*n + noise. A non-zero integer n is an unwrapping error; it is removed
+        from the triangle's least coherent pair.
+
+        Each pair's unwrapped phase carries its own arbitrary 2*pi*m constant, so the closure is formed after
+        each pair is referenced to ``reference_pixel`` (default: the pixel of highest mean coherence). n is
+        counted from the unwrapped closure itself: wrapping the closure first (as this method used to) always
+        gives |n| < 1, so it never corrected anything.
+
+        A cycle is corrected only where it is unambiguous: the closure must lie within ``closure_tolerance_rad``
+        of 2*pi*n. A closure near +-pi is phase noise (low coherence), not a known number of cycles.
         """
         n_dates = len(dates)
         date_idx = {d: i for i, d in enumerate(dates)}
 
-        # Build adjacency and find all triangles
         adj = np.zeros((n_dates, n_dates), dtype=bool)
         pair_idx_map = {}
         for i, p in enumerate(pairs):
@@ -1206,76 +1416,59 @@ class SBASTimeSeries:
             for i, j, k in itertools.combinations(range(n_dates), 3)
             if adj[i, j] and adj[j, k] and adj[i, k]
         ]
-
         if not triangles:
             logger.warning("No closed triangles found. Skipping unwrap correction.")
             return pairs
-
         logger.info("Found %d closed triangles for phase closure.", len(triangles))
 
-        # Stack for vectorized math
-        phase_stack = np.stack([p.unwrapped_phase for p in pairs], axis=0)
-        coh_stack = np.stack([p.coherence for p in pairs], axis=0)
-        h, w = phase_stack.shape[1], phase_stack.shape[2]
+        phase_stack = np.stack([p.unwrapped_phase for p in pairs], axis=0).astype(
+            np.float64
+        )
+        coh_stack = np.nan_to_num(
+            np.stack([p.coherence for p in pairs], axis=0).astype(np.float64)
+        )
+        if reference_pixel is None:
+            reference_pixel = _auto_reference_pixel(
+                pairs, np.ones(phase_stack.shape[1:], dtype=bool)
+            )
+        ry, rx = int(reference_pixel[0]), int(reference_pixel[1])
+        offsets = phase_stack[:, ry, rx]
+        if not np.all(np.isfinite(offsets)):
+            logger.warning(
+                "Reference pixel %s has no unwrapped phase in every pair: unwrap correction skipped.",
+                (ry, rx),
+            )
+            return pairs
+        referenced = phase_stack - offsets[:, None, None]
 
+        total = 0
         for iteration in range(max_iterations):
             corrections_made = 0
-            # Process in chunks to save memory
-            chunk_size = 50000
-            for r_start in range(0, h * w, chunk_size):
-                r_end = min(r_start + chunk_size, h * w)
-                phases_chunk = phase_stack.reshape(len(pairs), -1)[:, r_start:r_end]
-                cohs_chunk = coh_stack.reshape(len(pairs), -1)[:, r_start:r_end]
-
-                for i, j, k in triangles:
-                    idx_ij = pair_idx_map[(i, j)]
-                    idx_jk = pair_idx_map[(j, k)]
-                    idx_ik = pair_idx_map[(i, k)]
-
-                    # Closure phase: phi_ij + phi_jk - phi_ik
-                    phi_closure = (
-                        phases_chunk[idx_ij]
-                        + phases_chunk[idx_jk]
-                        - phases_chunk[idx_ik]
-                    )
-                    phi_closure_wrapped = np.mod(phi_closure + np.pi, 2 * np.pi) - np.pi
-
-                    mask = np.abs(phi_closure_wrapped) > closure_threshold_rad
-                    if not np.any(mask):
-                        continue
-
-                    # Find the pair with lowest coherence in this triangle
-                    cohs_tri = np.stack(
-                        [cohs_chunk[idx_ij], cohs_chunk[idx_jk], cohs_chunk[idx_ik]],
-                        axis=0,
-                    )
-                    min_coh_idx = np.argmin(cohs_tri, axis=0)
-
-                    n_jumps = np.round(phi_closure_wrapped / (2 * np.pi))
-                    signs = np.array([1.0, 1.0, -1.0])  # Signs in the closure equation
-
-                    for target_idx, (pair_idx, sign) in enumerate(
-                        zip([idx_ij, idx_jk, idx_ik], signs)
-                    ):
-                        mask_to_correct = (min_coh_idx == target_idx) & mask
-                        if np.any(mask_to_correct):
-                            phases_chunk[pair_idx, mask_to_correct] -= (
-                                sign * n_jumps[mask_to_correct] * 2 * np.pi
-                            )
-                            corrections_made += np.sum(mask_to_correct)
-
-                phase_stack.reshape(len(pairs), -1)[:, r_start:r_end] = phases_chunk
-
+            for i, j, k in triangles:
+                idx = (pair_idx_map[(i, j)], pair_idx_map[(j, k)], pair_idx_map[(i, k)])
+                closure = referenced[idx[0]] + referenced[idx[1]] - referenced[idx[2]]
+                n_cycles = np.round(closure / (2 * np.pi))
+                clear = np.abs(closure - 2 * np.pi * n_cycles) < closure_tolerance_rad
+                wrong = np.isfinite(n_cycles) & (n_cycles != 0) & clear
+                if not wrong.any():
+                    continue
+                weakest = np.argmin(np.stack([coh_stack[q] for q in idx]), axis=0)
+                for target, (q, sign) in enumerate(zip(idx, (1.0, 1.0, -1.0))):
+                    fix = wrong & (weakest == target)
+                    if fix.any():
+                        referenced[q][fix] -= sign * n_cycles[fix] * 2 * np.pi
+                        corrections_made += int(fix.sum())
+            total += corrections_made
             if corrections_made == 0:
                 logger.info("Phase closure converged at iteration %d.", iteration + 1)
                 break
+        logger.info("Unwrap correction: %d pixel-pair values shifted by whole cycles.", total)
 
-        # Update pairs
         return [
             InterferogramPair(
                 p.reference_date,
                 p.secondary_date,
-                phase_stack[i],
+                (referenced[i] + offsets[i]).astype(np.asarray(p.unwrapped_phase).dtype),
                 p.coherence,
                 p.perpendicular_baseline_m,
             )
@@ -1286,84 +1479,103 @@ class SBASTimeSeries:
     # ADVANCED CORRECTION 2: DEM ERROR
     # ═══════════════════════════════════════════════════════════════════
     def _correct_dem_error(
-        self, pairs: List[InterferogramPair], dates: List[str], max_iterations: int = 2
-    ) -> List[InterferogramPair]:
+        self, result: TimeSeriesResult, pairs: List[InterferogramPair]
+    ) -> TimeSeriesResult:
         """
-        DEM Error Correction via weighted linear regression.
+        DEM error correction on the time series (after Fattahi & Amelung 2013).
 
-        Physics: DEM errors cause a phase ramp proportional to the perpendicular
-        baseline (B_perp). We regress the residual phase against B_perp to
-        estimate and remove this error.
+        A height error dz adds to each date a displacement proportional to that date's perpendicular
+        baseline: d_dem(t) = B_perp(t) * dz / (R sin(theta)). Per pixel, d(t) is fitted with
+        c + v*t + gamma*B_perp(t) and gamma*B_perp(t) is removed.
+
+        It works on the time series, not on the pairs: the DEM term closes around every triangle of pairs, so
+        the network inversion takes it up completely and a regression of the inversion's residuals on B_perp
+        (as this method used to do) finds only noise and unwrapping errors, which it then spread to every
+        pair; it was also applied only where coherence > 0.3, so one pixel was corrected in some pairs and not
+        in others, and wrote NaN into pairs wherever its own quick inversion had no solution.
+
+        The per-date B_perp comes from the pairs' B_perp by least squares (reference date = 0). Pixels without
+        a complete time series are left as they are.
         """
-        working_pairs = [
-            InterferogramPair(
-                p.reference_date,
-                p.secondary_date,
-                np.array(p.unwrapped_phase, copy=True),
-                np.array(p.coherence, copy=True),
-                p.perpendicular_baseline_m,
+        dates = result.dates
+        n_dates = len(dates)
+        date_idx = {d: i for i, d in enumerate(dates)}
+        ref_col = date_idx[result.reference_date]
+        keep_cols = [c for c in range(n_dates) if c != ref_col]
+
+        A = np.zeros((len(pairs), n_dates))
+        bperp_pairs = np.array([float(p.perpendicular_baseline_m or 0.0) for p in pairs])
+        for i, p in enumerate(pairs):
+            A[i, date_idx[p.reference_date]] = -1
+            A[i, date_idx[p.secondary_date]] = 1
+        bperp = np.zeros(n_dates)
+        bperp[keep_cols] = np.linalg.lstsq(A[:, keep_cols], bperp_pairs, rcond=None)[0]
+        misfit = float(np.sqrt(np.mean((bperp_pairs - A @ bperp) ** 2)))
+        t_years = np.array(
+            [self._days_between(result.reference_date, d) / 365.25 for d in dates]
+        )
+        corr_t = float(np.corrcoef(bperp, t_years)[0, 1]) if np.std(bperp) > 0 else 0.0
+        info = {
+            "applied": False,
+            "bperp_std_m": float(np.std(bperp)),
+            "bperp_pair_misfit_m": misfit,
+            "bperp_time_correlation": corr_t,
+        }
+        reason = None
+        if np.std(bperp) < 5.0:
+            reason = f"the perpendicular baselines vary by less than 5 m (std {np.std(bperp):.1f} m)"
+        elif misfit > max(5.0, 0.1 * np.std(bperp_pairs)):
+            # pair baselines that are not differences of per-date baselines: typically unsigned magnitudes
+            # (pygeofetch.insar.geolocation.perpendicular_baseline returns |B_perp|)
+            reason = (
+                f"the pair baselines are not differences of per-date baselines (misfit {misfit:.1f} m; "
+                "unsigned |B_perp| values?): a DEM error cannot be fitted to them"
             )
-            for p in pairs
-        ]
-
-        for iteration in range(max_iterations):
-            logger.info(
-                "DEM error correction iteration %d/%d...", iteration + 1, max_iterations
+        elif abs(corr_t) > 0.9:
+            reason = (
+                f"the per-date baselines follow time (r = {corr_t:.2f}): a DEM error cannot be told apart "
+                "from the velocity"
             )
+        if reason is not None:
+            logger.warning("DEM error correction skipped: %s.", reason)
+            info["skipped_because"] = reason
+            metadata = dict(result.metadata)
+            metadata["dem_error"] = info
+            result.metadata = metadata
+            return result
 
-            # 1. Quick native inversion to get current residuals
-            result = self._invert_native(
-                working_pairs, coherence_threshold=0.3, reference_pixel=None
-            )
-            date_idx = {d: i for i, d in enumerate(result.dates)}
-            date_idx[result.reference_date]
+        X = np.c_[np.ones(n_dates), t_years, bperp]
+        disp = result.displacement.reshape(n_dates, -1).astype(np.float64)
+        complete = np.all(np.isfinite(disp), axis=0)
+        gamma = np.full(disp.shape[1], np.nan)
+        if complete.any():
+            coef = np.linalg.lstsq(X, disp[:, complete], rcond=None)[0]
+            gamma[complete] = coef[2]
+            disp[:, complete] -= np.outer(bperp, coef[2])
+        displacement = disp.reshape(result.displacement.shape).astype(np.float32)
+        logger.info(
+            "DEM error correction: applied to %d pixels with a complete time series.",
+            int(complete.sum()),
+        )
 
-            # 2. Reconstruct phases from the time series
-            h, w = working_pairs[0].unwrapped_phase.shape
-            reconstructed_phases = np.zeros(
-                (len(working_pairs), h, w), dtype=np.float32
-            )
-
-            for i, p in enumerate(working_pairs):
-                i1, i2 = date_idx[p.reference_date], date_idx[p.secondary_date]
-                disp_diff = result.displacement[i2] - result.displacement[i1]
-                reconstructed_phases[i] = disp_diff * (4 * np.pi / self._wavelength)
-
-            # 3. Compute residual phase
-            residual_phases = (
-                np.stack([p.unwrapped_phase for p in working_pairs], axis=0)
-                - reconstructed_phases
-            )
-            b_perp_array = np.array(
-                [p.perpendicular_baseline_m for p in working_pairs], dtype=np.float64
-            )
-            coh_array = np.stack([p.coherence for p in working_pairs], axis=0)
-
-            # 4. WLS Regression: residual = beta * B_perp
-            weights = coh_array**2
-            weights = np.where(np.isnan(weights), 0.0, weights)
-
-            numerator = np.sum(
-                weights * b_perp_array[:, None, None] * residual_phases, axis=0
-            )
-            denominator = np.sum(weights * (b_perp_array[:, None, None] ** 2), axis=0)
-
-            beta = np.where(denominator > 1e-6, numerator / denominator, 0.0)
-
-            # 5. Correct the interferogram phases
-            corrections_made = 0
-            for i, p in enumerate(working_pairs):
-                correction = beta * p.perpendicular_baseline_m
-                valid_mask = (np.abs(p.perpendicular_baseline_m) > 10.0) & (
-                    p.coherence > 0.3
-                )
-                if np.any(valid_mask):
-                    corrections_made += np.sum(valid_mask)
-                    p.unwrapped_phase[valid_mask] -= correction[valid_mask]
-
-            logger.info("DEM correction applied to %d pixels.", corrections_made)
-
-        return working_pairs
+        metadata = dict(result.metadata)
+        metadata["dem_error"] = {
+            **info,
+            "applied": True,
+            "n_pixels": int(complete.sum()),
+            "bperp_by_date_m": dict(zip(dates, np.round(bperp, 2).tolist())),
+            "model": "d(t) = c + v t + gamma B_perp(t); gamma B_perp(t) removed",
+        }
+        metadata["dem_error_gamma"] = gamma.reshape(result.velocity.shape).astype(np.float32)
+        t32 = t_years.astype(np.float32)
+        return TimeSeriesResult(
+            dates=dates,
+            displacement=displacement,
+            velocity=self._fit_velocity(displacement, t32),
+            residual_rms=result.residual_rms,
+            reference_date=result.reference_date,
+            metadata=metadata,
+        )
 
     # ═══════════════════════════════════════════════════════════════════
     def _reference_pairs(
@@ -1526,12 +1738,14 @@ class SBASTimeSeries:
                 logger.info(
                     "invert_weighted: applying native unwrapping error correction (Phase Closure)..."
                 )
-                working_pairs = self._correct_unwrapping_errors(
-                    working_pairs, all_dates
+                shape0 = working_pairs[0].unwrapped_phase.shape
+                closure_ref = reference_pixel or _auto_reference_pixel(
+                    working_pairs,
+                    _mask_array(mask, shape0) if mask is not None else np.ones(shape0, bool),
                 )
-            if correct_dem:
-                logger.info("invert_weighted: applying native DEM error correction...")
-                working_pairs = self._correct_dem_error(working_pairs, all_dates)
+                working_pairs = self._correct_unwrapping_errors(
+                    working_pairs, all_dates, reference_pixel=closure_ref
+                )
             pairs = working_pairs
 
         shape = pairs[0].unwrapped_phase.shape
@@ -1605,27 +1819,30 @@ class SBASTimeSeries:
         displacement = np.full((n_dates, h, w), np.nan, dtype=np.float32)
         residual_rms = np.full((h, w), np.nan, dtype=np.float32)
         n_underdetermined = 0
+        n_split = 0
+        pair_ends = np.array(
+            [[date_idx[p.reference_date], date_idx[p.secondary_date]] for p in pairs]
+        )
 
-        for p in np.unique(pattern):
-            pixel_mask = pattern == p
+        for p, rows, cols in _pattern_groups(pattern):
             valid_pair_idx = [i for i in range(n_pairs) if (int(p) >> i) & 1]
             n_valid = len(valid_pair_idx)
             if n_valid < n_keep:
-                n_underdetermined += int(pixel_mask.sum())
+                n_underdetermined += len(rows)
+                continue
+            if not _network_connected(pair_ends[valid_pair_idx], n_dates):
+                n_split += len(rows)
                 continue
 
             A_sub = A[valid_pair_idx][:, keep_cols_arr]  # (n_valid, n_keep)
-            rows, cols = np.where(pixel_mask)
             n_group = len(rows)
 
-            # Same two-step indexing pattern as the existing, working OLS
-            # code above (list-index the pair axis, then paired fancy-index
-            # rows/cols on what remains) -- np.ix_ here would be WRONG: it
-            # builds an outer-product mesh of rows against cols instead of
-            # selecting the n_group real (row,col) pairs together, caught
-            # directly by this feature's own first test run raising a real
-            # shape error before this fix.
-            coh_sub = coh_stack[valid_pair_idx][:, rows, cols].transpose(
+            # Pick the group's pixels first, then its pairs: indexing the pair
+            # axis first copies the whole (n_valid, h, w) stack for every group
+            # (minutes per inversion with tens of thousands of groups). Paired
+            # fancy-indexing of rows/cols selects the n_group (row, col) pixels
+            # together -- np.ix_ would wrongly build a rows x cols mesh.
+            coh_sub = coh_stack[:, rows, cols][valid_pair_idx].transpose(
                 1, 0
             )  # (n_group, n_valid)
             penalty_sub = pair_bridge_penalty[valid_pair_idx]  # (n_valid,)
@@ -1633,7 +1850,7 @@ class SBASTimeSeries:
                 None, :
             ]  # (n_group, n_valid) real per-pixel weights
 
-            b_sub = disp_stack[valid_pair_idx][:, rows, cols].transpose(
+            b_sub = disp_stack[:, rows, cols][valid_pair_idx].transpose(
                 1, 0
             )  # (n_group, n_valid)
 
@@ -1671,6 +1888,13 @@ class SBASTimeSeries:
             residual_rms[rows, cols] = np.sqrt(np.mean(residuals**2, axis=1))
 
         displacement[ref_col] = 0.0
+        if n_split > 0:
+            logger.warning(
+                "%d/%d pixels: their usable pairs do not link every date (the network splits there); "
+                "left out (NaN) instead of solved with an arbitrary offset between the groups.",
+                n_split,
+                h * w,
+            )
         if n_underdetermined > 0:
             logger.warning(
                 "%d/%d pixels (%.1f%%) had too few usable pairs to solve and "
@@ -1686,7 +1910,7 @@ class SBASTimeSeries:
         )
         velocity = self._fit_velocity(displacement, t_years)
 
-        return TimeSeriesResult(
+        result = TimeSeriesResult(
             dates=dates,
             displacement=displacement,
             velocity=velocity,
@@ -1697,10 +1921,16 @@ class SBASTimeSeries:
                 "n_pairs": n_pairs,
                 "n_bridge_pairs": len(bridge_pair_ids),
                 "bridge_penalty": bridge_penalty,
+                "n_pixels_too_few_pairs": int(n_underdetermined),
+                "n_pixels_split_network": int(n_split),
                 "method": "SBAS weighted least squares, per-pixel coherence^2 weighting (Berardino et al. 2002)",
                 **({"closure_mask": mask_info} if mask_info is not None else {}),
             },
         )
+        if correct_dem:
+            logger.info("invert_weighted: applying native DEM error correction...")
+            result = self._correct_dem_error(result, pairs)
+        return result
 
     # CORE NATIVE INVERSION (Weighted Least Squares)
     # ═══════════════════════════════════════════════════════════════════
@@ -1750,23 +1980,29 @@ class SBASTimeSeries:
         displacement = np.full((n_dates, h, w), np.nan, dtype=np.float32)
         residual_rms = np.full((h, w), np.nan, dtype=np.float32)
         n_underdetermined = 0
+        n_split = 0
+        pair_ends = np.array(
+            [[date_idx[p.reference_date], date_idx[p.secondary_date]] for p in pairs]
+        )
 
-        for p_val in np.unique(pattern):
-            pixel_mask = pattern == p_val
+        for p_val, rows, cols in _pattern_groups(pattern):
             valid_pair_idx = [i for i in range(n_pairs) if (int(p_val) >> i) & 1]
             n_valid = len(valid_pair_idx)
 
             if n_valid < n_keep:
-                n_underdetermined += int(pixel_mask.sum())
+                n_underdetermined += len(rows)
+                continue
+            if not _network_connected(pair_ends[valid_pair_idx], n_dates):
+                n_split += len(rows)
                 continue
 
             A_sub = A[valid_pair_idx][:, keep_cols_arr]
-            rows, cols = np.where(pixel_mask)
             n_group = len(rows)
 
-            coh_sub = coh_stack[valid_pair_idx][:, rows, cols].transpose(1, 0)
+            # pixels first, then pairs: the other order copies the whole stack for every group
+            coh_sub = coh_stack[:, rows, cols][valid_pair_idx].transpose(1, 0)
             w_sub = coh_sub**2
-            b_sub = disp_stack[valid_pair_idx][:, rows, cols].transpose(1, 0)
+            b_sub = disp_stack[:, rows, cols][valid_pair_idx].transpose(1, 0)
 
             # WLS Normal Equations: (A^T W A) v = A^T W b
             M = np.einsum("pi,ij,ik->pjk", w_sub, A_sub, A_sub)
@@ -1804,6 +2040,13 @@ class SBASTimeSeries:
             logger.warning(
                 "%d/%d pixels had too few usable pairs.", n_underdetermined, h * w
             )
+        if n_split > 0:
+            logger.warning(
+                "%d/%d pixels: their usable pairs do not link every date (the network splits there); "
+                "left out (NaN) instead of solved with an arbitrary offset between the groups.",
+                n_split,
+                h * w,
+            )
 
         # Calculate velocity
         t_years = np.array(
@@ -1817,7 +2060,11 @@ class SBASTimeSeries:
             velocity=velocity,
             residual_rms=residual_rms,
             reference_date=ref_date,
-            metadata={"method": "Native SBAS WLS with Advanced Corrections"},
+            metadata={
+                "method": "Native SBAS WLS with Advanced Corrections",
+                "n_pixels_too_few_pairs": int(n_underdetermined),
+                "n_pixels_split_network": int(n_split),
+            },
         )
 
     def _fit_velocity(self, displacement, t_years):
