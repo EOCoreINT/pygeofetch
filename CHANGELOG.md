@@ -47,6 +47,17 @@ audit and remain open for a follow-up pass.
   before, and a reference pixel the mask drops is refused. Without
   `mask` nothing changes.
 
+### Added
+- **`remove_spatial_trends`** (`pygeofetch.insar`) — removes, from every
+  date of an SBAS time series, a ramp (linear or quadratic in x, y) and a
+  term linear in elevation, fitted to the slowly moving cells only and
+  refitted without the cells still moving after each pass. On a Vienna
+  2023 stack it takes the agreement with EGMS from NMAD 4.5 to 3.0 mm/yr.
+- **`velocity_std_error`** (`pygeofetch.insar`) — standard error of each
+  pixel's velocity from the scatter of its time series around the line;
+  masking pixels above 3 mm/yr takes the Vienna agreement with EGMS to
+  NMAD 2.4 mm/yr, 89% within +-5 mm/yr.
+
 ### Fixed
 - **SBAS inversion took ~15 minutes per pass on a real stack** —
   `_invert_native` and `invert_weighted` solve pixels in groups that

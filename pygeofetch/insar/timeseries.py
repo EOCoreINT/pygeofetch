@@ -1064,6 +1064,156 @@ def despike_velocity(
     return filtered.astype(np.float32)
 
 
+def _velocity_from_displacement(displacement: np.ndarray, t_years: np.ndarray) -> np.ndarray:
+    """Least-squares slope of each pixel's displacement against time (NaN where a date is NaN)."""
+    tc = t_years - t_years.mean()
+    mean = displacement.mean(axis=0)
+    return (np.tensordot(tc, displacement - mean, axes=([0], [0])) / np.sum(tc**2)).astype(np.float32)
+
+
+def velocity_std_error(result: "TimeSeriesResult") -> np.ndarray:
+    """
+    Standard error (m/yr) of each pixel's velocity: the scatter of its displacement around the fitted line.
+
+    sigma_v = sqrt(sum(residual^2) / (n_dates - 2)) / sqrt(sum((t - mean t)^2)). It treats the residuals as
+    independent, so it is a lower bound where they are correlated in time (seasonal motion, a missed
+    unwrapping cycle), but it ranks pixels well: noisy pixels, where unwrapping and atmosphere leave the
+    largest errors, get the largest values. NaN where the time series is incomplete.
+    """
+    disp = np.asarray(result.displacement, dtype=np.float64)
+    n = disp.shape[0]
+    if n < 3:
+        raise ValueError("a velocity standard error needs at least 3 dates")
+    t = np.array(
+        [(datetime.strptime(d, "%Y-%m-%d") - datetime.strptime(result.reference_date, "%Y-%m-%d")).days / 365.25
+         for d in result.dates]
+    )
+    tc = t - t.mean()
+    slope = np.tensordot(tc, disp - disp.mean(axis=0), axes=([0], [0])) / np.sum(tc**2)
+    residual = disp - disp.mean(axis=0) - tc[:, None, None] * slope[None]
+    sigma = np.sqrt(np.sum(residual**2, axis=0) / (n - 2)) / np.sqrt(np.sum(tc**2))
+    return sigma.astype(np.float32)
+
+
+def remove_spatial_trends(
+    result: "TimeSeriesResult",
+    x: Optional[np.ndarray] = None,
+    y: Optional[np.ndarray] = None,
+    elevation: Optional[np.ndarray] = None,
+    ramp: Optional[str] = "quadratic",
+    fit_mask: Optional[np.ndarray] = None,
+    max_abs_velocity_m_yr: float = 0.01,
+    reference_pixel: Optional[Tuple[int, int]] = None,
+    iterations: int = 3,
+) -> "TimeSeriesResult":
+    """
+    Remove, from every date of an SBAS time series, a smooth surface and a term linear in elevation.
+
+    Each date carries its own long-wavelength error, from the orbits and from water vapour, and part of it
+    follows the terrain (more air over low ground). Per date, the displacement of the fit cells is fitted with
+    a ramp in ``x``, ``y`` (``"linear"``: a plane; ``"quadratic"``: plus x^2, y^2, xy) and, with ``elevation``,
+    a term proportional to height; that model is subtracted from every cell. This is MintPy's deramping and
+    its elevation-correlated tropospheric correction, applied to the time series.
+
+    It also removes any real deformation that is smooth over the whole area or follows elevation, so use it
+    where the motion of interest is local (cities, mines, landslides), not for basin-wide subsidence. The fit
+    is repeated ``iterations`` times: after each pass, cells whose corrected velocity is further than
+    ``max_abs_velocity_m_yr`` from the scene median are left out of the next, so a local hotspot does not
+    tilt the surface.
+
+    Args:
+        result: an SBAS TimeSeriesResult (displacement in metres).
+        x, y: (H, W) coordinates of each cell (e.g. longitude, latitude); default the column and row index.
+        elevation: (H, W) heights in metres, or None for no elevation term.
+        ramp: "quadratic", "linear" or None.
+        fit_mask: (H, W) boolean, cells allowed in the fit; default all cells with a complete time series.
+        max_abs_velocity_m_yr: after the first pass, cells moving faster than this (corrected velocity,
+            relative to the scene median) are not fitted.
+        reference_pixel: (row, col) kept at zero displacement on every date after the correction.
+        iterations: number of fit passes (at least 1).
+
+    Returns:
+        A new TimeSeriesResult with the corrected displacement and velocity; ``metadata["spatial_trends"]``
+        records the terms, the number of fit cells and the RMS removed per date.
+    """
+    disp = np.asarray(result.displacement, dtype=np.float64)
+    n_dates, h, w = disp.shape
+    if ramp not in (None, "linear", "quadratic"):
+        raise ValueError(f"ramp must be 'quadratic', 'linear' or None, got {ramp!r}")
+    if ramp is None and elevation is None:
+        raise ValueError("nothing to remove: give a ramp or an elevation")
+    rows, cols = np.mgrid[:h, :w].astype(np.float64)
+    x = cols if x is None else np.asarray(x, dtype=np.float64)
+    y = rows if y is None else np.asarray(y, dtype=np.float64)
+    for name, arr in (("x", x), ("y", y)) + ((("elevation", elevation),) if elevation is not None else ()):
+        if np.shape(arr) != (h, w):
+            raise ValueError(f"{name} has shape {np.shape(arr)}, the time series is {(h, w)}")
+
+    def scaled(a):
+        a = np.asarray(a, dtype=np.float64)
+        centre, spread = np.nanmean(a), np.nanstd(a)
+        return (a - centre) / (spread if spread > 0 else 1.0)
+
+    xs, ys = scaled(x), scaled(y)
+    terms, names = [np.ones((h, w))], ["offset"]
+    if ramp in ("linear", "quadratic"):
+        terms += [xs, ys]; names += ["x", "y"]
+    if ramp == "quadratic":
+        terms += [xs**2, ys**2, xs * ys]; names += ["x2", "y2", "xy"]
+    if elevation is not None:
+        terms.append(scaled(elevation)); names.append("elevation")
+    design = np.stack(terms, axis=-1)                                # (h, w, k)
+
+    complete = np.all(np.isfinite(disp), axis=0) & np.all(np.isfinite(design), axis=-1)
+    allowed = complete if fit_mask is None else complete & np.asarray(fit_mask, dtype=bool)
+    model_ok = np.all(np.isfinite(design), axis=-1)
+    t_years = np.array(
+        [(datetime.strptime(d, "%Y-%m-%d") - datetime.strptime(result.reference_date, "%Y-%m-%d")).days / 365.25
+         for d in result.dates]
+    )
+
+    use = allowed
+    for _ in range(max(1, int(iterations))):
+        if use.sum() < 10 * design.shape[-1]:
+            raise ValueError(f"only {int(use.sum())} cells to fit {design.shape[-1]} terms: too few")
+        G = design[use]
+        fitted = use
+        out = np.full_like(disp, np.nan)
+        removed_rms = []
+        for i in range(n_dates):
+            coef = np.linalg.lstsq(G, disp[i][use], rcond=None)[0]
+            model = np.where(model_ok, design @ coef, np.nan)
+            out[i] = disp[i] - model
+            removed_rms.append(float(np.sqrt(np.nanmean((model[use] - model[use].mean()) ** 2))))
+        if reference_pixel is not None:
+            ref_series = out[:, int(reference_pixel[0]), int(reference_pixel[1])].copy()
+            if not np.all(np.isfinite(ref_series)):
+                raise ValueError(f"reference_pixel {reference_pixel} has no complete time series")
+            out -= ref_series[:, None, None]
+        velocity = _velocity_from_displacement(out, t_years)
+        moving = np.abs(velocity - np.nanmedian(velocity[allowed])) > max_abs_velocity_m_yr
+        use = allowed & ~moving
+
+    metadata = dict(result.metadata)
+    metadata["spatial_trends"] = {
+        "terms": names,
+        "ramp": ramp,
+        "elevation": elevation is not None,
+        "n_fit_cells": int(fitted.sum()),
+        "max_abs_velocity_m_yr": max_abs_velocity_m_yr,
+        "removed_rms_m_by_date": dict(zip(result.dates, np.round(removed_rms, 5).tolist())),
+    }
+    displacement = out.astype(np.float32)
+    return TimeSeriesResult(
+        dates=list(result.dates),
+        displacement=displacement,
+        velocity=velocity,
+        residual_rms=result.residual_rms,
+        reference_date=result.reference_date,
+        metadata=metadata,
+    )
+
+
 def _mask_array(mask: Any, shape: Tuple[int, ...]) -> np.ndarray:
     """The boolean keep-array of ``mask`` (a boolean array or a ClosureMask), checked against ``shape``."""
     from pygeofetch.insar.closure import ClosureMask
