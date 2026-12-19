@@ -34,7 +34,7 @@ import re
 import threading
 import time
 from dataclasses import dataclass
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 
 import requests
@@ -90,6 +90,28 @@ _SAT_DIR = {
     "S1C": "S1C",
     "S1D": "S1D",
 }
+
+
+# A covering orbit file starts before the acquisition (POEORB: at 22:59:42 the
+# day before, valid 26 h; RESORB: a few hours long) and ESA files it under the
+# month in which its validity window STARTS.  A scene acquired within this
+# margin of a month's start may therefore be in the previous month's folder.
+_PREV_MONTH_MARGIN = timedelta(days=2)
+
+
+def _listing_urls(base_url: str, sat_dir: str, acq_dt: datetime) -> list[str]:
+    """ESA folders that may hold an orbit file covering *acq_dt*, in search order.
+
+    The acquisition's own month first; also the previous month when the
+    acquisition is close enough to the month start that a covering file
+    could have been filed there (every scene on the 1st, for POEORB).
+    """
+    urls = [f"{base_url}/{sat_dir}/{acq_dt:%Y/%m}/"]
+    month_start = acq_dt.replace(day=1, hour=0, minute=0, second=0, microsecond=0)
+    if acq_dt - month_start < _PREV_MONTH_MARGIN:
+        prev = month_start - timedelta(days=1)
+        urls.append(f"{base_url}/{sat_dir}/{prev:%Y/%m}/")
+    return urls
 
 
 def fetch_orbit_file(
@@ -184,14 +206,26 @@ def _fetch(
         return str(cached)
 
     base_url = POEORB_BASE_URL if orbit_type == "precise" else RESORB_BASE_URL
-    year_month = acq_dt.strftime("%Y/%m")
-    listing_url = f"{base_url}/{_SAT_DIR.get(sat, sat)}/{year_month}/"
-
-    logger.debug("Searching orbit files at: %s", listing_url)
+    listing_urls = _listing_urls(base_url, _SAT_DIR.get(sat, sat), acq_dt)
+    listing_url = listing_urls[0]
 
     try:
-        listing_html = _get_listing(listing_url, timeout)
-        orbit_filename = _find_matching_orbit_file(listing_html, acq_dt, acq_stop)
+        orbit_filename = None
+        http_error: requests.exceptions.HTTPError | None = None
+        for listing_url in listing_urls:
+            logger.debug("Searching orbit files at: %s", listing_url)
+            try:
+                listing_html = _get_listing(listing_url, timeout)
+            except requests.exceptions.HTTPError as exc:
+                # e.g. this month's folder does not exist yet: the previous
+                # month's folder may still hold the covering file
+                http_error = exc
+                continue
+            orbit_filename = _find_matching_orbit_file(listing_html, acq_dt, acq_stop)
+            if orbit_filename:
+                break
+        if not orbit_filename and http_error is not None:
+            raise http_error
         if not orbit_filename:
             # in "auto" mode a missing precise orbit is expected for new scenes
             logger.log(
