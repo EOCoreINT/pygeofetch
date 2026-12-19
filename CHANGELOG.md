@@ -40,6 +40,16 @@ audit and remain open for a follow-up pass.
   (candidates with a sparse-coverage flag), `vertical_history`,
   `classify_motion` with `MOTION_CLASSES`, and `robust_scatter`. Moved out of
   the Vienna case-study notebook; they reproduce its numbers exactly.
+- **Pipeline helpers for multi-sub-swath SBAS** —
+  `insar.stack_selection.plan_synchronized_pairs` (pairs within a span whose
+  bursts are synchronised, a split network joined with the best-synchronised
+  bridge pairs); in `insar.mapgrid`, `masked_pixels`, `merge_pixels`,
+  `swath_coverage`, `seam_offset` (do two sub-swaths agree where they
+  overlap) and `save_binned` / `load_binned`; in `insar.atmosphere`,
+  `elevation_phase_fit` with `smooth_valid` and `smoothing_sigma_px` (the
+  elevation-correlated delay fitted on a lon/lat grid, phase and DEM smoothed
+  alike). Reproduce the Vienna notebook's pairs, seam checks and atmospheric
+  correction exactly.
 - **Figures of an SBAS study (`viz.sbas_figures`)** — one function per
   figure, each returning a `ReportFigure` (figure, name, caption) that
   `RunRecord.save_fig` numbers and saves: `study_area`, `orbit_and_bursts`

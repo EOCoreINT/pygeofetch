@@ -30,14 +30,24 @@ from __future__ import annotations
 
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, Mapping, Tuple, Union
+from typing import Any, Dict, Mapping, Optional, Tuple, Union
 
 import numpy as np
 
 PathLike = Union[str, Path]
 _M_PER_DEG = 111_320.0
 
-__all__ = ["MapGrid", "interferogram_pixels", "aliasing_limit_m_per_yr"]
+__all__ = [
+    "MapGrid",
+    "interferogram_pixels",
+    "masked_pixels",
+    "merge_pixels",
+    "swath_coverage",
+    "seam_offset",
+    "save_binned",
+    "load_binned",
+    "aliasing_limit_m_per_yr",
+]
 
 
 def _field(px: Any, name: str):
@@ -221,3 +231,71 @@ def aliasing_limit_m_per_yr(wavelength_m: float, days: float) -> float:
     if days <= 0:
         raise ValueError("days must be positive")
     return float(wavelength_m) / 4.0 / (float(days) / 365.25)
+
+
+# ---------------------------------------------------------------------------------------------------
+# several sub-swaths on one grid
+def masked_pixels(result: Any, dem: PathLike, min_coherence: float = 0.05) -> Dict[str, np.ndarray]:
+    """
+    :func:`interferogram_pixels` flattened, with the phase of pixels below ``min_coherence`` set to NaN.
+
+    Pixels at sub-swath edges (IW2 near range, IW1 far range) are not exactly zero but have no valid samples in one
+    of the two dates (coherence ~0); :meth:`MapGrid.bin` would average them with full weight.
+    """
+    px = interferogram_pixels(result, dem)
+    out = {k: np.ravel(px[k]) for k in ("phase", "coherence", "lon", "lat")}
+    out["phase"] = np.where(out["coherence"] >= min_coherence, out["phase"], np.nan)
+    return out
+
+
+def merge_pixels(parts) -> Dict[str, np.ndarray]:
+    """The pixels of several sub-swaths together: binned, a cell where they overlap averages pixels of both."""
+    parts = list(parts)
+    return {k: np.concatenate([p[k] for p in parts]) for k in parts[0]}
+
+
+def swath_coverage(binned_a: Dict[str, np.ndarray], binned_b: Dict[str, np.ndarray]) -> np.ndarray:
+    """Per cell: 0 no data, 1 the first sub-swath only, 2 the second only, 3 both (from :meth:`MapGrid.bin`)."""
+    return np.where(binned_a["n"] > 0, 1, 0) + np.where(binned_b["n"] > 0, 2, 0)
+
+
+def seam_offset(binned_a: Dict[str, np.ndarray], binned_b: Dict[str, np.ndarray]) -> Dict[str, float]:
+    """
+    How well two sub-swaths of one pair agree where both fill a cell.
+
+    Returns ``overlap_cells``, ``seam_offset_rad`` (phase of a minus b, weighted by the lower phase consistency
+    of the two; near 0 when the sub-swaths are aligned) and ``agreement`` (length of the mean phasor of the
+    difference: 1 = identical phase in every overlap cell).
+    """
+    both = (binned_a["n"] > 0) & (binned_b["n"] > 0)
+    weight = np.fmin(binned_a["phase_coherence"], binned_b["phase_coherence"])[both]
+    diff = np.exp(1j * (binned_a["phase"][both] - binned_b["phase"][both]))
+    return dict(overlap_cells=int(both.sum()),
+                seam_offset_rad=round(float(np.angle(np.nansum(weight * diff))), 3),
+                agreement=round(float(np.abs(np.nanmean(diff))), 3))
+
+
+_BINNED_FIELDS = ("phase", "phase_coherence", "coherence", "n")
+
+
+def save_binned(path: PathLike, binned: Dict[Tuple[str, str], Dict[str, np.ndarray]]) -> Optional[Path]:
+    """Save ``{(date1, date2): MapGrid.bin(...)}`` to one compressed .npz (nothing is written for an empty dict)."""
+    if not binned:
+        return None
+    path = Path(path)
+    path.parent.mkdir(parents=True, exist_ok=True)
+    np.savez_compressed(path, **{f"{a}_{b}__{f}": v[f] for (a, b), v in binned.items() for f in _BINNED_FIELDS})
+    return path
+
+
+def load_binned(path: PathLike) -> Dict[Tuple[str, str], Dict[str, np.ndarray]]:
+    """Read what :func:`save_binned` wrote; an empty dict if the file is missing."""
+    path = Path(path)
+    out: Dict[Tuple[str, str], Dict[str, np.ndarray]] = {}
+    if not path.exists():
+        return out
+    with np.load(path) as z:
+        for key in {k.rsplit("__", 1)[0] for k in z.files}:
+            a, b = key.split("_")
+            out[(a, b)] = {f: z[f"{key}__{f}"] for f in _BINNED_FIELDS}
+    return out
