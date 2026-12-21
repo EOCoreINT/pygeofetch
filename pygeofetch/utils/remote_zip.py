@@ -126,9 +126,16 @@ class RemoteFile:
             return b""
         end_buf = self._buf_start + len(self._buf)
         if not (self._buf_start <= self._pos and self._pos + n <= end_buf):
-            length = max(n, self._chunk)
-            self._buf = self._get(self._pos, min(self.size, self._pos + length) - 1)
-            self._buf_start = self._pos
+            if self._buf_start <= self._pos < end_buf:
+                # the read starts inside the buffer: keep that part and fetch only what follows it, so a
+                # sequential reader never downloads a byte twice
+                kept = self._buf[self._pos - self._buf_start :]
+                more = self._get(end_buf, min(self.size, end_buf + max(n - len(kept), self._chunk)) - 1)
+                self._buf, self._buf_start = kept + more, self._pos
+            else:
+                length = max(n, self._chunk)
+                self._buf = self._get(self._pos, min(self.size, self._pos + length) - 1)
+                self._buf_start = self._pos
         k = self._pos - self._buf_start
         data = self._buf[k : k + n]
         self._pos += len(data)

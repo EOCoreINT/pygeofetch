@@ -32,6 +32,18 @@ audit and remain open for a follow-up pass.
 ```
 
 ### Added
+- **Burst-only Sentinel-1 downloads (`insar.burst_access`)** —
+  `plan_scene_bursts` reads only a scene's annotation from the ASF zip
+  (range requests, the stored Earthdata login) and works out, with the
+  extractor's own crop window (`insar.extraction.aoi_crop_window`, now a
+  shared function), which bursts of each sub-swath an AOI needs;
+  `fetch_scene_bursts` streams each needed sub-swath image only up to its
+  last needed burst (the images are deflate-compressed, so they are read
+  from their start) and writes a local zip with the same members: real rows
+  up to there, zeros after, and a tag table rebuilt with the GCPs from the
+  annotation's geolocation grid. `SLCExtractor`, ESD and pair formation read
+  it like a full download. About 0.8 GB per Vienna date instead of 4.9 GB.
+  `burst_subset_info` tells a burst subset from a full scene.
 - **From SBAS to reportable maps (`insar.results`)** —
   `select_reference_area` (a square of stable, well-measured ground chosen
   from the study's own data) and `rereference` (every date measured against

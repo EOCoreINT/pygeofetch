@@ -672,79 +672,18 @@ class SLCExtractor:
                     )
                     return None
 
-                approx_transform = from_gcps(gcps)
-
-                min_lon, min_lat, max_lon, max_lat = aoi_tuple
-                # Inverse-transform all 4 AOI corners and take the bounding
-                # box of the results, rather than rasterio.windows.from_bounds()
-                # -- that function assumes a standard north-up transform
-                # (row increases as latitude decreases) and raises "Bounds
-                # and transform are inconsistent" when it doesn't, which is
-                # exactly the orientation real ascending-pass Sentinel-1
-                # data has (confirmed directly against real product
-                # footprints). This corner-based approach makes no
-                # assumption about orientation at all.
-                inv_transform = ~approx_transform
-                corners = [
-                    (min_lon, min_lat),
-                    (min_lon, max_lat),
-                    (max_lon, min_lat),
-                    (max_lon, max_lat),
-                ]
-                cols, rows = [], []
-                for lon, lat in corners:
-                    col, row = inv_transform * (lon, lat)
-                    cols.append(col)
-                    rows.append(row)
-                window = Window(
-                    col_off=min(cols),
-                    row_off=min(rows),
-                    width=max(cols) - min(cols),
-                    height=max(rows) - min(rows),
+                found = aoi_crop_window(
+                    gcps, src.width, src.height, aoi_tuple, margin_frac, azimuth_margin_px
                 )
-
-                # Safety margin: the GCP-fitted transform is only an
-                # approximation, so pad the window generously rather than
-                # risk cropping out part of the real AOI.
-                pad_w = max(window.width * margin_frac, 50)
-                pad_h = max(window.height * margin_frac, 50) + azimuth_margin_px
-                col_off = window.col_off - pad_w
-                row_off = window.row_off - pad_h
-                width = window.width + 2 * pad_w
-                height = window.height + 2 * pad_h
-
-                # Clamp to the actual raster extent -- the padded window
-                # can legitimately extend past the real data bounds.
-                # Whole pixels only: rasterio reads a window with fractional
-                # offsets starting at the NEAREST whole pixel, so a fractional
-                # offset recorded in the tags (as before 2026-11-09) put the
-                # crop's true origin up to half a pixel away from where the
-                # orbit geometry assumed it, differently for every date. That
-                # misregistered pairs by up to ~0.5 px in azimuth and range.
-                import math
-
-                col_off_clamped = max(0, int(math.floor(col_off)))
-                row_off_clamped = max(0, int(math.floor(row_off)))
-                width_clamped = min(
-                    int(math.ceil(col_off + width)) - col_off_clamped,
-                    src.width - col_off_clamped,
-                )
-                height_clamped = min(
-                    int(math.ceil(row_off + height)) - row_off_clamped,
-                    src.height - row_off_clamped,
-                )
-
-                if width_clamped <= 0 or height_clamped <= 0:
+                if found is None:
                     logger.warning(
                         "%s: computed crop window falls entirely outside the "
                         "raster bounds -- GCP transform may be unreliable",
                         member_name,
                     )
                     return None
-
-                read_window = Window(
-                    col_off_clamped, row_off_clamped, width_clamped, height_clamped
-                )
+                read_window, approx_transform = found
+                row_off_clamped, col_off_clamped = int(read_window.row_off), int(read_window.col_off)
                 data = src.read(1, window=read_window)
 
                 if data.size == 0:
@@ -1083,3 +1022,85 @@ def subset_continuous_raster(
         f"Subset continuous raster: {src.width}x{src.height} -> {data.shape[1]}x{data.shape[0]}"
     )
     return output_path
+
+def aoi_crop_window(gcps, raster_width, raster_height, aoi_tuple, margin_frac=0.15, azimuth_margin_px=0.0):
+    """The pixel window :meth:`SLCExtractor.extract_scene` crops from a measurement TIFF, and the fitted transform.
+
+    An affine transform is fitted to the TIFF's GCPs; the AOI corners are mapped through its inverse; the window is
+    padded by ``margin_frac`` (at least 50 px) on each side plus ``azimuth_margin_px`` rows, then clamped to the
+    raster in whole pixels. Shared with :mod:`pygeofetch.insar.burst_access`, which needs to know before any pixel is
+    downloaded which rows the crop will read. Returns ``(window, transform)``, or None when the window falls entirely
+    outside the raster.
+    """
+    from rasterio.transform import from_gcps
+    from rasterio.windows import Window
+
+    approx_transform = from_gcps(gcps)
+
+    min_lon, min_lat, max_lon, max_lat = aoi_tuple
+    # Inverse-transform all 4 AOI corners and take the bounding
+    # box of the results, rather than rasterio.windows.from_bounds()
+    # -- that function assumes a standard north-up transform
+    # (row increases as latitude decreases) and raises "Bounds
+    # and transform are inconsistent" when it doesn't, which is
+    # exactly the orientation real ascending-pass Sentinel-1
+    # data has (confirmed directly against real product
+    # footprints). This corner-based approach makes no
+    # assumption about orientation at all.
+    inv_transform = ~approx_transform
+    corners = [
+        (min_lon, min_lat),
+        (min_lon, max_lat),
+        (max_lon, min_lat),
+        (max_lon, max_lat),
+    ]
+    cols, rows = [], []
+    for lon, lat in corners:
+        col, row = inv_transform * (lon, lat)
+        cols.append(col)
+        rows.append(row)
+    window = Window(
+        col_off=min(cols),
+        row_off=min(rows),
+        width=max(cols) - min(cols),
+        height=max(rows) - min(rows),
+    )
+
+    # Safety margin: the GCP-fitted transform is only an
+    # approximation, so pad the window generously rather than
+    # risk cropping out part of the real AOI.
+    pad_w = max(window.width * margin_frac, 50)
+    pad_h = max(window.height * margin_frac, 50) + azimuth_margin_px
+    col_off = window.col_off - pad_w
+    row_off = window.row_off - pad_h
+    width = window.width + 2 * pad_w
+    height = window.height + 2 * pad_h
+
+    # Clamp to the actual raster extent -- the padded window
+    # can legitimately extend past the real data bounds.
+    # Whole pixels only: rasterio reads a window with fractional
+    # offsets starting at the NEAREST whole pixel, so a fractional
+    # offset recorded in the tags (as before 2026-11-09) put the
+    # crop's true origin up to half a pixel away from where the
+    # orbit geometry assumed it, differently for every date. That
+    # misregistered pairs by up to ~0.5 px in azimuth and range.
+    import math
+
+    col_off_clamped = max(0, int(math.floor(col_off)))
+    row_off_clamped = max(0, int(math.floor(row_off)))
+    width_clamped = min(
+        int(math.ceil(col_off + width)) - col_off_clamped,
+        raster_width - col_off_clamped,
+    )
+    height_clamped = min(
+        int(math.ceil(row_off + height)) - row_off_clamped,
+        raster_height - row_off_clamped,
+    )
+
+    if width_clamped <= 0 or height_clamped <= 0:
+        return None
+
+    read_window = Window(
+        col_off_clamped, row_off_clamped, width_clamped, height_clamped
+    )
+    return read_window, approx_transform
