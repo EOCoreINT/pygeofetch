@@ -103,7 +103,9 @@ class RunRecord:
         n = self.figures.setdefault(name, {"n": len(self.figures) + 1})["n"]
         return self.figures_dir / f"fig_{n:02d}_{name}.png"
 
-    def save_fig(self, fig, name: Optional[str] = None, caption: Optional[str] = None) -> Path:
+    def save_fig(
+        self, fig, name: Optional[str] = None, caption: Optional[str] = None
+    ) -> Path:
         """
         Save ``fig`` as the next numbered figure (or under its old number), with its caption.
 
@@ -112,7 +114,11 @@ class RunRecord:
         """
         import matplotlib.pyplot as plt
 
-        if hasattr(fig, "figure") and hasattr(fig, "caption") and not hasattr(fig, "savefig"):
+        if (
+            hasattr(fig, "figure")
+            and hasattr(fig, "caption")
+            and not hasattr(fig, "savefig")
+        ):
             name, caption, fig = name or fig.name, caption or fig.caption, fig.figure
         if not name or caption is None:
             raise ValueError("save_fig needs a name and a caption")
@@ -143,7 +149,12 @@ class RunRecord:
     def freeze_environment(self, path: PathLike = "environment.lock.txt") -> Path:
         """Write the exact package versions of this Python (``pip freeze``) next to the results."""
         path = self.folder / path
-        out = subprocess.run([sys.executable, "-m", "pip", "freeze"], capture_output=True, text=True, check=False)
+        out = subprocess.run(
+            [sys.executable, "-m", "pip", "freeze"],
+            capture_output=True,
+            text=True,
+            check=False,
+        )
         path.write_text(out.stdout)
         return path
 
@@ -160,15 +171,31 @@ def read_raster(path: PathLike, band: int = 1) -> np.ndarray:
     return a
 
 
-def write_geotiff(array: np.ndarray, path: PathLike, transform, crs: str = "EPSG:4326", nodata: float = np.nan) -> Path:
+def write_geotiff(
+    array: np.ndarray,
+    path: PathLike,
+    transform,
+    crs: str = "EPSG:4326",
+    nodata: float = np.nan,
+) -> Path:
     """Write a 2-D array (row 0 = north) as a float32 GeoTIFF."""
     import rasterio
 
     a = np.asarray(array, dtype=np.float32)
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    with rasterio.open(path, "w", driver="GTiff", height=a.shape[0], width=a.shape[1], count=1, dtype="float32",
-                       crs=crs, transform=transform, nodata=nodata) as dst:
+    with rasterio.open(
+        path,
+        "w",
+        driver="GTiff",
+        height=a.shape[0],
+        width=a.shape[1],
+        count=1,
+        dtype="float32",
+        crs=crs,
+        transform=transform,
+        nodata=nodata,
+    ) as dst:
         dst.write(a, 1)
     return path
 
@@ -191,8 +218,13 @@ def download_once(url: str, path: PathLike, timeout: float = 300.0) -> Path:
     return path
 
 
-def cached_dem(client, aoi: Tuple[float, float, float, float], path: PathLike, height: str = "ellipsoid",
-               buffer_deg: float = 0.05) -> Path:
+def cached_dem(
+    client,
+    aoi: Tuple[float, float, float, float],
+    path: PathLike,
+    height: str = "ellipsoid",
+    buffer_deg: float = 0.05,
+) -> Path:
     """
     The Copernicus 30 m DEM over ``aoi`` (west, south, east, north) with a margin, downloaded once and reused.
 
@@ -203,4 +235,8 @@ def cached_dem(client, aoi: Tuple[float, float, float, float], path: PathLike, h
     path = Path(path)
     if path.exists():
         return path
-    return Path(client.dem.get(aoi, output=str(path), height=height, buffer_deg=buffer_deg).output_path)
+    return Path(
+        client.dem.get(
+            aoi, output=str(path), height=height, buffer_deg=buffer_deg
+        ).output_path
+    )

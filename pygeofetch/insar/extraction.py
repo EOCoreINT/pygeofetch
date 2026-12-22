@@ -657,8 +657,6 @@ class SLCExtractor:
         """
         import rasterio
         from rasterio.crs import CRS
-        from rasterio.transform import from_gcps
-        from rasterio.windows import Window
 
         vsi_path = f"/vsizip/{zip_path}/{member_name}"
         try:
@@ -673,7 +671,12 @@ class SLCExtractor:
                     return None
 
                 found = aoi_crop_window(
-                    gcps, src.width, src.height, aoi_tuple, margin_frac, azimuth_margin_px
+                    gcps,
+                    src.width,
+                    src.height,
+                    aoi_tuple,
+                    margin_frac,
+                    azimuth_margin_px,
                 )
                 if found is None:
                     logger.warning(
@@ -683,7 +686,9 @@ class SLCExtractor:
                     )
                     return None
                 read_window, approx_transform = found
-                row_off_clamped, col_off_clamped = int(read_window.row_off), int(read_window.col_off)
+                row_off_clamped, col_off_clamped = int(read_window.row_off), int(
+                    read_window.col_off
+                )
                 data = src.read(1, window=read_window)
 
                 if data.size == 0:
@@ -1023,7 +1028,15 @@ def subset_continuous_raster(
     )
     return output_path
 
-def aoi_crop_window(gcps, raster_width, raster_height, aoi_tuple, margin_frac=0.15, azimuth_margin_px=0.0):
+
+def aoi_crop_window(
+    gcps,
+    raster_width,
+    raster_height,
+    aoi_tuple,
+    margin_frac=0.15,
+    azimuth_margin_px=0.0,
+):
     """The pixel window :meth:`SLCExtractor.extract_scene` crops from a measurement TIFF, and the fitted transform.
 
     An affine transform is fitted to the TIFF's GCPs; the AOI corners are mapped through its inverse; the window is

@@ -581,7 +581,10 @@ def smoothing_sigma_px(grid: Any, smooth_m: float = 2000.0):
     import numpy as np
 
     lat0 = np.radians((grid.bbox[1] + grid.bbox[3]) / 2)
-    return (smooth_m / (grid.dlat * 111_132.0), smooth_m / (grid.dlon * 111_320.0 * np.cos(lat0)))
+    return (
+        smooth_m / (grid.dlat * 111_132.0),
+        smooth_m / (grid.dlon * 111_320.0 * np.cos(lat0)),
+    )
 
 
 def smooth_valid(field, sigma):
@@ -617,10 +620,22 @@ def elevation_phase_fit(unwrapped, dem_grid, sigma, min_r2: float = 0.3):
     import numpy as np
 
     ok = np.isfinite(unwrapped) & np.isfinite(dem_grid)
-    ps, hs = smooth_valid(np.where(ok, unwrapped, np.nan), sigma), smooth_valid(np.where(ok, dem_grid, np.nan), sigma)
+    ps, hs = smooth_valid(np.where(ok, unwrapped, np.nan), sigma), smooth_valid(
+        np.where(ok, dem_grid, np.nan), sigma
+    )
     use = np.isfinite(ps) & np.isfinite(hs)
     slope, intercept = np.polyfit(hs[use], ps[use], 1)
-    r2 = 1 - np.sum((ps[use] - (slope * hs[use] + intercept)) ** 2) / np.sum((ps[use] - ps[use].mean()) ** 2)
+    r2 = 1 - np.sum((ps[use] - (slope * hs[use] + intercept)) ** 2) / np.sum(
+        (ps[use] - ps[use].mean()) ** 2
+    )
     applied = bool(r2 >= min_r2)
-    corrected = np.where(np.isfinite(unwrapped), unwrapped - (slope * dem_grid + intercept if applied else 0.0), np.nan)
-    return corrected, dict(applied=applied, r_squared=round(float(r2), 3), rad_per_100m=round(float(100 * slope), 3))
+    corrected = np.where(
+        np.isfinite(unwrapped),
+        unwrapped - (slope * dem_grid + intercept if applied else 0.0),
+        np.nan,
+    )
+    return corrected, dict(
+        applied=applied,
+        r_squared=round(float(r2), 3),
+        rad_per_100m=round(float(100 * slope), 3),
+    )

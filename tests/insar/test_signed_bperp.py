@@ -27,7 +27,9 @@ LAT, LON = 48.2, 16.37
 def _local_frame():
     gp = np.array(geodetic_to_ecef(LAT, LON, 0.0))
     la, lo = math.radians(LAT), math.radians(LON)
-    up = np.array([math.cos(la) * math.cos(lo), math.cos(la) * math.sin(lo), math.sin(la)])
+    up = np.array(
+        [math.cos(la) * math.cos(lo), math.cos(la) * math.sin(lo), math.sin(la)]
+    )
     east = np.array([-math.sin(lo), math.cos(lo), 0.0])
     north = np.cross(up, east)
     return gp, up, east, north
@@ -90,7 +92,9 @@ class TestSignConvention:
 
     def test_magnitude_equals_unsigned_at_zero_doppler(self):
         a, b = tuple(REF), _sat(cross_m=-40.0, up_m=65.0)
-        assert abs(_sb(a, b)) == pytest.approx(perpendicular_baseline(a, b, tuple(GP)), rel=1e-9)
+        assert abs(_sb(a, b)) == pytest.approx(
+            perpendicular_baseline(a, b, tuple(GP)), rel=1e-9
+        )
 
     def test_along_track_offset_is_left_out(self):
         a = tuple(REF)
@@ -119,9 +123,13 @@ class TestSignConvention:
         with pytest.raises(ValueError):
             signed_perpendicular_baseline(tuple(REF), tuple(REF), tuple(REF), VEL)
         with pytest.raises(ValueError):
-            signed_perpendicular_baseline(tuple(REF), tuple(REF), tuple(GP), (0.0, 0.0, 0.0))
+            signed_perpendicular_baseline(
+                tuple(REF), tuple(REF), tuple(GP), (0.0, 0.0, 0.0)
+            )
         with pytest.raises(ValueError):
-            signed_perpendicular_baseline(tuple(REF), tuple(REF), tuple(GP), VEL, look_side="up")
+            signed_perpendicular_baseline(
+                tuple(REF), tuple(REF), tuple(GP), VEL, look_side="up"
+            )
 
 
 class TestAdditivity:
@@ -164,7 +172,9 @@ class TestUnsignedCallersUnchanged:
         g = tuple(GP)
         a, b = tuple(REF), _sat(up_m=100.0)
         assert perpendicular_baseline(a, b, g) > 0
-        assert perpendicular_baseline(a, b, g) == pytest.approx(perpendicular_baseline(b, a, g), abs=0.05)
+        assert perpendicular_baseline(a, b, g) == pytest.approx(
+            perpendicular_baseline(b, a, g), abs=0.05
+        )
 
     def test_unsigned_known_value(self):
         # Pure cross-track offset perpendicular to the LOS: the whole baseline is perpendicular.
@@ -172,9 +182,13 @@ class TestUnsignedCallersUnchanged:
         a = np.asarray(REF)
         l_hat = (a - GP) / np.linalg.norm(a - GP)
         n = np.cross(l_hat, NORTH)
-        assert perpendicular_baseline(tuple(a), tuple(a + 123.0 * n), g) == pytest.approx(123.0, abs=1e-6)
+        assert perpendicular_baseline(
+            tuple(a), tuple(a + 123.0 * n), g
+        ) == pytest.approx(123.0, abs=1e-6)
         # Pure LOS offset: no perpendicular part.
-        assert perpendicular_baseline(tuple(a), tuple(a + 50.0 * l_hat), g) == pytest.approx(0.0, abs=1e-3)
+        assert perpendicular_baseline(
+            tuple(a), tuple(a + 50.0 * l_hat), g
+        ) == pytest.approx(0.0, abs=1e-3)
 
     def test_reference_selection_uses_magnitudes(self):
         positions = {
@@ -189,9 +203,18 @@ class TestUnsignedCallersUnchanged:
     def test_sbas_network_cost_uses_magnitude(self):
         # A -400 m pair must cost more than a +50 m pair of the same coherence.
         cands = [
-            PairCandidate("2020-01-01", "2020-01-13", perpendicular_baseline_m=-400.0, coherence=0.8),
-            PairCandidate("2020-01-01", "2020-01-25", perpendicular_baseline_m=50.0, coherence=0.8),
-            PairCandidate("2020-01-13", "2020-01-25", perpendicular_baseline_m=40.0, coherence=0.8),
+            PairCandidate(
+                "2020-01-01",
+                "2020-01-13",
+                perpendicular_baseline_m=-400.0,
+                coherence=0.8,
+            ),
+            PairCandidate(
+                "2020-01-01", "2020-01-25", perpendicular_baseline_m=50.0, coherence=0.8
+            ),
+            PairCandidate(
+                "2020-01-13", "2020-01-25", perpendicular_baseline_m=40.0, coherence=0.8
+            ),
         ]
         sel, report = build_sbas_network(
             cands, ["2020-01-01", "2020-01-13", "2020-01-25"], redundancy=1
@@ -208,18 +231,41 @@ class TestInterferogramStoresSigned:
 
         state = {"ref.zip": ref_pos, "sec.zip": sec_pos}
         geom = SimpleNamespace(n_lines=100, azimuth_time=lambda i: 0.0)
-        aoi = SimpleNamespace(min_lat=LAT - 0.01, max_lat=LAT + 0.01, min_lon=LON - 0.01, max_lon=LON + 0.01)
+        aoi = SimpleNamespace(
+            min_lat=LAT - 0.01,
+            max_lat=LAT + 0.01,
+            min_lon=LON - 0.01,
+            max_lon=LON + 0.01,
+        )
         with (
-            patch("pygeofetch.insar.annotation.parse_slc_geometry", lambda safe, member_hint=None: geom),
-            patch("pygeofetch.insar.geolocation.parse_orbit_file", lambda orbit: (orbit, None, None)),
-            patch("pygeofetch.insar.geolocation.find_zero_doppler_time", lambda *a, **k: 0.0),
+            patch(
+                "pygeofetch.insar.annotation.parse_slc_geometry",
+                lambda safe, member_hint=None: geom,
+            ),
+            patch(
+                "pygeofetch.insar.geolocation.parse_orbit_file",
+                lambda orbit: (orbit, None, None),
+            ),
+            patch(
+                "pygeofetch.insar.geolocation.find_zero_doppler_time",
+                lambda *a, **k: 0.0,
+            ),
             patch(
                 "pygeofetch.insar.geolocation.interpolate_orbit_state",
                 lambda times, positions, velocities, target_time: (state[times], VEL),
             ),
         ):
             return InterferogramGenerator._pair_perpendicular_baseline(
-                None, None, "ref.zip", "sec.zip", "ref.zip", "sec.zip", None, {}, aoi, None
+                None,
+                None,
+                "ref.zip",
+                "sec.zip",
+                "ref.zip",
+                "sec.zip",
+                None,
+                {},
+                aoi,
+                None,
             )
 
     def test_sign_and_swap(self):
@@ -227,4 +273,6 @@ class TestInterferogramStoresSigned:
         out = self._run(ref, sec)
         assert out["perpendicular_baseline_m"] == pytest.approx(-88.0, abs=0.01)
         assert out["perpendicular_baseline_source"] == "aoi_centre"
-        assert self._run(sec, ref)["perpendicular_baseline_m"] == pytest.approx(88.0, abs=0.05)
+        assert self._run(sec, ref)["perpendicular_baseline_m"] == pytest.approx(
+            88.0, abs=0.05
+        )

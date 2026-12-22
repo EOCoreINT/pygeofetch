@@ -1065,11 +1065,15 @@ def despike_velocity(
     return filtered.astype(np.float32)
 
 
-def _velocity_from_displacement(displacement: np.ndarray, t_years: np.ndarray) -> np.ndarray:
+def _velocity_from_displacement(
+    displacement: np.ndarray, t_years: np.ndarray
+) -> np.ndarray:
     """Least-squares slope of each pixel's displacement against time (NaN where a date is NaN)."""
     tc = t_years - t_years.mean()
     mean = displacement.mean(axis=0)
-    return (np.tensordot(tc, displacement - mean, axes=([0], [0])) / np.sum(tc**2)).astype(np.float32)
+    return (
+        np.tensordot(tc, displacement - mean, axes=([0], [0])) / np.sum(tc**2)
+    ).astype(np.float32)
 
 
 def velocity_std_error(result: "TimeSeriesResult") -> np.ndarray:
@@ -1086,8 +1090,14 @@ def velocity_std_error(result: "TimeSeriesResult") -> np.ndarray:
     if n < 3:
         raise ValueError("a velocity standard error needs at least 3 dates")
     t = np.array(
-        [(datetime.strptime(d, "%Y-%m-%d") - datetime.strptime(result.reference_date, "%Y-%m-%d")).days / 365.25
-         for d in result.dates]
+        [
+            (
+                datetime.strptime(d, "%Y-%m-%d")
+                - datetime.strptime(result.reference_date, "%Y-%m-%d")
+            ).days
+            / 365.25
+            for d in result.dates
+        ]
     )
     tc = t - t.mean()
     slope = np.tensordot(tc, disp - disp.mean(axis=0), axes=([0], [0])) / np.sum(tc**2)
@@ -1146,9 +1156,13 @@ def remove_spatial_trends(
     rows, cols = np.mgrid[:h, :w].astype(np.float64)
     x = cols if x is None else np.asarray(x, dtype=np.float64)
     y = rows if y is None else np.asarray(y, dtype=np.float64)
-    for name, arr in (("x", x), ("y", y)) + ((("elevation", elevation),) if elevation is not None else ()):
+    for name, arr in (("x", x), ("y", y)) + (
+        (("elevation", elevation),) if elevation is not None else ()
+    ):
         if np.shape(arr) != (h, w):
-            raise ValueError(f"{name} has shape {np.shape(arr)}, the time series is {(h, w)}")
+            raise ValueError(
+                f"{name} has shape {np.shape(arr)}, the time series is {(h, w)}"
+            )
 
     def scaled(a):
         a = np.asarray(a, dtype=np.float64)
@@ -1158,25 +1172,38 @@ def remove_spatial_trends(
     xs, ys = scaled(x), scaled(y)
     terms, names = [np.ones((h, w))], ["offset"]
     if ramp in ("linear", "quadratic"):
-        terms += [xs, ys]; names += ["x", "y"]
+        terms += [xs, ys]
+        names += ["x", "y"]
     if ramp == "quadratic":
-        terms += [xs**2, ys**2, xs * ys]; names += ["x2", "y2", "xy"]
+        terms += [xs**2, ys**2, xs * ys]
+        names += ["x2", "y2", "xy"]
     if elevation is not None:
-        terms.append(scaled(elevation)); names.append("elevation")
-    design = np.stack(terms, axis=-1)                                # (h, w, k)
+        terms.append(scaled(elevation))
+        names.append("elevation")
+    design = np.stack(terms, axis=-1)  # (h, w, k)
 
     complete = np.all(np.isfinite(disp), axis=0) & np.all(np.isfinite(design), axis=-1)
-    allowed = complete if fit_mask is None else complete & np.asarray(fit_mask, dtype=bool)
+    allowed = (
+        complete if fit_mask is None else complete & np.asarray(fit_mask, dtype=bool)
+    )
     model_ok = np.all(np.isfinite(design), axis=-1)
     t_years = np.array(
-        [(datetime.strptime(d, "%Y-%m-%d") - datetime.strptime(result.reference_date, "%Y-%m-%d")).days / 365.25
-         for d in result.dates]
+        [
+            (
+                datetime.strptime(d, "%Y-%m-%d")
+                - datetime.strptime(result.reference_date, "%Y-%m-%d")
+            ).days
+            / 365.25
+            for d in result.dates
+        ]
     )
 
     use = allowed
     for _ in range(max(1, int(iterations))):
         if use.sum() < 10 * design.shape[-1]:
-            raise ValueError(f"only {int(use.sum())} cells to fit {design.shape[-1]} terms: too few")
+            raise ValueError(
+                f"only {int(use.sum())} cells to fit {design.shape[-1]} terms: too few"
+            )
         G = design[use]
         fitted = use
         out = np.full_like(disp, np.nan)
@@ -1185,14 +1212,20 @@ def remove_spatial_trends(
             coef = np.linalg.lstsq(G, disp[i][use], rcond=None)[0]
             model = np.where(model_ok, design @ coef, np.nan)
             out[i] = disp[i] - model
-            removed_rms.append(float(np.sqrt(np.nanmean((model[use] - model[use].mean()) ** 2))))
+            removed_rms.append(
+                float(np.sqrt(np.nanmean((model[use] - model[use].mean()) ** 2)))
+            )
         if reference_pixel is not None:
             ref_series = out[:, int(reference_pixel[0]), int(reference_pixel[1])].copy()
             if not np.all(np.isfinite(ref_series)):
-                raise ValueError(f"reference_pixel {reference_pixel} has no complete time series")
+                raise ValueError(
+                    f"reference_pixel {reference_pixel} has no complete time series"
+                )
             out -= ref_series[:, None, None]
         velocity = _velocity_from_displacement(out, t_years)
-        moving = np.abs(velocity - np.nanmedian(velocity[allowed])) > max_abs_velocity_m_yr
+        moving = (
+            np.abs(velocity - np.nanmedian(velocity[allowed])) > max_abs_velocity_m_yr
+        )
         use = allowed & ~moving
 
     metadata = dict(result.metadata)
@@ -1202,7 +1235,9 @@ def remove_spatial_trends(
         "elevation": elevation is not None,
         "n_fit_cells": int(fitted.sum()),
         "max_abs_velocity_m_yr": max_abs_velocity_m_yr,
-        "removed_rms_m_by_date": dict(zip(result.dates, np.round(removed_rms, 5).tolist())),
+        "removed_rms_m_by_date": dict(
+            zip(result.dates, np.round(removed_rms, 5).tolist())
+        ),
     }
     displacement = out.astype(np.float32)
     return TimeSeriesResult(
@@ -1356,7 +1391,11 @@ class SBASTimeSeries:
             if closure_ref is None:
                 closure_ref = _auto_reference_pixel(
                     working_pairs,
-                    keep if keep is not None else np.ones(pairs[0].unwrapped_phase.shape, bool),
+                    (
+                        keep
+                        if keep is not None
+                        else np.ones(pairs[0].unwrapped_phase.shape, bool)
+                    ),
                 )
             working_pairs = self._correct_unwrapping_errors(
                 working_pairs, all_dates, reference_pixel=closure_ref
@@ -1463,13 +1502,17 @@ class SBASTimeSeries:
             if corrections_made == 0:
                 logger.info("Phase closure converged at iteration %d.", iteration + 1)
                 break
-        logger.info("Unwrap correction: %d pixel-pair values shifted by whole cycles.", total)
+        logger.info(
+            "Unwrap correction: %d pixel-pair values shifted by whole cycles.", total
+        )
 
         return [
             InterferogramPair(
                 p.reference_date,
                 p.secondary_date,
-                (referenced[i] + offsets[i]).astype(np.asarray(p.unwrapped_phase).dtype),
+                (referenced[i] + offsets[i]).astype(
+                    np.asarray(p.unwrapped_phase).dtype
+                ),
                 p.coherence,
                 p.perpendicular_baseline_m,
             )
@@ -1505,7 +1548,9 @@ class SBASTimeSeries:
         keep_cols = [c for c in range(n_dates) if c != ref_col]
 
         A = np.zeros((len(pairs), n_dates))
-        bperp_pairs = np.array([float(p.perpendicular_baseline_m or 0.0) for p in pairs])
+        bperp_pairs = np.array(
+            [float(p.perpendicular_baseline_m or 0.0) for p in pairs]
+        )
         for i, p in enumerate(pairs):
             A[i, date_idx[p.reference_date]] = -1
             A[i, date_idx[p.secondary_date]] = 1
@@ -1516,7 +1561,7 @@ class SBASTimeSeries:
             [self._days_between(result.reference_date, d) / 365.25 for d in dates]
         )
         corr_t = float(np.corrcoef(bperp, t_years)[0, 1]) if np.std(bperp) > 0 else 0.0
-        info = {
+        info: Dict[str, Any] = {
             "applied": False,
             "bperp_std_m": float(np.std(bperp)),
             "bperp_pair_misfit_m": misfit,
@@ -1567,7 +1612,9 @@ class SBASTimeSeries:
             "bperp_by_date_m": dict(zip(dates, np.round(bperp, 2).tolist())),
             "model": "d(t) = c + v t + gamma B_perp(t); gamma B_perp(t) removed",
         }
-        metadata["dem_error_gamma"] = gamma.reshape(result.velocity.shape).astype(np.float32)
+        metadata["dem_error_gamma"] = gamma.reshape(result.velocity.shape).astype(
+            np.float32
+        )
         t32 = t_years.astype(np.float32)
         return TimeSeriesResult(
             dates=dates,
@@ -1742,7 +1789,11 @@ class SBASTimeSeries:
                 shape0 = working_pairs[0].unwrapped_phase.shape
                 closure_ref = reference_pixel or _auto_reference_pixel(
                     working_pairs,
-                    _mask_array(mask, shape0) if mask is not None else np.ones(shape0, bool),
+                    (
+                        _mask_array(mask, shape0)
+                        if mask is not None
+                        else np.ones(shape0, bool)
+                    ),
                 )
                 working_pairs = self._correct_unwrapping_errors(
                     working_pairs, all_dates, reference_pixel=closure_ref

@@ -5,14 +5,48 @@ from __future__ import annotations
 import numpy as np
 import pytest
 
-from pygeofetch.insar.interferogram import ESD_PEAK_TOLERANCE, InterferogramGenerator, _choose_esd_ambiguity
+from pygeofetch.insar.interferogram import (
+    ESD_PEAK_TOLERANCE,
+    InterferogramGenerator,
+    _choose_esd_ambiguity,
+)
 
 # The coherence scans of the two Vienna pairs (Sentinel-1 track 73, IW1) for which argmax chose k = +1 and broke
 # triplet closure (1.3 rad); k = 0 is right: the triplets close with it.
-VIENNA_0917_1011 = {-4: 0.30333, -3: 0.30881, -2: 0.31311, -1: 0.31612, 0: 0.31776, 1: 0.31796, 2: 0.31671, 3: 0.31405, 4: 0.31005}
-VIENNA_1210_1222 = {-4: 0.39029, -3: 0.39928, -2: 0.40631, -1: 0.4112, 0: 0.41376, 1: 0.41382, 2: 0.4114, 3: 0.40659, 4: 0.3995}
+VIENNA_0917_1011 = {
+    -4: 0.30333,
+    -3: 0.30881,
+    -2: 0.31311,
+    -1: 0.31612,
+    0: 0.31776,
+    1: 0.31796,
+    2: 0.31671,
+    3: 0.31405,
+    4: 0.31005,
+}
+VIENNA_1210_1222 = {
+    -4: 0.39029,
+    -3: 0.39928,
+    -2: 0.40631,
+    -1: 0.4112,
+    0: 0.41376,
+    1: 0.41382,
+    2: 0.4114,
+    3: 0.40659,
+    4: 0.3995,
+}
 # A pair that closes: argmax already k = 0.
-VIENNA_0905_0917 = {-4: 0.42243, -3: 0.43323, -2: 0.44126, -1: 0.44629, 0: 0.44814, 1: 0.44669, 2: 0.44207, 3: 0.4344, 4: 0.42391}
+VIENNA_0905_0917 = {
+    -4: 0.42243,
+    -3: 0.43323,
+    -2: 0.44126,
+    -1: 0.44629,
+    0: 0.44814,
+    1: 0.44669,
+    2: 0.44207,
+    3: 0.4344,
+    4: 0.42391,
+}
 
 
 @pytest.mark.parametrize("scan", [VIENNA_0917_1011, VIENNA_1210_1222])
@@ -54,18 +88,32 @@ def _gen(policy="auto", **ctx):
 
 
 def test_geometry_only_with_precise_orbits_is_not_scanned():
-    scan, why = _gen(coreg_mode="geometry_only", coreg_n=0, coreg_rms_px=None, orbits_precise=True)._esd_scan_needed(0.102)
+    scan, why = _gen(
+        coreg_mode="geometry_only", coreg_n=0, coreg_rms_px=None, orbits_precise=True
+    )._esd_scan_needed(0.102)
     assert scan is False and "precise orbits" in why
 
 
 def test_geometry_only_without_precise_orbits_is_scanned():
-    scan, _ = _gen(coreg_mode="geometry_only", coreg_n=0, coreg_rms_px=None, orbits_precise=False)._esd_scan_needed(0.102)
+    scan, _ = _gen(
+        coreg_mode="geometry_only", coreg_n=0, coreg_rms_px=None, orbits_precise=False
+    )._esd_scan_needed(0.102)
     assert scan is True
 
 
 def test_cross_correlation_rule_unchanged():
-    assert _gen(coreg_mode="geometry_first", coreg_n=40, coreg_rms_px=0.1)._esd_scan_needed(0.102)[0] is False
-    assert _gen(coreg_mode="geometry_first", coreg_n=4, coreg_rms_px=0.5)._esd_scan_needed(0.102)[0] is True
+    assert (
+        _gen(
+            coreg_mode="geometry_first", coreg_n=40, coreg_rms_px=0.1
+        )._esd_scan_needed(0.102)[0]
+        is False
+    )
+    assert (
+        _gen(coreg_mode="geometry_first", coreg_n=4, coreg_rms_px=0.5)._esd_scan_needed(
+            0.102
+        )[0]
+        is True
+    )
 
 
 def test_policies_override():

@@ -24,11 +24,15 @@ import dataclasses
 import logging
 from dataclasses import dataclass
 from datetime import date
-from typing import Dict, List, Optional, Sequence, Tuple, Union
+from typing import Any, Dict, List, Optional, Sequence, Tuple, Union
 
 import numpy as np
 
-from pygeofetch.insar.timeseries import TimeSeriesResult, _velocity_from_displacement, velocity_std_error
+from pygeofetch.insar.timeseries import (
+    TimeSeriesResult,
+    _velocity_from_displacement,
+    velocity_std_error,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -60,7 +64,12 @@ MOTION_CLASSES: List[Tuple[float, float, str, str]] = [
 
 
 def _years_since(dates: Sequence[str], start: str) -> np.ndarray:
-    return np.array([(date.fromisoformat(d) - date.fromisoformat(start)).days / 365.25 for d in dates])
+    return np.array(
+        [
+            (date.fromisoformat(d) - date.fromisoformat(start)).days / 365.25
+            for d in dates
+        ]
+    )
 
 
 # ---------------------------------------------------------------------------------------------------
@@ -71,7 +80,9 @@ class ReferenceArea:
     mask: np.ndarray  # (H, W) bool: the area's cells that have a complete time series
     centre_row_col: Tuple[int, int]
     half_size: int  # cells from the centre to the edge; the square is 2 * half_size + 1 cells wide
-    velocity_spread_mm_yr: float  # std of the area's cell velocities, before re-referencing
+    velocity_spread_mm_yr: (
+        float  # std of the area's cell velocities, before re-referencing
+    )
 
     @property
     def n_cells(self) -> int:
@@ -82,11 +93,18 @@ class ReferenceArea:
         r, c = self.centre_row_col
         return float(lon[c]), float(lat[r])
 
-    def box_lonlat(self, lon: np.ndarray, lat: np.ndarray) -> Tuple[float, float, float, float]:
+    def box_lonlat(
+        self, lon: np.ndarray, lat: np.ndarray
+    ) -> Tuple[float, float, float, float]:
         """(west, south, east, north) of the square, through its corner cell centres (rows run north to south)."""
         r, c = self.centre_row_col
         h = self.half_size
-        return float(lon[c - h]), float(lat[r + h]), float(lon[c + h]), float(lat[r - h])
+        return (
+            float(lon[c - h]),
+            float(lat[r + h]),
+            float(lon[c + h]),
+            float(lat[r - h]),
+        )
 
 
 def select_reference_area(
@@ -123,7 +141,9 @@ def select_reference_area(
     full = np.isfinite(v_all) & np.all(np.isfinite(ts.displacement), axis=0)
 
     def window_mean(a, w):
-        return uniform_filter(np.where(w, a, 0.0), k) / np.maximum(uniform_filter(w.astype(float), k), 1e-9)
+        return uniform_filter(np.where(w, a, 0.0), k) / np.maximum(
+            uniform_filter(w.astype(float), k), 1e-9
+        )
 
     candidates = (
         (uniform_filter(full.astype(float), k) >= min_valid_share)
@@ -133,21 +153,32 @@ def select_reference_area(
     candidates[:h] = candidates[-h:] = False
     candidates[:, :h] = candidates[:, -h:] = False
     if not candidates.any():
-        raise RuntimeError(f"no stable reference area of {size_km:g} km found: use a smaller size or the reference pixel")
+        raise RuntimeError(
+            f"no stable reference area of {size_km:g} km found: use a smaller size or the reference pixel"
+        )
     badness = np.where(
-        candidates, window_mean(np.abs(v_all), full) + window_mean(np.nan_to_num(sig_all, nan=99.0), full), np.inf
+        candidates,
+        window_mean(np.abs(v_all), full)
+        + window_mean(np.nan_to_num(sig_all, nan=99.0), full),
+        np.inf,
     )
     rc, cc = (int(i) for i in np.unravel_index(np.argmin(badness), badness.shape))
     mask = np.zeros(full.shape, bool)
     mask[rc - h : rc + h + 1, cc - h : cc + h + 1] = True
     mask &= full
-    area = ReferenceArea(mask=mask, centre_row_col=(rc, cc), half_size=h,
-                         velocity_spread_mm_yr=float(np.nanstd(v_all[mask])))
+    area = ReferenceArea(
+        mask=mask,
+        centre_row_col=(rc, cc),
+        half_size=h,
+        velocity_spread_mm_yr=float(np.nanstd(v_all[mask])),
+    )
     logger.info("reference area: %d cells around row %d, col %d", area.n_cells, rc, cc)
     return area
 
 
-def rereference(ts: TimeSeriesResult, area: Union[ReferenceArea, np.ndarray]) -> TimeSeriesResult:
+def rereference(
+    ts: TimeSeriesResult, area: Union[ReferenceArea, np.ndarray]
+) -> TimeSeriesResult:
     """
     Measure every date against the mean of a reference area instead of one pixel, and refit the velocity.
 
@@ -160,11 +191,15 @@ def rereference(ts: TimeSeriesResult, area: Union[ReferenceArea, np.ndarray]) ->
         raise ValueError("the reference area has no cells")
     disp = ts.displacement - np.mean(ts.displacement[:, mask], axis=1)[:, None, None]
     vel = _velocity_from_displacement(disp, _years_since(ts.dates, ts.reference_date))
-    meta = {"cells": int(mask.sum())}
+    meta: Dict[str, Any] = {"cells": int(mask.sum())}
     if isinstance(area, ReferenceArea):
         meta["centre_row_col"] = [int(i) for i in area.centre_row_col]
-    return dataclasses.replace(ts, displacement=disp.astype(np.float32), velocity=vel.astype(np.float32),
-                               metadata={**ts.metadata, "reference_area": meta})
+    return dataclasses.replace(
+        ts,
+        displacement=disp.astype(np.float32),
+        velocity=vel.astype(np.float32),
+        metadata={**ts.metadata, "reference_area": meta},
+    )
 
 
 # ---------------------------------------------------------------------------------------------------
@@ -198,7 +233,9 @@ def quality_mask(
     """
     from scipy.ndimage import uniform_filter
 
-    v = np.array(velocity, dtype=np.result_type(velocity, np.float32))      # keeps float32 input as float32
+    v = np.array(
+        velocity, dtype=np.result_type(velocity, np.float32)
+    )  # keeps float32 input as float32
     had_value = np.isfinite(v)
     n_had = max(int(had_value.sum()), 1)
     unreliable = np.zeros(v.shape, bool)
@@ -209,12 +246,19 @@ def quality_mask(
         pct_sigma = 100 * float(unreliable.sum() / max(np.isfinite(v).sum(), 1))
         v = np.where(unreliable, np.nan, v)
     if min_neighbours:
-        support = np.rint(uniform_filter(np.isfinite(v).astype(float), window) * window * window)
+        support = np.rint(
+            uniform_filter(np.isfinite(v).astype(float), window) * window * window
+        )
         isolated = np.isfinite(v) & (support < min_neighbours)
         pct_isolated = 100 * float(isolated.sum() / n_had)
         v = np.where(isolated, np.nan, v)
-    return QualityMask(velocity=v, unreliable=unreliable, isolated=isolated,
-                       masked_by_sigma_pct=pct_sigma, isolated_pct=pct_isolated)
+    return QualityMask(
+        velocity=v,
+        unreliable=unreliable,
+        isolated=isolated,
+        masked_by_sigma_pct=pct_sigma,
+        isolated_pct=pct_isolated,
+    )
 
 
 def map_datum(velocity: np.ndarray, how: str = "median") -> float:
@@ -231,7 +275,9 @@ def map_datum(velocity: np.ndarray, how: str = "median") -> float:
     raise ValueError(f"how must be 'median' or 'reference', not {how!r}")
 
 
-def los_to_vertical(los: np.ndarray, incidence_deg: Union[float, np.ndarray]) -> np.ndarray:
+def los_to_vertical(
+    los: np.ndarray, incidence_deg: Union[float, np.ndarray]
+) -> np.ndarray:
     """
     Line-of-sight motion to vertical, per cell: LOS / cos(incidence).
 
@@ -273,24 +319,52 @@ def fastest_sites(
         min_cells = nwin // 2 + 1
     count_col = f"valid_cells_of_{nwin}"
     smooth = uniform_filter(np.nan_to_num(vertical), window) / np.maximum(
-        uniform_filter(np.isfinite(vertical).astype(float), window), 1e-6)
+        uniform_filter(np.isfinite(vertical).astype(float), window), 1e-6
+    )
     smooth[~np.isfinite(vertical)] = np.nan
     order = np.argsort(np.nan_to_num(smooth, nan=np.inf), axis=None)
     spots: List[Tuple[int, int]] = []
     for flat in order:
         r, c = np.unravel_index(flat, smooth.shape)
-        if not np.isfinite(smooth[r, c]) or smooth[r, c] > max_rate_mm_yr or len(spots) == n:
+        if (
+            not np.isfinite(smooth[r, c])
+            or smooth[r, c] > max_rate_mm_yr
+            or len(spots) == n
+        ):
             break
         if all(np.hypot(r - r0, c - c0) > min_separation_cells for r0, c0 in spots):
             spots.append((int(r), int(c)))
     h = window // 2
     rows = []
     for r, c in spots:
-        cells = int(np.isfinite(vertical[max(r - h, 0):r + h + 1, max(c - h, 0):c + h + 1]).sum())
-        rows.append({"lon": round(float(lon[c]), 5), "lat": round(float(lat[r]), 5),
-                     "vertical_mm_yr": round(float(smooth[r, c]), 1), count_col: cells,
-                     "sparse_patch": cells < min_cells, "row": r, "col": c})
-    return pd.DataFrame(rows, columns=["lon", "lat", "vertical_mm_yr", count_col, "sparse_patch", "row", "col"])
+        cells = int(
+            np.isfinite(
+                vertical[max(r - h, 0) : r + h + 1, max(c - h, 0) : c + h + 1]
+            ).sum()
+        )
+        rows.append(
+            {
+                "lon": round(float(lon[c]), 5),
+                "lat": round(float(lat[r]), 5),
+                "vertical_mm_yr": round(float(smooth[r, c]), 1),
+                count_col: cells,
+                "sparse_patch": cells < min_cells,
+                "row": r,
+                "col": c,
+            }
+        )
+    return pd.DataFrame(
+        rows,
+        columns=[
+            "lon",
+            "lat",
+            "vertical_mm_yr",
+            count_col,
+            "sparse_patch",
+            "row",
+            "col",
+        ],
+    )
 
 
 def vertical_history(
@@ -310,18 +384,26 @@ def vertical_history(
 
     t = pd.to_datetime(ts.dates)
     years = ((t - t[0]).days / 365.25).to_numpy()
-    inc = incidence_deg[row, col] if np.ndim(incidence_deg) else incidence_deg
-    values = (1e3 * ts.displacement[:, row, col] - datum_mm_yr * years) / np.cos(np.radians(inc))
+    inc = (
+        np.asarray(incidence_deg)[row, col] if np.ndim(incidence_deg) else incidence_deg
+    )
+    values = (1e3 * ts.displacement[:, row, col] - datum_mm_yr * years) / np.cos(
+        np.radians(inc)
+    )
     return pd.Series(values, index=t)
 
 
 def classify_motion(
-    vertical: np.ndarray, classes: Sequence[Tuple[float, float, str, str]] = MOTION_CLASSES
+    vertical: np.ndarray,
+    classes: Sequence[Tuple[float, float, str, str]] = MOTION_CLASSES,
 ) -> Dict[str, float]:
     """Share (%) of the cells with a value in each class of ``classes`` (lower bound excluded, upper included)."""
     valid = np.isfinite(vertical)
     with np.errstate(invalid="ignore"):
-        return {label: 100 * float(((vertical > lo) & (vertical <= hi))[valid].mean()) for lo, hi, _, label in classes}
+        return {
+            label: 100 * float(((vertical > lo) & (vertical <= hi))[valid].mean())
+            for lo, hi, _, label in classes
+        }
 
 
 def robust_scatter(values: np.ndarray) -> float:

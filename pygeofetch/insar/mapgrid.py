@@ -235,7 +235,9 @@ def aliasing_limit_m_per_yr(wavelength_m: float, days: float) -> float:
 
 # ---------------------------------------------------------------------------------------------------
 # several sub-swaths on one grid
-def masked_pixels(result: Any, dem: PathLike, min_coherence: float = 0.05) -> Dict[str, np.ndarray]:
+def masked_pixels(
+    result: Any, dem: PathLike, min_coherence: float = 0.05
+) -> Dict[str, np.ndarray]:
     """
     :func:`interferogram_pixels` flattened, with the phase of pixels below ``min_coherence`` set to NaN.
 
@@ -254,12 +256,16 @@ def merge_pixels(parts) -> Dict[str, np.ndarray]:
     return {k: np.concatenate([p[k] for p in parts]) for k in parts[0]}
 
 
-def swath_coverage(binned_a: Dict[str, np.ndarray], binned_b: Dict[str, np.ndarray]) -> np.ndarray:
+def swath_coverage(
+    binned_a: Dict[str, np.ndarray], binned_b: Dict[str, np.ndarray]
+) -> np.ndarray:
     """Per cell: 0 no data, 1 the first sub-swath only, 2 the second only, 3 both (from :meth:`MapGrid.bin`)."""
     return np.where(binned_a["n"] > 0, 1, 0) + np.where(binned_b["n"] > 0, 2, 0)
 
 
-def seam_offset(binned_a: Dict[str, np.ndarray], binned_b: Dict[str, np.ndarray]) -> Dict[str, float]:
+def seam_offset(
+    binned_a: Dict[str, np.ndarray], binned_b: Dict[str, np.ndarray]
+) -> Dict[str, float]:
     """
     How well two sub-swaths of one pair agree where both fill a cell.
 
@@ -270,21 +276,32 @@ def seam_offset(binned_a: Dict[str, np.ndarray], binned_b: Dict[str, np.ndarray]
     both = (binned_a["n"] > 0) & (binned_b["n"] > 0)
     weight = np.fmin(binned_a["phase_coherence"], binned_b["phase_coherence"])[both]
     diff = np.exp(1j * (binned_a["phase"][both] - binned_b["phase"][both]))
-    return dict(overlap_cells=int(both.sum()),
-                seam_offset_rad=round(float(np.angle(np.nansum(weight * diff))), 3),
-                agreement=round(float(np.abs(np.nanmean(diff))), 3))
+    return dict(
+        overlap_cells=int(both.sum()),
+        seam_offset_rad=round(float(np.angle(np.nansum(weight * diff))), 3),
+        agreement=round(float(np.abs(np.nanmean(diff))), 3),
+    )
 
 
 _BINNED_FIELDS = ("phase", "phase_coherence", "coherence", "n")
 
 
-def save_binned(path: PathLike, binned: Dict[Tuple[str, str], Dict[str, np.ndarray]]) -> Optional[Path]:
+def save_binned(
+    path: PathLike, binned: Dict[Tuple[str, str], Dict[str, np.ndarray]]
+) -> Optional[Path]:
     """Save ``{(date1, date2): MapGrid.bin(...)}`` to one compressed .npz (nothing is written for an empty dict)."""
     if not binned:
         return None
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    np.savez_compressed(path, **{f"{a}_{b}__{f}": v[f] for (a, b), v in binned.items() for f in _BINNED_FIELDS})
+    np.savez_compressed(
+        path,
+        **{
+            f"{a}_{b}__{f}": v[f]
+            for (a, b), v in binned.items()
+            for f in _BINNED_FIELDS
+        },
+    )
     return path
 
 

@@ -25,7 +25,11 @@ def test_figures_keep_their_number(tmp_path):
     p1 = run.save_fig(plt.figure(), "study_area", "first")
     p2 = run.save_fig(plt.figure(), "map", "second")
     again = run.save_fig(plt.figure(), "study_area", "first, again")
-    assert p1.name == "fig_01_study_area.png" and p2.name == "fig_02_map.png" and again == p1
+    assert (
+        p1.name == "fig_01_study_area.png"
+        and p2.name == "fig_02_map.png"
+        and again == p1
+    )
     assert run.figures["study_area"] == {"n": 1, "caption": "first, again"}
     assert run.get("_figures") == 2 and run.all_figures_saved()
 
@@ -47,6 +51,10 @@ def test_geotiff_round_trip(tmp_path):
 
     a = np.arange(12, dtype=float).reshape(3, 4)
     a[1, 1] = np.nan
-    path = write_geotiff(a, tmp_path / "out" / "a.tif", from_origin(16.0, 48.3, 0.01, 0.01))
+    path = write_geotiff(
+        a, tmp_path / "out" / "a.tif", from_origin(16.0, 48.3, 0.01, 0.01)
+    )
     b = read_raster(path)
-    assert np.array_equal(np.isnan(a), np.isnan(b)) and np.allclose(a[~np.isnan(a)], b[~np.isnan(b)])
+    assert np.array_equal(np.isnan(a), np.isnan(b)) and np.allclose(
+        a[~np.isnan(a)], b[~np.isnan(b)]
+    )

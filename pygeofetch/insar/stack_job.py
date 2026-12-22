@@ -36,7 +36,7 @@ import zipfile
 from dataclasses import asdict, dataclass, field, fields
 from datetime import date
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Optional, Sequence, Tuple, Union
+from typing import Any, Dict, List, Optional, Tuple, Union
 
 logger = logging.getLogger("pygeofetch.insar.stack_job")
 
@@ -100,13 +100,21 @@ class JobSpec:
     download: str = "bursts"
     preflight: bool = True
     azimuth_margin_px: float = 200.0
-    sync: Dict[str, Any] = field(default_factory=lambda: dict(min_majority_dates=8, redundancy=3))
-    pairs: Dict[str, Any] = field(default_factory=lambda: dict(max_span_days=36, sync_max_ms=5.0))
+    sync: Dict[str, Any] = field(
+        default_factory=lambda: dict(min_majority_dates=8, redundancy=3)
+    )
+    pairs: Dict[str, Any] = field(
+        default_factory=lambda: dict(max_span_days=36, sync_max_ms=5.0)
+    )
     interferogram: Dict[str, Any] = field(
-        default_factory=lambda: dict(looks_azimuth=2, looks_range=8, goldstein_alpha=0.5, esd=True)
+        default_factory=lambda: dict(
+            looks_azimuth=2, looks_range=8, goldstein_alpha=0.5, esd=True
+        )
     )
     grid: Dict[str, Any] = field(
-        default_factory=lambda: dict(spacing_m=60, min_pixel_coherence=0.05, min_pair_coherence=0.20)
+        default_factory=lambda: dict(
+            spacing_m=60, min_pixel_coherence=0.05, min_pair_coherence=0.20
+        )
     )
     work_dir: str = "work"
     output: str = "results"
@@ -114,12 +122,18 @@ class JobSpec:
 
     def __post_init__(self):
         self.aoi = tuple(float(v) for v in self.aoi)  # type: ignore[assignment]
-        if len(self.aoi) != 4 or not (self.aoi[0] < self.aoi[2] and self.aoi[1] < self.aoi[3]):
-            raise ValueError(f"aoi must be [west, south, east, north], not {list(self.aoi)}")
+        if len(self.aoi) != 4 or not (
+            self.aoi[0] < self.aoi[2] and self.aoi[1] < self.aoi[3]
+        ):
+            raise ValueError(
+                f"aoi must be [west, south, east, north], not {list(self.aoi)}"
+            )
         self.start, self.end = str(self.start), str(self.end)
         date.fromisoformat(self.start), date.fromisoformat(self.end)
         if self.download not in ("bursts", "full"):
-            raise ValueError(f"download must be 'bursts' or 'full', not {self.download!r}")
+            raise ValueError(
+                f"download must be 'bursts' or 'full', not {self.download!r}"
+            )
         if not self.subswaths:
             raise ValueError("subswaths is empty")
         self.subswaths = [s.upper() for s in self.subswaths]
@@ -132,7 +146,9 @@ class JobSpec:
             given = getattr(self, name) or {}
             unknown = set(given) - set(default)
             if unknown:
-                raise ValueError(f"unknown key(s) in {name}: {sorted(unknown)} (known: {sorted(default)})")
+                raise ValueError(
+                    f"unknown key(s) in {name}: {sorted(unknown)} (known: {sorted(default)})"
+                )
             setattr(self, name, {**default, **given})
 
     @classmethod
@@ -151,7 +167,9 @@ class JobSpec:
         import yaml
 
         spec = cls.from_dict(yaml.safe_load(Path(path).read_text()) or {})
-        base = Path(path).resolve().parent  # relative folders are relative to the job file
+        base = (
+            Path(path).resolve().parent
+        )  # relative folders are relative to the job file
         if not Path(spec.work_dir).is_absolute():
             spec.work_dir = str(base / spec.work_dir)
         if "://" not in spec.output and not Path(spec.output).is_absolute():
@@ -168,7 +186,8 @@ class JobSpec:
     def binned_name(self) -> str:
         """The binned-pairs file, named as in the case-study notebooks."""
         return (
-            "binned_pairs_" + "_".join(s.lower() for s in self.subswaths)
+            "binned_pairs_"
+            + "_".join(s.lower() for s in self.subswaths)
             + f"_coh{self.grid['min_pixel_coherence']:g}.npz"
         )
 
@@ -191,7 +210,9 @@ class OutputStore:
                 try:
                     import boto3
                 except ImportError as exc:
-                    raise ImportError("an s3:// output needs boto3 (pip install boto3)") from exc
+                    raise ImportError(
+                        "an s3:// output needs boto3 (pip install boto3)"
+                    ) from exc
                 s3_client = boto3.client("s3")
             self._s3 = s3_client
         else:
@@ -222,7 +243,9 @@ class OutputStore:
             try:
                 self._s3.download_file(self.bucket, self._key(name), str(local))
                 return True
-            except Exception as exc:  # botocore ClientError 404, or a fake client's KeyError
+            except (
+                Exception
+            ) as exc:  # botocore ClientError 404, or a fake client's KeyError
                 logger.debug("s3 get %s: %s", name, exc)
                 return False
         src = self.folder / name
@@ -259,8 +282,13 @@ class StackJob:
         session: a logged-in Earthdata session for burst downloads (default: the stored login).
     """
 
-    def __init__(self, spec: Union[JobSpec, PathLike], client: Any = None, store: Optional[OutputStore] = None,
-                 session: Any = None):
+    def __init__(
+        self,
+        spec: Union[JobSpec, PathLike],
+        client: Any = None,
+        store: Optional[OutputStore] = None,
+        session: Any = None,
+    ):
         self.spec = spec if isinstance(spec, JobSpec) else JobSpec.load(spec)
         self._client = client
         self.store = store or OutputStore(self.spec.output)
@@ -268,16 +296,24 @@ class StackJob:
         self.work = Path(self.spec.work_dir)
         self.work.mkdir(parents=True, exist_ok=True)
         self.state: Dict[str, Any] = self._load_state()
-        self._items: Optional[list] = None  # search results of this session (for full downloads)
+        self._items: Optional[list] = (
+            None  # search results of this session (for full downloads)
+        )
 
     # -- state ----------------------------------------------------------------------------------------
     def _load_state(self) -> Dict[str, Any]:
         path = self.work / STATE_FILE
         if not path.exists():
-            self.store.get(STATE_FILE, path)  # a fresh machine resumes from the output's copy
+            self.store.get(
+                STATE_FILE, path
+            )  # a fresh machine resumes from the output's copy
         state = json.loads(path.read_text()) if path.exists() else {}
         if state.get("spec") and state["spec"] != self.spec.to_dict():
-            changed = sorted(k for k in self.spec.to_dict() if state["spec"].get(k) != self.spec.to_dict()[k])
+            changed = sorted(
+                k
+                for k in self.spec.to_dict()
+                if state["spec"].get(k) != self.spec.to_dict()[k]
+            )
             if set(changed) - {"work_dir", "output", "keep_zips", "name"}:
                 raise RuntimeError(
                     f"{path} belongs to a job with different settings ({changed}): use another work_dir, "
@@ -318,17 +354,32 @@ class StackJob:
             return self.state["search"]
         import pandas as pd
 
-        from pygeofetch.insar.archive import item_date, item_direction, item_name, item_track
+        from pygeofetch.insar.archive import (
+            item_date,
+            item_direction,
+            item_name,
+            item_track,
+        )
         from pygeofetch.insar.stack_selection import search_and_select_consistent_stack
 
         sp = self.spec
         selected, report = search_and_select_consistent_stack(
-            self.client, self.aoi_bbox, start_date=sp.start, end_date=sp.end, satellites=sp.satellites,
-            providers=["alaska_satellite_facility"], preferred_track=sp.track, max_results=3000,
+            self.client,
+            self.aoi_bbox,
+            start_date=sp.start,
+            end_date=sp.end,
+            satellites=sp.satellites,
+            providers=["alaska_satellite_facility"],
+            preferred_track=sp.track,
+            max_results=3000,
         )
-        tracks = sorted({item_track(s) for s in selected})
+        tracks = sorted(
+            {item_track(s) for s in selected}, key=lambda t: (t is None, t or 0)
+        )
         passes = sorted({str(item_direction(s)).upper() for s in selected})
-        if (sp.track is not None and tracks != [sp.track]) or (sp.pass_direction and passes != [sp.pass_direction]):
+        if (sp.track is not None and tracks != [sp.track]) or (
+            sp.pass_direction and passes != [sp.pass_direction]
+        ):
             raise RuntimeError(
                 f"track {sp.track} {sp.pass_direction or ''} does not cover the AOI on its own "
                 f"(kept: tracks {tracks}, passes {passes})"
@@ -336,24 +387,41 @@ class StackJob:
         if sp.preflight:
             from pygeofetch.insar.preflight import PreflightGate
 
-            gate = PreflightGate(self.client, self.aoi_bbox, sp.start, sp.end, satellites=sp.satellites,
-                                 providers=["alaska_satellite_facility"], preferred_track=sp.track,
-                                 max_results=3000)
+            gate = PreflightGate(
+                self.client,
+                self.aoi_bbox,
+                sp.start,
+                sp.end,
+                satellites=sp.satellites,
+                providers=["alaska_satellite_facility"],
+                preferred_track=sp.track,
+                max_results=3000,
+            )
             pre = gate.run(selected, report)
             if not pre.go:
                 raise RuntimeError("the preflight gate blocked the stack")
             selected = pre.selected
         self._items = list(selected)
         rows = sorted(
-            (dict(date=item_date(s), time_utc=str(s.datetime)[11:19], track=item_track(s),
-                  **{"pass": item_direction(s)}, product=item_name(s)) for s in selected),
-            key=lambda r: r["date"],
+            (
+                dict(
+                    date=item_date(s),
+                    time_utc=str(s.datetime)[11:19],
+                    track=item_track(s),
+                    **{"pass": item_direction(s)},
+                    product=item_name(s),
+                )
+                for s in selected
+            ),
+            key=lambda r: str(r["date"]),
         )
         if not rows:
             raise RuntimeError("the search found no scenes")
         pd.DataFrame(rows).to_csv(self.work / "search.csv", index=False)
         self.store.put(self.work / "search.csv")
-        self.state["search"] = [dict(date=r["date"], product=r["product"]) for r in rows]
+        self.state["search"] = [
+            dict(date=r["date"], product=r["product"]) for r in rows
+        ]
         self._save_state()
         self._log("%d dates, %s … %s", len(rows), rows[0]["date"], rows[-1]["date"])
         return self.state["search"]
@@ -362,7 +430,9 @@ class StackJob:
     def step_dem(self) -> Path:
         from pygeofetch.utils.run_record import cached_dem
 
-        return cached_dem(self.client, self.spec.aoi, self.work / "dem_ellipsoid.tif", "ellipsoid")
+        return cached_dem(
+            self.client, self.spec.aoi, self.work / "dem_ellipsoid.tif", "ellipsoid"
+        )
 
     # -- 3. scenes and orbits -------------------------------------------------------------------------
     def scene_zip(self, product: str) -> Optional[Path]:
@@ -393,14 +463,25 @@ class StackJob:
             else:
                 zips[r["date"]] = z
         if missing and sp.download == "bursts":
-            from pygeofetch.insar.burst_access import asf_scene_url, fetch_scene_bursts, plan_scene_bursts
+            from pygeofetch.insar.burst_access import (
+                asf_scene_url,
+                fetch_scene_bursts,
+                plan_scene_bursts,
+            )
 
             for r in missing:
                 t0 = time.time()
-                plan = plan_scene_bursts(asf_scene_url(r["product"].removesuffix("-SLC")), sp.aoi,
-                                         subswaths=sp.subswaths, polarisation=sp.polarisation,
-                                         azimuth_margin_px=sp.azimuth_margin_px, session=self._session)
-                zips[r["date"]] = fetch_scene_bursts(plan, zip_dir, session=self._session)
+                plan = plan_scene_bursts(
+                    asf_scene_url(r["product"].removesuffix("-SLC")),
+                    sp.aoi,
+                    subswaths=sp.subswaths,
+                    polarisation=sp.polarisation,
+                    azimuth_margin_px=sp.azimuth_margin_px,
+                    session=self._session,
+                )
+                zips[r["date"]] = fetch_scene_bursts(
+                    plan, zip_dir, session=self._session
+                )
                 fetched.add(r["date"])
                 self.state["fetched"] = sorted(fetched)
                 self._save_state(upload=False)
@@ -415,9 +496,15 @@ class StackJob:
                 self.step_search()
             else:
                 kept = {r["date"] for r in missing}
+            assert self._items is not None
             items = [s for s in self._items if item_date(s) in kept]
-            self.client.download(items, destination=zip_dir,
-                                 options=DownloadOptions(parallel=2, resume=True, extract_archives=False))
+            self.client.download(
+                items,
+                destination=zip_dir,
+                options=DownloadOptions(
+                    parallel=2, resume=True, extract_archives=False
+                ),
+            )
             for r in missing:
                 z = self.scene_zip(r["product"])
                 if z is not None:
@@ -428,7 +515,9 @@ class StackJob:
         for d, z in sorted(zips.items()):
             if d in orbits and Path(orbits[d]).exists():
                 continue
-            f = fetch_orbit_file(product_name=z.name, output_dir=str(orbit_dir), orbit_type="precise")
+            f = fetch_orbit_file(
+                product_name=z.name, output_dir=str(orbit_dir), orbit_type="precise"
+            )
             if f:
                 orbits[d] = str(f)
             else:
@@ -438,7 +527,9 @@ class StackJob:
         return zips, orbits
 
     # -- 4. burst synchronisation ---------------------------------------------------------------------
-    def step_sync(self, zips: Dict[str, Path], orbits: Dict[str, str], dem_path: Path) -> Dict[str, Any]:
+    def step_sync(
+        self, zips: Dict[str, Path], orbits: Dict[str, str], dem_path: Path
+    ) -> Dict[str, Any]:
         if "sync" in self.state:
             return self.state["sync"]
         import numpy as np
@@ -449,15 +540,27 @@ class StackJob:
 
         w, s, e, n = self.spec.aoi
         dem = read_raster(dem_path)
-        centre = geodetic_to_ecef(0.5 * (s + n), 0.5 * (w + e), float(np.nanmedian(dem)))
+        centre = geodetic_to_ecef(
+            0.5 * (s + n), 0.5 * (w + e), float(np.nanmedian(dem))
+        )
         usable = sorted(d for d in orbits if d in zips)
         dates, report = select_burst_synchronized_dates(
-            usable, zips, orbits, centre, min_majority_dates=self.spec.sync["min_majority_dates"],
+            usable,
+            zips,
+            orbits,
+            centre,
+            min_majority_dates=self.spec.sync["min_majority_dates"],
             redundancy=self.spec.sync["redundancy"],
         )
-        sync_ms = [[*sorted((r.date1, r.date2)), r.sync_offset_ms] for r in report["sync_results"]]
-        self.state["sync"] = dict(dates=sorted(dates), sync_ms=sync_ms,
-                                  bridge_only=list(report.get("bridge_only_dates", [])))
+        sync_ms = [
+            [*sorted((r.date1, r.date2)), r.sync_offset_ms]
+            for r in report["sync_results"]
+        ]
+        self.state["sync"] = dict(
+            dates=sorted(dates),
+            sync_ms=sync_ms,
+            bridge_only=list(report.get("bridge_only_dates", [])),
+        )
         self._save_state()
         self._log("%d dates in the synchronised family", len(dates))
         return self.state["sync"]
@@ -476,27 +579,41 @@ class StackJob:
         dates = self.state["sync"]["dates"]
         extractor = SLCExtractor(polarisation=sp.polarisation)
         slcs, extraction = extractor.extract_consistent_stack(
-            {d: zips[d] for d in dates}, self.aoi_bbox, self.work / "slc", resume=True,
+            {d: zips[d] for d in dates},
+            self.aoi_bbox,
+            self.work / "slc",
+            resume=True,
             azimuth_margin_px=sp.azimuth_margin_px,
         )
         if (extraction.get("matched_swath") or "").upper() != first:
-            raise RuntimeError(f"the stack was extracted from {extraction.get('matched_swath')}, not {first}: "
-                               "put that sub-swath first in subswaths")
+            raise RuntimeError(
+                f"the stack was extracted from {extraction.get('matched_swath')}, not {first}: "
+                "put that sub-swath first in subswaths"
+            )
         by_swath = {first: {d: str(p) for d, p in slcs.items()}}
-        excluded: Dict[str, str] = {d: str(v) for d, v in (extraction.get("excluded") or {}).items()}
+        excluded: Dict[str, str] = {
+            d: str(v) for d, v in (extraction.get("excluded") or {}).items()
+        }
         dates = sorted(slcs)
         for sw in others:
             got = {}
             for d in dates:
-                path = extractor.extract_scene(zip_path=zips[d], aoi=self.aoi_bbox,
-                                               output_dir=self.work / f"slc_{sw.lower()}" / d, label=d,
-                                               resume=True, preferred_swath=sw,
-                                               azimuth_margin_px=sp.azimuth_margin_px)
+                path = extractor.extract_scene(
+                    zip_path=zips[d],
+                    aoi=self.aoi_bbox,
+                    output_dir=self.work / f"slc_{sw.lower()}" / d,
+                    label=d,
+                    resume=True,
+                    preferred_swath=sw,
+                    azimuth_margin_px=sp.azimuth_margin_px,
+                )
                 if path is None:
                     excluded[d] = f"{sw}: no crop"
                     continue
                 with rasterio.open(path) as src:
-                    swath, rows = (src.tags().get("matched_swath") or "").upper(), src.height
+                    swath, rows = (
+                        src.tags().get("matched_swath") or ""
+                    ).upper(), src.height
                 if swath != sw:
                     excluded[d] = f"{sw}: cut from {swath}"
                 elif rows > 3 * extraction["reference_rows"]:
@@ -519,21 +636,40 @@ class StackJob:
 
         dates = sorted(next(iter(self.state["slcs"].values())))
         sync_ms = {(a, b): ms for a, b, ms in self.state["sync"]["sync_ms"]}
-        plan = plan_synchronized_pairs(dates, sync_ms, max_span_days=self.spec.pairs["max_span_days"],
-                                       max_sync_ms=self.spec.pairs["sync_max_ms"])
+        plan = plan_synchronized_pairs(
+            dates,
+            sync_ms,
+            max_span_days=self.spec.pairs["max_span_days"],
+            max_sync_ms=self.spec.pairs["sync_max_ms"],
+        )
         plan.table.to_csv(self.work / "burst_sync_pairs.csv", index=False)
         self.store.put(self.work / "burst_sync_pairs.csv")
-        self.state["plan"] = dict(pairs=[list(p) for p in plan.pairs], bridges=[list(p) for p in plan.bridges],
-                                  candidates=len(plan.candidates))
+        self.state["plan"] = dict(
+            pairs=[list(p) for p in plan.pairs],
+            bridges=[list(p) for p in plan.bridges],
+            candidates=len(plan.candidates),
+        )
         self._save_state()
-        self._log("%d of %d pairs, bridges %s", len(plan.pairs), len(plan.candidates), plan.bridges)
+        self._log(
+            "%d of %d pairs, bridges %s",
+            len(plan.pairs),
+            len(plan.candidates),
+            plan.bridges,
+        )
         return list(plan.pairs)
 
     # -- 7. interferograms and the common grid --------------------------------------------------------
     def pair_folder(self, a: str, b: str, swath: str) -> Path:
         """Where a pair of one sub-swath is saved (the notebooks' layout)."""
         first = self.spec.subswaths[0]
-        return (self.work / ("interferograms" if swath == first else f"interferograms_{swath.lower()}")) / f"{a}_{b}"
+        return (
+            self.work
+            / (
+                "interferograms"
+                if swath == first
+                else f"interferograms_{swath.lower()}"
+            )
+        ) / f"{a}_{b}"
 
     def _form(self, generator, a, b, swath, zips, orbits, dem_path):
         from pygeofetch.insar.interferogram import InterferogramResult
@@ -544,23 +680,44 @@ class StackJob:
         slc = self.state["slcs"][swath]
         ig = self.spec.interferogram
         result = generator.process_pair(
-            reference=slc[a], secondary=slc[b], dem=str(dem_path), reference_date=a, secondary_date=b,
-            reference_safe_zip=zips[a], secondary_safe_zip=zips[b],
-            reference_orbit_file=orbits[a], secondary_orbit_file=orbits[b],
-            looks_azimuth=ig["looks_azimuth"], looks_range=ig["looks_range"],
-            apply_goldstein_filter=ig["goldstein_alpha"] is not None, goldstein_alpha=ig["goldstein_alpha"] or 0.5,
-            aoi_bbox=self.aoi_bbox, crop_after_deburst=True, resume=True,
+            reference=slc[a],
+            secondary=slc[b],
+            dem=str(dem_path),
+            reference_date=a,
+            secondary_date=b,
+            reference_safe_zip=zips[a],
+            secondary_safe_zip=zips[b],
+            reference_orbit_file=orbits[a],
+            secondary_orbit_file=orbits[b],
+            looks_azimuth=ig["looks_azimuth"],
+            looks_range=ig["looks_range"],
+            apply_goldstein_filter=ig["goldstein_alpha"] is not None,
+            goldstein_alpha=ig["goldstein_alpha"] or 0.5,
+            aoi_bbox=self.aoi_bbox,
+            crop_after_deburst=True,
+            resume=True,
         )
         result.save(folder, auto_visualize=False)
         return result
 
-    def step_pairs(self, zips: Dict[str, Path], orbits: Dict[str, str], dem_path: Path,
-                   upload_every: int = 5) -> Dict[Tuple[str, str], Dict[str, Any]]:
+    def step_pairs(
+        self,
+        zips: Dict[str, Path],
+        orbits: Dict[str, str],
+        dem_path: Path,
+        upload_every: int = 5,
+    ) -> Dict[Tuple[str, str], Dict[str, Any]]:
         import numpy as np
         import pandas as pd
 
         from pygeofetch.insar import InterferogramGenerator
-        from pygeofetch.insar.mapgrid import MapGrid, load_binned, masked_pixels, merge_pixels, save_binned
+        from pygeofetch.insar.mapgrid import (
+            MapGrid,
+            load_binned,
+            masked_pixels,
+            merge_pixels,
+            save_binned,
+        )
 
         sp = self.spec
         pairs = self.step_plan()
@@ -570,7 +727,9 @@ class StackJob:
         binned = load_binned(binned_path)
         rows = {r["pair"]: r for r in self.state.get("pairs", [])}
         grid = MapGrid(sp.aoi, spacing_m=sp.grid["spacing_m"])
-        generator = InterferogramGenerator(esd_enabled=sp.interferogram["esd"], use_real_burst_processing=True)
+        generator = InterferogramGenerator(
+            esd_enabled=sp.interferogram["esd"], use_real_burst_processing=True
+        )
         last_use = {}
         for a, b in pairs:
             last_use[a] = last_use[b] = (a, b)
@@ -583,24 +742,48 @@ class StackJob:
             if key not in rows or ((a, b) not in binned and rows[key].get("formed")):
                 t0 = time.perf_counter()
                 try:
-                    results = {sw: self._form(generator, a, b, sw, zips, orbits, dem_path) for sw in sp.subswaths}
-                except Exception as exc:  # noqa: BLE001 -- recorded per pair, as in the notebooks
+                    results = {
+                        sw: self._form(generator, a, b, sw, zips, orbits, dem_path)
+                        for sw in sp.subswaths
+                    }
+                except (
+                    Exception
+                ) as exc:  # noqa: BLE001 -- recorded per pair, as in the notebooks
                     self._log("%s: not formed (%s)", key, exc)
-                    rows[key] = dict(pair=key, days=_days(a, b), formed=False, reason=str(exc)[:120])
+                    rows[key] = dict(
+                        pair=key, days=_days(a, b), formed=False, reason=str(exc)[:120]
+                    )
                 else:
                     first = results[sp.subswaths[0]]
-                    row = dict(pair=key, days=_days(a, b), formed=True, bperp_m=first.perpendicular_baseline_m,
-                               esd_shift_px=first.esd_azimuth_shift_px,
-                               coherence_median=float(np.nanmedian(first.coherence)))
+                    row = dict(
+                        pair=key,
+                        days=_days(a, b),
+                        formed=True,
+                        bperp_m=first.perpendicular_baseline_m,
+                        esd_shift_px=first.esd_azimuth_shift_px,
+                        coherence_median=float(np.nanmedian(first.coherence)),
+                    )
                     for sw in sp.subswaths[1:]:
-                        row[f"coherence_median_{sw.lower()}"] = float(np.nanmedian(results[sw].coherence))
+                        row[f"coherence_median_{sw.lower()}"] = float(
+                            np.nanmedian(results[sw].coherence)
+                        )
                     del results
                     # sign = -1: positive phase = motion towards the satellite (EGMS convention)
-                    px = merge_pixels(masked_pixels(self.pair_folder(a, b, sw), dem_path,
-                                                    sp.grid["min_pixel_coherence"]) for sw in sp.subswaths)
+                    px = merge_pixels(
+                        masked_pixels(
+                            self.pair_folder(a, b, sw),
+                            dem_path,
+                            sp.grid["min_pixel_coherence"],
+                        )
+                        for sw in sp.subswaths
+                    )
                     binned[(a, b)] = grid.bin(px, sign=-1)
-                    row["consistency_median"] = float(np.nanmedian(binned[(a, b)]["phase_coherence"]))
-                    row["kept"] = bool(row["consistency_median"] >= sp.grid["min_pair_coherence"])
+                    row["consistency_median"] = float(
+                        np.nanmedian(binned[(a, b)]["phase_coherence"])
+                    )
+                    row["kept"] = bool(
+                        row["consistency_median"] >= sp.grid["min_pair_coherence"]
+                    )
                     row["minutes"] = (time.perf_counter() - t0) / 60
                     rows[key] = row
                     save_binned(binned_path, binned)
@@ -612,22 +795,34 @@ class StackJob:
                     since_upload = 0
             # a scene the job downloaded is deleted once its last pair is formed
             for d in (a, b):
-                if (not sp.keep_zips and last_use.get(d) == (a, b) and d in fetched and d not in released
-                        and d in zips):
+                if (
+                    not sp.keep_zips
+                    and last_use.get(d) == (a, b)
+                    and d in fetched
+                    and d not in released
+                    and d in zips
+                ):
                     Path(zips[d]).unlink(missing_ok=True)
                     released.add(d)
                     self.state["released"] = sorted(released)
                     self._save_state(upload=False)
 
         order = {f"{a}_{b}": i for i, (a, b) in enumerate(pairs)}
-        table = pd.DataFrame(sorted(rows.values(), key=lambda r: order.get(r["pair"], 1e9)))
+        table = pd.DataFrame(
+            sorted(rows.values(), key=lambda r: order.get(r["pair"], 1e9))
+        )
         table.to_csv(self.work / "pairs.csv", index=False)
         self.store.put(self.work / "pairs.csv")
         if binned:
             self.store.put(binned_path)
         self._save_state()
         formed = int(table.formed.sum()) if "formed" in table else 0
-        self._log("%d of %d pairs formed; binned pairs in %s", formed, len(table), self.store.target)
+        self._log(
+            "%d of %d pairs formed; binned pairs in %s",
+            formed,
+            len(table),
+            self.store.target,
+        )
         if not formed:
             raise RuntimeError(f"0 of {len(table)} pairs formed")
         return binned
@@ -644,11 +839,16 @@ class StackJob:
         binned = self.step_pairs(zips, orbits, dem_path)
         rows = self.state["pairs"]
         summary = dict(
-            name=self.spec.name, dates=len(self.state["search"]), dates_synchronised=len(self.state["sync"]["dates"]),
+            name=self.spec.name,
+            dates=len(self.state["search"]),
+            dates_synchronised=len(self.state["sync"]["dates"]),
             dates_with_all_subswaths=len(next(iter(self.state["slcs"].values()))),
-            pairs_planned=len(self.state["plan"]["pairs"]), pairs_formed=sum(bool(r.get("formed")) for r in rows),
-            pairs_kept=sum(bool(r.get("kept")) for r in rows), binned_pairs=len(binned),
-            output=self.store.target, minutes=round((time.time() - t0) / 60, 1),
+            pairs_planned=len(self.state["plan"]["pairs"]),
+            pairs_formed=sum(bool(r.get("formed")) for r in rows),
+            pairs_kept=sum(bool(r.get("kept")) for r in rows),
+            binned_pairs=len(binned),
+            output=self.store.target,
+            minutes=round((time.time() - t0) / 60, 1),
         )
         self.state["summary"] = summary
         self._save_state()
@@ -659,11 +859,14 @@ class StackJob:
         s = self.state
         pairs = s.get("pairs", [])
         return dict(
-            name=self.spec.name, searched=len(s.get("search", [])), orbits=len(s.get("orbits", {})),
+            name=self.spec.name,
+            searched=len(s.get("search", [])),
+            orbits=len(s.get("orbits", {})),
             synchronised=len(s.get("sync", {}).get("dates", [])),
             extracted=len(next(iter(s["slcs"].values()))) if s.get("slcs") else 0,
             pairs_planned=len(s.get("plan", {}).get("pairs", [])),
             pairs_formed=sum(bool(r.get("formed")) for r in pairs),
-            pairs_failed=sum(not r.get("formed") for r in pairs), zips_released=len(s.get("released", [])),
+            pairs_failed=sum(not r.get("formed") for r in pairs),
+            zips_released=len(s.get("released", [])),
             done="summary" in s,
         )

@@ -12,11 +12,22 @@ from pygeofetch.insar.timeseries import TimeSeriesResult
 
 
 def _result(disp, dates):
-    t = np.array([(date.fromisoformat(d) - date.fromisoformat(dates[0])).days / 365.25 for d in dates])
+    t = np.array(
+        [
+            (date.fromisoformat(d) - date.fromisoformat(dates[0])).days / 365.25
+            for d in dates
+        ]
+    )
     tc = t - t.mean()
     vel = np.tensordot(tc, disp - disp.mean(0), axes=([0], [0])) / np.sum(tc**2)
-    return TimeSeriesResult(dates=dates, displacement=disp.astype(np.float32), velocity=vel.astype(np.float32),
-                            residual_rms=np.zeros(disp.shape[1:], np.float32), reference_date=dates[0], metadata={})
+    return TimeSeriesResult(
+        dates=dates,
+        displacement=disp.astype(np.float32),
+        velocity=vel.astype(np.float32),
+        residual_rms=np.zeros(disp.shape[1:], np.float32),
+        reference_date=dates[0],
+        metadata={},
+    )
 
 
 def _setup(n=10, h=40, w=50, seed=0):
@@ -33,24 +44,34 @@ def _setup(n=10, h=40, w=50, seed=0):
     for i in range(1, n):
         a = rng.normal(0, 0.004, 6)
         X, Y = (lon - lon.mean()) / lon.std(), (lat - lat.mean()) / lat.std()
-        err[i] = a[0] + a[1] * X + a[2] * Y + a[3] * X**2 + a[4] * Y**2 + a[5] * X * Y + rng.normal(0, 2e-5) * (elev - 150)
+        err[i] = (
+            a[0]
+            + a[1] * X
+            + a[2] * Y
+            + a[3] * X**2
+            + a[4] * Y**2
+            + a[5] * X * Y
+            + rng.normal(0, 2e-5) * (elev - 150)
+        )
     return dates, lon, lat, elev, signal, err
 
 
 def test_removes_ramp_and_elevation_but_keeps_a_local_bowl():
     dates, lon, lat, elev, signal, err = _setup()
     res = _result(signal + err, dates)
-    out = remove_spatial_trends(res, x=lon, y=lat, elevation=elev, ramp="quadratic", reference_pixel=(0, 0))
+    out = remove_spatial_trends(
+        res, x=lon, y=lat, elevation=elev, ramp="quadratic", reference_pixel=(0, 0)
+    )
     truth = _result(signal - signal[:, :1, :1], dates).velocity
     before = np.abs(res.velocity - res.velocity[0, 0] - truth).max()
     after = np.abs(out.velocity - truth).max()
-    assert before > 5e-3                 # the errors bias the velocity by more than 5 mm/yr ...
-    assert after < 1e-3                  # ... and are gone after the correction, the bowl kept
-    assert out.velocity.min() < -0.015   # the bowl is still about -20 mm/yr
+    assert before > 5e-3  # the errors bias the velocity by more than 5 mm/yr ...
+    assert after < 1e-3  # ... and are gone after the correction, the bowl kept
+    assert out.velocity.min() < -0.015  # the bowl is still about -20 mm/yr
     np.testing.assert_allclose(out.displacement[:, 0, 0], 0, atol=1e-7)
     meta = out.metadata["spatial_trends"]
     assert meta["terms"] == ["offset", "x", "y", "x2", "y2", "xy", "elevation"]
-    assert meta["n_fit_cells"] < lon.size     # the bowl's fastest cells are not fitted
+    assert meta["n_fit_cells"] < lon.size  # the bowl's fastest cells are not fitted
 
 
 def test_linear_ramp_only_and_nan_cells():
@@ -84,16 +105,22 @@ def test_velocity_std_error_matches_the_textbook_formula():
     n = 25
     dates = [(date(2023, 1, 8) + timedelta(days=12 * i)).isoformat() for i in range(n)]
     t = np.arange(n) * 12 / 365.25
-    noise = np.array([0.001, 0.004])                       # 1 mm and 4 mm per date
+    noise = np.array([0.001, 0.004])  # 1 mm and 4 mm per date
     disp = -0.01 * t[:, None, None] + rng.normal(0, 1, (n, 1, 2)) * noise[None, None, :]
     disp[3, 0, 0] = np.nan
-    disp_ok = disp.copy(); disp_ok[3, 0, 0] = 0.0
+    disp_ok = disp.copy()
+    disp_ok[3, 0, 0] = 0.0
     sig = velocity_std_error(_result(disp, dates))
     assert np.isnan(sig[0, 0])
     # numpy's own regression standard error for the complete pixel
-    x = t; y = disp[:, 0, 1]
+    x = t
+    y = disp[:, 0, 1]
     coef, cov = np.polyfit(x, y, 1, cov="unscaled")
     resid = y - np.polyval(coef, x)
     expected = np.sqrt(np.sum(resid**2) / (n - 2) * cov[0, 0])
     assert sig[0, 1] == pytest.approx(expected, rel=1e-5)
-    assert 0.5 * 0.004 / np.sqrt(np.sum((t - t.mean()) ** 2)) < sig[0, 1] < 2 * 0.004 / np.sqrt(np.sum((t - t.mean()) ** 2))
+    assert (
+        0.5 * 0.004 / np.sqrt(np.sum((t - t.mean()) ** 2))
+        < sig[0, 1]
+        < 2 * 0.004 / np.sqrt(np.sum((t - t.mean()) ** 2))
+    )

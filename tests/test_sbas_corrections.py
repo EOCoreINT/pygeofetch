@@ -41,7 +41,9 @@ def _pairs(truth, idx, dates, coh=None, bperp=None, extra=None):
             phase = phase + extra[k]
         c = np.full((h, w), 0.9, np.float32) if coh is None else coh[k]
         b = 0.0 if bperp is None else float(bperp[j] - bperp[i])
-        out.append(InterferogramPair(dates[i], dates[j], phase.astype(np.float32), c, b))
+        out.append(
+            InterferogramPair(dates[i], dates[j], phase.astype(np.float32), c, b)
+        )
     return out
 
 
@@ -55,18 +57,28 @@ def test_split_network_pixel_is_left_out():
     """Enough pairs to solve, but none across dates 2|3: NaN, not a series with an arbitrary step."""
     n, h, w = 6, 4, 5
     dates = _dates(n)
-    idx = [(i, i + 1) for i in range(n - 1)] + [(i, i + 2) for i in range(n - 2)]  # 9 pairs, 5 unknowns
+    idx = [(i, i + 1) for i in range(n - 1)] + [
+        (i, i + 2) for i in range(n - 2)
+    ]  # 9 pairs, 5 unknowns
     rng = np.random.default_rng(0)
     truth = np.cumsum(rng.normal(0, 0.003, (n, h, w)), axis=0)
     truth -= truth[0]
     coh = [np.full((h, w), 0.9, np.float32) for _ in idx]
     for k, (i, j) in enumerate(idx):
-        if i <= 2 < j:  # (1,3), (2,3), (2,4): the only links between {0,1,2} and {3,4,5}
-            coh[k][2, 3] = 0.1  # 6 pairs left at (2, 3): more than the 5 unknowns, yet split
+        if (
+            i <= 2 < j
+        ):  # (1,3), (2,3), (2,4): the only links between {0,1,2} and {3,4,5}
+            coh[k][
+                2, 3
+            ] = 0.1  # 6 pairs left at (2, 3): more than the 5 unknowns, yet split
     pairs = _pairs(truth, idx, dates, coh=coh)
 
     res = SBASTimeSeries(wavelength_m=WAVELENGTH).invert(
-        pairs, coherence_threshold=0.3, correct_unwrap=False, correct_dem=False, reference_pixel=(0, 0)
+        pairs,
+        coherence_threshold=0.3,
+        correct_unwrap=False,
+        correct_dem=False,
+        reference_pixel=(0, 0),
     )
     assert np.isnan(res.velocity[2, 3])
     assert np.all(np.isnan(res.displacement[1:, 2, 3]))
@@ -87,7 +99,10 @@ def test_weighted_inversion_also_leaves_split_pixels_out():
         if i <= 2 < j:
             coh[k][1, 1] = 0.0  # weighted: a zero coherence is "no observation"
     res = SBASTimeSeries(wavelength_m=WAVELENGTH).invert_weighted(
-        _pairs(truth, idx, dates, coh=coh), correct_unwrap=False, correct_dem=False, reference_pixel=(0, 0)
+        _pairs(truth, idx, dates, coh=coh),
+        correct_unwrap=False,
+        correct_dem=False,
+        reference_pixel=(0, 0),
     )
     assert np.isnan(res.velocity[1, 1])
     assert res.metadata["n_pixels_split_network"] == 1
@@ -111,7 +126,9 @@ def test_unwrap_correction_removes_a_cycle_error():
     error = np.zeros((h, w))
     error[3:, 3:] = 2 * np.pi  # one cycle too many in the corner of pair (3, 4)
     # and every pair carries its own arbitrary 2*pi*m constant, as SNAPHU output does
-    extra = {k: 2 * np.pi * (k % 3 - 1) + (error if k == bad else 0) for k in range(len(idx))}
+    extra = {
+        k: 2 * np.pi * (k % 3 - 1) + (error if k == bad else 0) for k in range(len(idx))
+    }
     pairs = _pairs(truth, idx, dates, coh=coh, extra=extra)
     sbas = SBASTimeSeries(wavelength_m=WAVELENGTH)
     kw = dict(coherence_threshold=0.3, correct_dem=False, reference_pixel=(0, 0))
@@ -119,11 +136,16 @@ def test_unwrap_correction_removes_a_cycle_error():
     plain = sbas.invert(pairs, correct_unwrap=False, **kw)
     fixed = sbas.invert(pairs, correct_unwrap=True, **kw)
     expected = 1e3 * (truth - truth[:, :1, :1])
-    assert np.max(np.abs(1e3 * plain.displacement - expected)) > 1  # the error is visible without correction
+    assert (
+        np.max(np.abs(1e3 * plain.displacement - expected)) > 1
+    )  # the error is visible without correction
     np.testing.assert_allclose(1e3 * fixed.displacement, expected, atol=1e-3)
     # the caller's pairs are left as they were
-    assert np.allclose(pairs[bad].unwrapped_phase[3:, 3:] - extra[bad][3:, 3:],
-                       ((truth[4] - truth[3]) * TO_RAD)[3:, 3:], atol=1e-4)
+    assert np.allclose(
+        pairs[bad].unwrapped_phase[3:, 3:] - extra[bad][3:, 3:],
+        ((truth[4] - truth[3]) * TO_RAD)[3:, 3:],
+        atol=1e-4,
+    )
 
 
 def test_dem_error_is_removed_from_the_time_series():
@@ -133,8 +155,12 @@ def test_dem_error_is_removed_from_the_time_series():
     t = np.arange(n) * 12 / 365.25
     rng = np.random.default_rng(1)
     bperp = np.r_[0.0, rng.uniform(-120, 120, n - 1)]
-    velocity = np.linspace(0, -0.012, h * w).reshape(h, w)  # 0 at the reference pixel, down to -12 mm/yr
-    gamma = rng.normal(0, 4e-5, (h, w))  # m per m of baseline: a few metres of DEM error
+    velocity = np.linspace(0, -0.012, h * w).reshape(
+        h, w
+    )  # 0 at the reference pixel, down to -12 mm/yr
+    gamma = rng.normal(
+        0, 4e-5, (h, w)
+    )  # m per m of baseline: a few metres of DEM error
     gamma[0, 0] = 0.0  # the reference pixel
     truth = t[:, None, None] * velocity + bperp[:, None, None] * gamma
     pairs = _pairs(truth, idx, dates, bperp=bperp)
@@ -146,7 +172,9 @@ def test_dem_error_is_removed_from_the_time_series():
     np.testing.assert_allclose(res.metadata["dem_error_gamma"], gamma, atol=1e-8)
     np.testing.assert_allclose(res.displacement, t[:, None, None] * velocity, atol=1e-6)
     np.testing.assert_allclose(res.velocity, velocity, atol=1e-6)
-    assert np.max(np.abs(raw.displacement - res.displacement)) > 1e-3  # it did change something
+    assert (
+        np.max(np.abs(raw.displacement - res.displacement)) > 1e-3
+    )  # it did change something
     np.testing.assert_array_equal(res.residual_rms, raw.residual_rms)
     assert res.metadata["dem_error"]["applied"]
 
@@ -161,13 +189,21 @@ def test_dem_error_correction_keeps_nan_pixels_and_skips_without_baselines():
         c[2, 2] = 0.05  # no usable pair: NaN before and after
     sbas = SBASTimeSeries(wavelength_m=WAVELENGTH)
     bperp = np.linspace(-80, 80, n)
-    res = sbas.invert(_pairs(truth, idx, dates, coh=coh, bperp=bperp), coherence_threshold=0.3,
-                      correct_unwrap=False, reference_pixel=(0, 0))
+    res = sbas.invert(
+        _pairs(truth, idx, dates, coh=coh, bperp=bperp),
+        coherence_threshold=0.3,
+        correct_unwrap=False,
+        reference_pixel=(0, 0),
+    )
     assert np.isnan(res.velocity[2, 2])
     assert np.isfinite(res.velocity[np.arange(h) != 2]).all()
 
-    flat = sbas.invert(_pairs(truth, idx, dates), coherence_threshold=0.3, correct_unwrap=False,
-                       reference_pixel=(0, 0))
+    flat = sbas.invert(
+        _pairs(truth, idx, dates),
+        coherence_threshold=0.3,
+        correct_unwrap=False,
+        reference_pixel=(0, 0),
+    )
     assert flat.metadata["dem_error"]["applied"] is False
     assert flat.metadata["dem_error"]["bperp_std_m"] == pytest.approx(0.0)
 
@@ -190,7 +226,9 @@ def test_dem_error_correction_refuses_unsigned_baselines():
     )
     assert res.metadata["dem_error"]["applied"] is False
     assert "not differences" in res.metadata["dem_error"]["skipped_because"]
-    np.testing.assert_allclose(res.velocity, velocity, atol=1e-6)  # the velocity is left alone
+    np.testing.assert_allclose(
+        res.velocity, velocity, atol=1e-6
+    )  # the velocity is left alone
 
 
 def test_unwrap_correction_leaves_noise_near_pi_alone():
@@ -202,7 +240,9 @@ def test_unwrap_correction_leaves_noise_near_pi_alone():
     noise = np.zeros((h, w))
     noise[1, 1] = 0.97 * np.pi
     pairs = _pairs(truth, idx, dates, extra={idx.index((1, 2)): noise})
-    out = SBASTimeSeries(wavelength_m=WAVELENGTH)._correct_unwrapping_errors(pairs, dates, reference_pixel=(0, 0))
+    out = SBASTimeSeries(wavelength_m=WAVELENGTH)._correct_unwrapping_errors(
+        pairs, dates, reference_pixel=(0, 0)
+    )
     for a, b in zip(pairs, out):
         np.testing.assert_allclose(a.unwrapped_phase, b.unwrapped_phase, atol=1e-6)
 
@@ -219,6 +259,9 @@ def test_weighted_inversion_dem_correction():
     velocity[0, 0] = 0.0
     truth = t[:, None, None] * velocity + bperp[:, None, None] * gamma
     res = SBASTimeSeries(wavelength_m=WAVELENGTH).invert_weighted(
-        _pairs(truth, idx, dates, bperp=bperp), correct_unwrap=False, correct_dem=True, reference_pixel=(0, 0)
+        _pairs(truth, idx, dates, bperp=bperp),
+        correct_unwrap=False,
+        correct_dem=True,
+        reference_pixel=(0, 0),
     )
     np.testing.assert_allclose(res.velocity, velocity, atol=1e-6)

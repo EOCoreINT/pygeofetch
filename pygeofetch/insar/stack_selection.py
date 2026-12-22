@@ -928,8 +928,12 @@ class PairPlan:
 
     def __init__(self, pairs, bridges, candidates, table):
         self.pairs: List[Tuple[str, str]] = pairs  # sorted (reference, secondary) dates
-        self.bridges: List[Tuple[str, str]] = bridges  # pairs over the sync limit, added to join the network
-        self.candidates: List[Tuple[str, str]] = candidates  # every pair within the span
+        self.bridges: List[Tuple[str, str]] = (
+            bridges  # pairs over the sync limit, added to join the network
+        )
+        self.candidates: List[Tuple[str, str]] = (
+            candidates  # every pair within the span
+        )
         self.table = table  # DataFrame: pair, days, sync_ms, used, bridge
 
     def __repr__(self) -> str:
@@ -965,8 +969,15 @@ def plan_synchronized_pairs(
     def days(a, b):
         return (datetime.fromisoformat(b) - datetime.fromisoformat(a)).days
 
-    candidates = [(a, b) for i, a in enumerate(dates) for b in dates[i + 1:] if days(a, b) <= max_span_days]
-    pairs = [p for p in candidates if abs(sync_offsets_ms.get(p, np.inf)) <= max_sync_ms]
+    candidates = [
+        (a, b)
+        for i, a in enumerate(dates)
+        for b in dates[i + 1 :]
+        if days(a, b) <= max_span_days
+    ]
+    pairs = [
+        p for p in candidates if abs(sync_offsets_ms.get(p, np.inf)) <= max_sync_ms
+    ]
 
     def groups(pair_list):
         parent = {d: d for d in dates}
@@ -985,11 +996,23 @@ def plan_synchronized_pairs(
         g = groups(pairs)
         between = [p for p in candidates if g[p[0]] != g[p[1]] and p in sync_offsets_ms]
         if not between:
-            raise RuntimeError(f"the dates cannot be joined into one network with pairs up to {max_span_days} days")
+            raise RuntimeError(
+                f"the dates cannot be joined into one network with pairs up to {max_span_days} days"
+            )
         best = min(between, key=lambda p: abs(sync_offsets_ms[p]))
         pairs.append(best)
         bridges.append(best)
     pairs.sort()
-    table = pd.DataFrame([dict(pair=f"{a}_{b}", days=days(a, b), sync_ms=round(sync_offsets_ms.get((a, b), np.nan), 2),
-                               used=(a, b) in pairs, bridge=(a, b) in bridges) for a, b in candidates])
+    table = pd.DataFrame(
+        [
+            dict(
+                pair=f"{a}_{b}",
+                days=days(a, b),
+                sync_ms=round(sync_offsets_ms.get((a, b), np.nan), 2),
+                used=(a, b) in pairs,
+                bridge=(a, b) in bridges,
+            )
+            for a, b in candidates
+        ]
+    )
     return PairPlan(pairs, bridges, candidates, table)

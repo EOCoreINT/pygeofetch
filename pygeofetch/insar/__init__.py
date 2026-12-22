@@ -351,10 +351,10 @@ from pygeofetch.insar.timeseries import (
     despike_velocity,
     generate_candidate_pairs,
     remove_spatial_trends,
-    velocity_std_error,
     screen_stack_burst_synchronization,
     select_pairs_for_processing,
     select_reliable_reference_pixel,
+    velocity_std_error,
 )
 from pygeofetch.insar.topo import (
     apply_geometric_phase,

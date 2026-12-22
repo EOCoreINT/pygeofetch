@@ -88,7 +88,9 @@ class SwathPlan:
     lines_per_burst: int
     n_bursts: int
     crop_rows: Tuple[int, int]  # [first, last+1) rows the extractor's crop reads
-    rows_needed: int  # rows streamed: up to the end of the burst holding the crop's last row
+    rows_needed: (
+        int  # rows streamed: up to the end of the burst holding the crop's last row
+    )
     bursts: List[int]  # 0-based bursts the crop touches
     compressed_bytes: int  # the whole image, compressed in the zip
     raw_bytes: int  # the whole image, uncompressed
@@ -96,7 +98,9 @@ class SwathPlan:
     @property
     def estimated_download(self) -> int:
         """Compressed bytes up to the last needed row (the image's compression ratio taken as even)."""
-        return int(self.compressed_bytes * min(1.0, (self.rows_needed + 1) / self.height))
+        return int(
+            self.compressed_bytes * min(1.0, (self.rows_needed + 1) / self.height)
+        )
 
 
 @dataclass
@@ -109,7 +113,9 @@ class ScenePlan:
     aoi: Tuple[float, float, float, float]
     swaths: Dict[str, SwathPlan]
     scene_bytes: int
-    other_members: List[str] = field(default_factory=list)  # copied as they are (annotation, manifest, ...)
+    other_members: List[str] = field(
+        default_factory=list
+    )  # copied as they are (annotation, manifest, ...)
 
     @property
     def estimated_download(self) -> int:
@@ -122,7 +128,8 @@ class ScenePlan:
             for s in self.swaths.values()
         ]
         return (
-            f"ScenePlan({self.name[:32]}…, {self.polarisation}: " + "; ".join(parts)
+            f"ScenePlan({self.name[:32]}…, {self.polarisation}: "
+            + "; ".join(parts)
             + f"; ~{self.estimated_download / 1e9:.2f} of {self.scene_bytes / 1e9:.2f} GB)"
         )
 
@@ -143,9 +150,13 @@ def gcps_from_annotation(xml: Union[str, bytes]):
         re.S,
     )
     if len(pts) < 4:
-        raise ValueError(f"annotation has {len(pts)} geolocation grid points, need at least 4")
+        raise ValueError(
+            f"annotation has {len(pts)} geolocation grid points, need at least 4"
+        )
     return [
-        GroundControlPoint(row=float(line), col=float(pixel), x=float(lon), y=float(lat), z=float(h))
+        GroundControlPoint(
+            row=float(line), col=float(pixel), x=float(lon), y=float(lat), z=float(h)
+        )
         for line, pixel, lat, lon, h in pts
     ]
 
@@ -158,12 +169,21 @@ def _annotation_numbers(xml: str) -> Tuple[int, int, int, int]:
         return int(m.group(1))
 
     n_bursts = len(re.findall(r"<burst>\s*<azimuthTime>", xml))
-    return first("numberOfSamples"), first("numberOfLines"), first("linesPerBurst"), n_bursts
+    return (
+        first("numberOfSamples"),
+        first("numberOfLines"),
+        first("linesPerBurst"),
+        n_bursts,
+    )
 
 
-def _members(zf: zipfile.ZipFile, kind: str, swath: str, pol: str) -> Optional[zipfile.ZipInfo]:
+def _members(
+    zf: zipfile.ZipFile, kind: str, swath: str, pol: str
+) -> Optional[zipfile.ZipInfo]:
     ext = "tiff" if kind == "measurement" else "xml"
-    pat = re.compile(rf"/{kind}/s1[a-d]-{swath.lower()}-slc-{pol.lower()}-[^/]*\.{ext}$")
+    pat = re.compile(
+        rf"/{kind}/s1[a-d]-{swath.lower()}-slc-{pol.lower()}-[^/]*\.{ext}$"
+    )
     found = [i for i in zf.infolist() if pat.search(i.filename)]
     return found[0] if found else None
 
@@ -195,31 +215,59 @@ def plan_scene_bursts(
     from pygeofetch.utils.remote_zip import RemoteFile
 
     session = session or _default_session()
-    aoi = tuple(float(v) for v in aoi)
+    box: Tuple[float, float, float, float] = (
+        float(aoi[0]),
+        float(aoi[1]),
+        float(aoi[2]),
+        float(aoi[3]),
+    )
     remote = RemoteFile(url, session)
     with zipfile.ZipFile(remote) as zf:
         swaths: Dict[str, SwathPlan] = {}
         for sw in subswaths:
-            meas, ann = _members(zf, "measurement", sw, polarisation), _members(zf, "annotation", sw, polarisation)
+            meas, ann = _members(zf, "measurement", sw, polarisation), _members(
+                zf, "annotation", sw, polarisation
+            )
             if meas is None or ann is None:
-                raise ValueError(f"{Path(url).name}: no {sw} {polarisation} image/annotation in the scene")
+                raise ValueError(
+                    f"{Path(url).name}: no {sw} {polarisation} image/annotation in the scene"
+                )
             xml = zf.read(ann).decode()
             width, height, lpb, n_bursts = _annotation_numbers(xml)
-            found = aoi_crop_window(gcps_from_annotation(xml), width, height, aoi, margin_frac, azimuth_margin_px)
+            found = aoi_crop_window(
+                gcps_from_annotation(xml),
+                width,
+                height,
+                box,
+                margin_frac,
+                azimuth_margin_px,
+            )
             if found is None:
                 raise ValueError(f"{Path(url).name}: the AOI misses {sw}")
             window, _ = found
             r0, r1 = int(window.row_off), int(window.row_off + window.height)
             last = (r1 - 1) // lpb
             swaths[sw.upper()] = SwathPlan(
-                subswath=sw.upper(), measurement=meas.filename, annotation=ann.filename, width=width,
-                height=height, lines_per_burst=lpb, n_bursts=n_bursts, crop_rows=(r0, r1),
-                rows_needed=min(height, (last + 1) * lpb), bursts=list(range(r0 // lpb, last + 1)),
-                compressed_bytes=meas.compress_size, raw_bytes=meas.file_size,
+                subswath=sw.upper(),
+                measurement=meas.filename,
+                annotation=ann.filename,
+                width=width,
+                height=height,
+                lines_per_burst=lpb,
+                n_bursts=n_bursts,
+                crop_rows=(r0, r1),
+                rows_needed=min(height, (last + 1) * lpb),
+                bursts=list(range(r0 // lpb, last + 1)),
+                compressed_bytes=meas.compress_size,
+                raw_bytes=meas.file_size,
             )
-        others = [i.filename for i in zf.infolist() if "/measurement/" not in i.filename and not i.is_dir()]
+        others = [
+            i.filename
+            for i in zf.infolist()
+            if "/measurement/" not in i.filename and not i.is_dir()
+        ]
     name = re.sub(r"\.zip$", "", url.rsplit("/", 1)[-1])
-    return ScenePlan(url, name, polarisation.upper(), aoi, swaths, remote.size, others)
+    return ScenePlan(url, name, polarisation.upper(), box, swaths, remote.size, others)
 
 
 # ---------------------------------------------------------------------------------------------------------
@@ -243,7 +291,9 @@ def _ifd_entries(head: bytes, offset: int) -> Dict[int, Tuple[int, int, int]]:
     (n,) = struct.unpack("<H", head[offset : offset + 2])
     out = {}
     for k in range(n):
-        tag, typ, cnt, val = struct.unpack("<HHII", head[offset + 2 + 12 * k : offset + 14 + 12 * k])
+        tag, typ, cnt, val = struct.unpack(
+            "<HHII", head[offset + 2 + 12 * k : offset + 14 + 12 * k]
+        )
         out[tag] = (typ, cnt, val)
     return out
 
@@ -268,9 +318,18 @@ class _TiffLayout:
         (real_ifd,) = struct.unpack("<I", head[4:8])
         tags = _ifd_entries(head, 8)
         if tags[256][2] != width or tags[257][2] != height:
-            raise ValueError(f"TIFF is {tags[256][2]} x {tags[257][2]}, annotation says {width} x {height}")
-        if tags[258][2] != 32 or tags[259][2] != 1 or tags[339][2] != 5 or tags[278][2] != 1:
-            raise ValueError("unexpected sample layout (want uncompressed complex int16, one row per strip)")
+            raise ValueError(
+                f"TIFF is {tags[256][2]} x {tags[257][2]}, annotation says {width} x {height}"
+            )
+        if (
+            tags[258][2] != 32
+            or tags[259][2] != 1
+            or tags[339][2] != 5
+            or tags[278][2] != 1
+        ):
+            raise ValueError(
+                "unexpected sample layout (want uncompressed complex int16, one row per strip)"
+            )
         ends = [8 + 2 + 12 * len(tags) + 4]
         for t, e in tags.items():
             size = _TYPE_SIZE[e[0]] * e[1]
@@ -279,11 +338,19 @@ class _TiffLayout:
         self.row_bytes = 4 * width
         self.data_start = max(ends)
         if len(head) < self.data_start:
-            raise IndexError(f"need the first {self.data_start} bytes, have {len(head)}")
+            raise IndexError(
+                f"need the first {self.data_start} bytes, have {len(head)}"
+            )
         gap = real_ifd - (self.data_start + height * self.row_bytes)
         if gap not in (0, 1):
-            raise ValueError(f"pixel rows do not end where the tag table starts (gap {gap} bytes)")
-        self.geokeys = {t: (tags[t][0], tags[t][1], _tag_bytes(head, tags[t])) for t in (34735, 34736, 34737) if t in tags}
+            raise ValueError(
+                f"pixel rows do not end where the tag table starts (gap {gap} bytes)"
+            )
+        self.geokeys = {
+            t: (tags[t][0], tags[t][1], _tag_bytes(head, tags[t]))
+            for t in (34735, 34736, 34737)
+            if t in tags
+        }
         self.width, self.height = width, height
 
 
@@ -313,7 +380,8 @@ def _tiff_tail(layout: _TiffLayout, gcps, data_end: int) -> Tuple[bytes, int]:
     ifd_at = data_end + (data_end % 2)
     table = 2 + 12 * len(entries) + 4
     extra_at = ifd_at + table
-    head, extra = [struct.pack("<H", len(entries))], []
+    head: List[bytes] = [struct.pack("<H", len(entries))]
+    extra: List[bytes] = []
     for tag, typ, cnt, raw in entries:
         if len(raw) <= 4:
             head.append(struct.pack("<HHI", tag, typ, cnt) + raw.ljust(4, b"\0"))
@@ -325,15 +393,21 @@ def _tiff_tail(layout: _TiffLayout, gcps, data_end: int) -> Tuple[bytes, int]:
     return (b"\0" if data_end % 2 else b"") + b"".join(head) + b"".join(extra), ifd_at
 
 
-def _write_image(remote_zip: zipfile.ZipFile, swath: SwathPlan, out: zipfile.ZipFile, chunk: int) -> int:
+def _write_image(
+    remote_zip: zipfile.ZipFile, swath: SwathPlan, out: zipfile.ZipFile, chunk: int
+) -> int:
     """Stream ``swath``'s image up to its last needed row and write it, full size, into ``out``. Returns rows."""
     info = remote_zip.getinfo(swath.measurement)
     gcps = gcps_from_annotation(remote_zip.read(swath.annotation))
     member = zipfile.ZipInfo(swath.measurement, date_time=info.date_time)
     member.compress_type = zipfile.ZIP_DEFLATED
-    with remote_zip.open(info) as src:  # closed before its end on purpose: zipfile checks the CRC only at the end
+    with remote_zip.open(
+        info
+    ) as src:  # closed before its end on purpose: zipfile checks the CRC only at the end
         head = src.read(1 << 14)
-        while True:  # read only as far as the placeholder tag table and its values (about 108 kB in ESA files)
+        while (
+            True
+        ):  # read only as far as the placeholder tag table and its values (about 108 kB in ESA files)
             try:
                 layout = _TiffLayout(head, swath.width, swath.height)
                 break
@@ -346,19 +420,25 @@ def _write_image(remote_zip: zipfile.ZipFile, swath: SwathPlan, out: zipfile.Zip
         tail, ifd_at = _tiff_tail(layout, gcps, data_end)
         stop = layout.data_start + swath.rows_needed * layout.row_bytes
         with out.open(member, "w", force_zip64=True) as dst:
-            dst.write(b"II*\x00" + struct.pack("<I", ifd_at) + b"\0" * (layout.data_start - 8))
-            pos, buf = len(head), head[layout.data_start:stop]
+            dst.write(
+                b"II*\x00" + struct.pack("<I", ifd_at) + b"\0" * (layout.data_start - 8)
+            )
+            pos, buf = len(head), head[layout.data_start : stop]
             dst.write(buf)
             written = layout.data_start + len(buf)
             while written < stop:
                 b = src.read(min(chunk, stop - pos))
                 if not b:
-                    raise OSError(f"{swath.measurement}: stream ended at byte {pos}, before row {swath.rows_needed}")
+                    raise OSError(
+                        f"{swath.measurement}: stream ended at byte {pos}, before row {swath.rows_needed}"
+                    )
                 pos += len(b)
                 dst.write(b)
                 written += len(b)
             zeros = b"\0" * min(chunk, 16 << 20)
-            while written < data_end:  # rows after the needed bursts: zero (deflates to almost nothing)
+            while (
+                written < data_end
+            ):  # rows after the needed bursts: zero (deflates to almost nothing)
                 k = min(len(zeros), data_end - written)
                 dst.write(zeros[:k])
                 written += k
@@ -388,32 +468,53 @@ def fetch_scene_bursts(
     wanted = {s.subswath: s.rows_needed for s in plan.swaths.values()}
     if target.exists() and not overwrite:
         info = burst_subset_info(target)
-        if info and info.get("rows_needed") == wanted and info.get("polarisation") == plan.polarisation:
+        if (
+            info
+            and info.get("rows_needed") == wanted
+            and info.get("polarisation") == plan.polarisation
+        ):
             logger.info("%s: burst subset already on disk", target.name)
             return target
-        raise FileExistsError(f"{target} exists and is not this burst subset (pass overwrite=True to replace it)")
+        raise FileExistsError(
+            f"{target} exists and is not this burst subset (pass overwrite=True to replace it)"
+        )
 
     counting = _CountingSession(session or _default_session())
     t0 = time.time()
     part = target.with_suffix(".zip.part")
-    with zipfile.ZipFile(RemoteFile(plan.url, counting, chunk_size=chunk_size)) as zf, zipfile.ZipFile(
-        part, "w", zipfile.ZIP_DEFLATED, allowZip64=True
-    ) as out:
+    with (
+        zipfile.ZipFile(RemoteFile(plan.url, counting, chunk_size=chunk_size)) as zf,
+        zipfile.ZipFile(part, "w", zipfile.ZIP_DEFLATED, allowZip64=True) as out,
+    ):
         for name in plan.other_members:
-            info = zf.getinfo(name)
-            out.writestr(zipfile.ZipInfo(name, date_time=info.date_time), zf.read(info), zipfile.ZIP_DEFLATED)
+            member = zf.getinfo(name)
+            out.writestr(
+                zipfile.ZipInfo(name, date_time=member.date_time),
+                zf.read(member),
+                zipfile.ZIP_DEFLATED,
+            )
         for swath in plan.swaths.values():
             ts = time.time()
             _write_image(zf, swath, out, chunk_size)
             logger.info(
                 "%s %s: rows 0–%d of %d (bursts to %d of %d) in %.0f s",
-                plan.name[:32], swath.subswath, swath.rows_needed, swath.height,
-                swath.bursts[-1] + 1, swath.n_bursts, time.time() - ts,
+                plan.name[:32],
+                swath.subswath,
+                swath.rows_needed,
+                swath.height,
+                swath.bursts[-1] + 1,
+                swath.n_bursts,
+                time.time() - ts,
             )
         record = dict(
-            source=plan.url, polarisation=plan.polarisation, aoi=list(plan.aoi), rows_needed=wanted,
-            swaths={k: asdict(v) for k, v in plan.swaths.items()}, downloaded_bytes=counting.bytes,
-            scene_bytes=plan.scene_bytes, seconds=round(time.time() - t0, 1),
+            source=plan.url,
+            polarisation=plan.polarisation,
+            aoi=list(plan.aoi),
+            rows_needed=wanted,
+            swaths={k: asdict(v) for k, v in plan.swaths.items()},
+            downloaded_bytes=counting.bytes,
+            scene_bytes=plan.scene_bytes,
+            seconds=round(time.time() - t0, 1),
             note="rows after rows_needed are zero: not a full scene",
         )
         out.writestr(INFO_MEMBER, json.dumps(record, indent=1))
@@ -421,7 +522,10 @@ def fetch_scene_bursts(
     part.replace(target)
     logger.info(
         "%s: %.2f GB downloaded of %.2f GB (%.0f s)",
-        target.name, counting.bytes / 1e9, plan.scene_bytes / 1e9, time.time() - t0,
+        target.name,
+        counting.bytes / 1e9,
+        plan.scene_bytes / 1e9,
+        time.time() - t0,
     )
     return target
 
@@ -435,10 +539,14 @@ def _check_written(path: Path, plan: ScenePlan) -> None:
     for s in plan.swaths.values():
         with rasterio.open(f"/vsizip/{{{path}}}/{s.measurement}") as src:
             if (src.width, src.height) != (s.width, s.height) or len(src.gcps[0]) < 4:
-                raise OSError(f"{path.name}: {s.subswath} image written wrongly ({src.width} x {src.height})")
+                raise OSError(
+                    f"{path.name}: {s.subswath} image written wrongly ({src.width} x {src.height})"
+                )
             row = src.read(1, window=Window(0, s.rows_needed - 1, s.width, 1))
             if not np.any(row):
-                raise OSError(f"{path.name}: {s.subswath} row {s.rows_needed - 1} is empty after writing")
+                raise OSError(
+                    f"{path.name}: {s.subswath} row {s.rows_needed - 1} is empty after writing"
+                )
 
 
 def burst_subset_info(zip_path: PathLike) -> Optional[Dict[str, Any]]:

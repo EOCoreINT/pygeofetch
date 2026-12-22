@@ -42,7 +42,11 @@ def _spec(path, work_dir, output):
 @job.command("run")
 @click.argument("path", type=click.Path(exists=True, dir_okay=False))
 @click.option("--work-dir", default=None, help="Override the job file's work_dir.")
-@click.option("--output", default=None, help="Override the job file's output (a folder or s3://bucket/prefix).")
+@click.option(
+    "--output",
+    default=None,
+    help="Override the job file's output (a folder or s3://bucket/prefix).",
+)
 def run(path: str, work_dir: str, output: str) -> None:
     """Run (or resume) the job in PATH."""
     from pygeofetch.insar.stack_job import StackJob
