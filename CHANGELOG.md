@@ -42,7 +42,7 @@ audit and remain open for a follow-up pass.
   from their start) and writes a local zip with the same members: real rows
   up to there, zeros after, and a tag table rebuilt with the GCPs from the
   annotation's geolocation grid. `SLCExtractor`, ESD and pair formation read
-  it like a full download. About 0.8 GB per Vienna date instead of 4.9 GB.
+  it like a full download. On Vienna, 0.96 GB per date instead of 4.9 GB, with an identical interferogram.
   `burst_subset_info` tells a burst subset from a full scene.
 - **From SBAS to reportable maps (`insar.results`)** —
   `select_reference_area` (a square of stable, well-measured ground chosen
