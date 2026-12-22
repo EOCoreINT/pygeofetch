@@ -32,6 +32,19 @@ audit and remain open for a follow-up pass.
 ```
 
 ### Added
+- **Stack jobs (`insar.stack_job`, `pygeofetch job init|run|status`)** —
+  a YAML job file (AOI, dates, track, sub-swaths, pair rules, grid) and a
+  resumable runner that goes from the search to every pair on the common
+  lon/lat grid, with the same calls and order as the Vienna case-study
+  notebook (search and preflight, DEM, burst-only or full downloads and
+  precise orbits, burst synchronisation, crops of every sub-swath, pair
+  planning, interferograms, merge and binning). Each step is recorded in
+  `job_state.json`; a stopped run resumes, and a new machine resumes from
+  the output's copy. Results (`search.csv`, `burst_sync_pairs.csv`,
+  `pairs.csv`, the binned pairs) go to a folder or `s3://bucket/prefix`
+  (boto3). With `keep_zips: false` a scene the job downloaded is deleted
+  once all its pairs are formed; scenes it did not download are never
+  deleted.
 - **Burst-only Sentinel-1 downloads (`insar.burst_access`)** —
   `plan_scene_bursts` reads only a scene's annotation from the ASF zip
   (range requests, the stored Earthdata login) and works out, with the
