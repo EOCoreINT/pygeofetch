@@ -121,6 +121,18 @@ audit and remain open for a follow-up pass.
   NMAD 2.4 mm/yr, 89% within +-5 mm/yr.
 
 ### Fixed
+- **ESD ambiguity: no longer chosen from a flat coherence scan
+  (`InterferogramGenerator`, `esd_ambiguity_scan="auto"`)** — with a
+  geometry-only first stage (the `orbit_dem` default) every TOPS pair ran
+  the coherence scan, which takes the argmax of a nearly flat curve. On the
+  Vienna stack (track 73, 2023) it chose k = +1 for 2023-09-17→10-11 and
+  2023-12-10→12-22 on coherence differences of 0.06 % and 0.015 %, adding
+  0.102 px of azimuth shift: a phase ramp through every IW1 burst that
+  broke their four triplets (closure 1.66 rad). Now a geometry-only first
+  stage from precise orbits (POEORB, ~5 cm) keeps k = 0 without a scan,
+  and when the scan runs it moves off k = 0 only if the coherence peaks on
+  a whole number of ambiguities (within 0.25; a peak between two is
+  coherence bias, logged). The two pairs re-formed: closure 0.11–0.17 rad.
 - **Sentinel-1 orbit lookup missed scenes acquired on the 1st of a
   month** — `fetch_orbit_file` / `get_orbit` listed only the ESA STEP
   folder for the acquisition's own month, but ESA files each orbit under

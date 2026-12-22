@@ -41,7 +41,7 @@ import logging
 import warnings
 from dataclasses import dataclass, field
 from pathlib import Path
-from typing import Any, Dict, Optional, Union
+from typing import Any, Dict, Optional, Tuple, Union
 
 from pygeofetch.insar.annotation import SwathTiming
 from pygeofetch.insar.errors import (
@@ -751,6 +751,30 @@ class InterferogramResult:
         return mv.show()
 
 
+ESD_PEAK_TOLERANCE = 0.25  # a genuine k-ambiguity misregistration puts the coherence peak within this of k
+
+
+def _choose_esd_ambiguity(scan: Dict[int, float]) -> Tuple[int, Optional[float]]:
+    """The whole number of ESD ambiguities to add, from the coherence scan ``{k: coherence}``, and where it peaks.
+
+    ESD has already removed the fractional misregistration, so a real error of k ambiguities puts the coherence
+    peak on k. The peak is located by a parabola through the best k and its neighbours; k is accepted only if that
+    peak lies within :data:`ESD_PEAK_TOLERANCE` of it. A peak between two whole numbers is a bias of the coherence
+    (it is never a misregistration ESD left), and k = 0 is kept. Returns ``(k, peak)``; ``peak`` is None at the
+    ends of the scan.
+    """
+    ks = sorted(scan)
+    k_best = max(ks, key=lambda k: scan[k])
+    if k_best - 1 not in scan or k_best + 1 not in scan:
+        return int(k_best), None
+    a, b, c = scan[k_best - 1], scan[k_best], scan[k_best + 1]
+    den = a - 2 * b + c
+    peak = float(k_best) if den >= 0 else k_best + 0.5 * (a - c) / den
+    if k_best != 0 and abs(peak - k_best) > ESD_PEAK_TOLERANCE:
+        return 0, peak
+    return int(k_best), peak
+
+
 class InterferogramGenerator:
     """
     Generate interferograms from co-registered Sentinel-1 SLC pairs.
@@ -793,8 +817,9 @@ class InterferogramGenerator:
                            TOPS pairs only (default True).
         esd_ambiguity_scan: How to pick the whole number of ESD ambiguities (~0.11 px each) that ESD cannot see:
                            "auto" (default) keeps k = 0 when cross-correlation pins the first-stage offset to
-                           better than half an ambiguity and runs the coherence scan otherwise; "always" or
-                           "never" force it.
+                           better than half an ambiguity, or when it comes from geometry with precise (POEORB)
+                           orbits, and runs the coherence scan otherwise; "always" or "never" force it. The scan
+                           moves off k = 0 only when the coherence peaks on a whole number of ambiguities.
         use_gpu:           Use CuPy GPU acceleration if available.
         memory_guard:      "warn" (default) | "raise" | "off". Compares the estimated peak memory of a pair with the
                            available memory before the SLCs are read; "raise" stops with MemoryError instead of
@@ -4056,6 +4081,14 @@ class InterferogramGenerator:
                     "coreg_mode": coreg_quality.mode,
                     "coreg_n": coreg_quality.n_gcps_final,
                     "coreg_rms_px": coreg_quality.fitted_rms_mean(),
+                    # precise orbits (POEORB, ~5 cm) pin a geometry-only azimuth offset far inside an ambiguity
+                    "orbits_precise": all(
+                        "POEORB" in Path(str(f)).name.upper()
+                        for f in (reference_orbit_file, secondary_orbit_file)
+                        if f is not None
+                    )
+                    and reference_orbit_file is not None
+                    and secondary_orbit_file is not None,
                 }
             return resampled, coreg_metadata
 
@@ -4417,6 +4450,11 @@ class InterferogramGenerator:
         cross-correlation supports the fit and RMS / sqrt(n) < ambiguity / 2, and scans only otherwise
         (geometry-only first stage, or too few / too noisy cross-correlation points). On the full Mexico City
         stack the scan also chose k = +1 and +2 for pairs just above an ambiguity/4 limit.
+
+        A geometry-only first stage from precise orbits (POEORB, ~5 cm, i.e. a few thousandths of a pixel along
+        track) also keeps k = 0: on a Vienna Sentinel-1 stack (track 73, 2023) the scan picked k = +1 for two such
+        pairs on coherence differences of 0.06 % and 0.015 %, which broke their triplet closure (1.3 rad, a phase
+        ramp through every burst) while every ESD estimate in the stack was within +-0.009 px.
         """
         policy = getattr(self, "_esd_ambiguity_scan", "auto")
         if policy == "always":
@@ -4429,6 +4467,11 @@ class InterferogramGenerator:
             ctx.get("coreg_n"),
             ctx.get("coreg_rms_px"),
         )
+        if mode == "geometry_only" and ctx.get("orbits_precise"):
+            return False, (
+                "geometry-only first stage from precise orbits (POEORB, ~5 cm): the azimuth offset is pinned far "
+                f"inside half an ambiguity ({ambiguity_px / 2:.3f} px)"
+            )
         if mode in (None, "geometry_only") or not n or rms is None:
             return True, f"first stage without cross-correlation support (mode {mode})"
         sigma = float(rms) / max(float(n), 1.0) ** 0.5
@@ -4517,12 +4560,20 @@ class InterferogramGenerator:
                 break
         ks = sorted(cache)
         scores = [cache[k] for k in ks]
+        k_best, peak = _choose_esd_ambiguity(cache)
         info = {
             "ambiguity_px": float(ambiguity_px),
             "k": int(k_best),
             "coherence_scan": {int(k): round(float(cache[k]), 5) for k in ks},
+            "peak_k": None if peak is None else round(float(peak), 3),
             "at_scan_edge": abs(k_best) >= k_limit,
         }
+        if k_best == 0 and peak is not None and abs(peak) > ESD_PEAK_TOLERANCE:
+            logger.warning(
+                "ESD ambiguity scan: the coherence peaks between ambiguities (at k = %+.2f), not on one: "
+                "coherence bias, not a misregistration; k = 0 kept",
+                peak,
+            )
         logger.info(
             "ESD ambiguity scan (coherence for k = %d..%d ambiguities of %.4f px): %s -> k = %+d",
             ks[0],
