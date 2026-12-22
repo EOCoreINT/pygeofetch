@@ -119,6 +119,15 @@ audit and remain open for a follow-up pass.
   pixel's velocity from the scatter of its time series around the line;
   masking pixels above 3 mm/yr takes the Vienna agreement with EGMS to
   NMAD 2.4 mm/yr, 89% within +-5 mm/yr.
+- **Signed perpendicular baseline
+  (`insar.geolocation.signed_perpendicular_baseline`)**: the Kampes/Hanssen
+  convention. The baseline is projected onto `l_hat x v_hat`, which is
+  perpendicular to the line of sight and the flight direction. It is
+  positive when the secondary sees the point at a larger look angle than
+  the reference. Swap the dates and the sign flips. Per-date baselines now
+  add up: B(a,c) = B(a,b) + B(b,c). `perpendicular_baseline` still returns
+  the unsigned magnitude, so reference selection and preflight are
+  unchanged.
 
 ### Fixed
 - **Multilooked interferogram profiles now match their output grid** —
@@ -260,6 +269,14 @@ audit and remain open for a follow-up pass.
   narrowly for what it actually accepts at runtime), also fixed.
 
 ### Changed
+- **`InterferogramResult.perpendicular_baseline_m` is now signed**, from
+  both the orbit-only path and the burst-sync / geometry-nodes path. It was
+  `abs()` before. A Vienna Sentinel-1 stack (track 73) stored
+  01-20→02-01 as +88 m where it should be −88 m. Per-date baselines built
+  from those values followed time (r = 0.99), so a DEM-error fit against
+  them removed real velocity. Code that ranks or thresholds pairs by
+  baseline must use `abs()`. `build_sbas_network`'s pair cost now does.
+  Results saved before this change carry unsigned values.
 - **Orbit and annotation metadata parsed once per file** —
   `parse_orbit_file`, `parse_slc_geometry` and `parse_burst_info` cache
   their result in memory, keyed by the file's path, size and

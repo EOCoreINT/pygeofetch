@@ -724,9 +724,9 @@ def perpendicular_baseline(
 
     Returns:
         Perpendicular baseline in metres (unsigned magnitude -- sufficient
-        for ranking/minimizing purposes; sign convention requires an
-        additional flight-direction cross product this function does not
-        need for that use case).
+        for ranking/minimizing purposes). For the signed value, which DEM-error
+        fits and per-date baselines need, use
+        :func:`signed_perpendicular_baseline`.
     """
     baseline = tuple(sat_pos_sec[i] - sat_pos_ref[i] for i in range(3))
     los = tuple(sat_pos_ref[i] - ground_point[i] for i in range(3))
@@ -741,6 +741,88 @@ def perpendicular_baseline(
     b_parallel = sum(baseline[i] * los_hat[i] for i in range(3))
     b_perp_sq = baseline_mag**2 - b_parallel**2
     return math.sqrt(max(0.0, b_perp_sq))
+
+
+def signed_perpendicular_baseline(
+    sat_pos_ref: Tuple[float, float, float],
+    sat_pos_sec: Tuple[float, float, float],
+    ground_point: Tuple[float, float, float],
+    sat_vel_ref: Tuple[float, float, float],
+    look_side: str = "right",
+) -> float:
+    """
+    Signed perpendicular baseline (m) of a pair at one ground point.
+
+    Use this when the sign matters, for example to fit a DEM error against
+    B_perp in an SBAS time series. Use :func:`perpendicular_baseline` to rank
+    pairs. With unsigned values the per-date baselines of a stack do not add
+    up, so B(a,c) = B(a,b) + B(b,c) fails.
+
+    Convention (Kampes, Hanssen & Perski 2003; DORIS): the baseline
+    ``B = sec - ref`` is projected onto the unit vector that is perpendicular
+    both to the reference line of sight and to the reference flight direction.
+    That vector points away from the look direction, toward a larger look
+    angle. For a right-looking SAR it is ``l_hat x v_hat``, where ``l_hat``
+    points from the ground point to the reference satellite and ``v_hat`` is
+    the reference flight direction. ``B_perp`` is **positive when the
+    secondary sees the point at a larger look angle than the reference**,
+    that is, when it lies farther out, on the side away from the scene. Swap
+    ref and sec and the sign flips.
+
+    The along-track part of the baseline is left out on purpose: it adds no
+    topographic phase. At each scene's own zero-Doppler time for this ground
+    point the along-track offset is ~0, so ``abs(signed)`` equals
+    :func:`perpendicular_baseline`. With positions taken at scene-centre
+    time the magnitude can be smaller than the unsigned value.
+
+    The convention matches the per-pixel ``GeometryNodes.bperp_m``
+    (``k1 * R * sin(theta) * lambda / 4pi``) of
+    :mod:`pygeofetch.insar.radar_geometry`, so both baseline paths of the
+    interferogram generator give the same sign.
+
+    Args:
+        sat_pos_ref, sat_pos_sec: ECEF satellite positions (m), as for
+                                   :func:`perpendicular_baseline`.
+        ground_point:              ECEF ground point (m).
+        sat_vel_ref:               ECEF velocity of the reference satellite
+                                   (m/s) at the same time as ``sat_pos_ref``
+                                   (the second output of
+                                   :func:`interpolate_orbit_state`).
+        look_side:                 ``"right"`` (Sentinel-1 and most SARs) or
+                                   ``"left"``.
+
+    Returns:
+        Signed perpendicular baseline in metres.
+    """
+    if look_side not in ("right", "left"):
+        raise ValueError(f"look_side must be 'right' or 'left', not {look_side!r}")
+    los = tuple(sat_pos_ref[i] - ground_point[i] for i in range(3))
+    los_mag = math.sqrt(sum(c**2 for c in los))
+    if los_mag < 1.0:
+        raise ValueError(
+            "Degenerate line-of-sight (satellite at ground point) -- check inputs."
+        )
+    l_hat = tuple(c / los_mag for c in los)
+    vel_mag = math.sqrt(sum(c**2 for c in sat_vel_ref))
+    if vel_mag <= 0.0:
+        raise ValueError("Reference velocity is zero -- flight direction undefined.")
+    v_hat = tuple(c / vel_mag for c in sat_vel_ref)
+
+    n = (
+        l_hat[1] * v_hat[2] - l_hat[2] * v_hat[1],
+        l_hat[2] * v_hat[0] - l_hat[0] * v_hat[2],
+        l_hat[0] * v_hat[1] - l_hat[1] * v_hat[0],
+    )
+    n_mag = math.sqrt(sum(c**2 for c in n))
+    if n_mag < 1e-9:
+        raise ValueError(
+            "Line of sight is parallel to the flight direction -- check inputs."
+        )
+    sign = 1.0 if look_side == "right" else -1.0
+    n_hat = tuple(sign * c / n_mag for c in n)
+
+    baseline = tuple(sat_pos_sec[i] - sat_pos_ref[i] for i in range(3))
+    return float(sum(baseline[i] * n_hat[i] for i in range(3)))
 
 
 def select_reference_minimizing_baselines(
