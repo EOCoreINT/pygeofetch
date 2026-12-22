@@ -433,6 +433,7 @@ class InterferogramResult:
     profile: Dict[str, Any]  # rasterio-style profile for georeferencing
     reference_date: Optional[str] = None
     secondary_date: Optional[str] = None
+    # Signed (m): > 0 when the secondary sees the scene at a larger look angle; use abs() to rank.
     perpendicular_baseline_m: Optional[float] = None
     temporal_baseline_days: Optional[int] = None
     esd_azimuth_shift_px: Optional[float] = None
@@ -3290,7 +3291,7 @@ class InterferogramGenerator:
                             quality.flag("dem_coverage_incomplete")
                     _bs = geometry_nodes.summary()
                     baseline_info = {
-                        "perpendicular_baseline_m": abs(_bs["bperp_mean_m"]),
+                        "perpendicular_baseline_m": _bs["bperp_mean_m"],
                         "perpendicular_baseline_source": "geometry_nodes_mean",
                         "perpendicular_baseline_signed_mean_m": _bs["bperp_mean_m"],
                         "perpendicular_baseline_range_m": (
@@ -3536,7 +3537,10 @@ class InterferogramGenerator:
         aoi_bbox,
         dem,
     ) -> Dict[str, Any]:
-        """Perpendicular baseline (m, unsigned) at the zero-Doppler time of one ground point.
+        """Signed perpendicular baseline (m) at the zero-Doppler time of one ground point.
+
+        Sign convention of :func:`~pygeofetch.insar.geolocation.signed_perpendicular_baseline`:
+        positive when the secondary sees the point at a larger look angle than the reference.
 
         The ground point is the AOI centre when ``aoi_bbox`` is given, else the centre of the
         geographic bounds of the cropped SLC, else the DEM centre. Satellite positions come from
@@ -3549,7 +3553,7 @@ class InterferogramGenerator:
             geodetic_to_ecef,
             interpolate_orbit_state,
             parse_orbit_file,
-            perpendicular_baseline,
+            signed_perpendicular_baseline,
         )
 
         lat = lon = None
@@ -3581,6 +3585,7 @@ class InterferogramGenerator:
             )
         gp = geodetic_to_ecef(lat, lon, 0.0)  # type: ignore[arg-type]
         pos = []
+        vel = []
         for safe, orbit, slc in (
             (reference_safe_zip, reference_orbit_file, reference),
             (secondary_safe_zip, secondary_orbit_file, secondary),
@@ -3595,11 +3600,12 @@ class InterferogramGenerator:
                 gp,
                 initial_time_guess=geom.azimuth_time(geom.n_lines / 2),
             )
-            p_sat, _ = interpolate_orbit_state(
+            p_sat, v_sat = interpolate_orbit_state(
                 times, positions, velocities, target_time=tz
             )
             pos.append(p_sat)
-        b = float(perpendicular_baseline(pos[0], pos[1], gp))
+            vel.append(v_sat)
+        b = float(signed_perpendicular_baseline(pos[0], pos[1], gp, vel[0]))
         return {"perpendicular_baseline_m": b, "perpendicular_baseline_source": source}
 
     def _np(self):

@@ -235,7 +235,7 @@ def build_sbas_network(
 
     Algorithm:
       1. Cost each candidate pair as
-         `perpendicular_baseline_m / max(coherence, 0.05)` -- for equal
+         `|perpendicular_baseline_m| / max(coherence, 0.05)` -- for equal
          coherence, prefers shorter baseline (the original, still-valid
          geometric criterion); for equal baseline, strongly prefers
          higher real coherence; a near-zero-coherence pair is costed as
@@ -307,7 +307,8 @@ def build_sbas_network(
         }
 
     def cost(c: PairCandidate) -> float:
-        return c.perpendicular_baseline_m / max(c.coherence, 0.05)
+        # abs(): InterferogramResult.perpendicular_baseline_m is signed; the cost ranks by size.
+        return abs(c.perpendicular_baseline_m) / max(c.coherence, 0.05)
 
     selected_good, selected_bridge, excluded, unconnected_dates, connected = (
         _select_redundant_connected(
