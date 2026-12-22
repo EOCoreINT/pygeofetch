@@ -572,3 +572,55 @@ class AtmosphericCorrector:
         import numpy as np
 
         return np
+
+
+# ---------------------------------------------------------------------------------------------------
+# elevation-correlated delay, fitted on a lon/lat grid
+def smoothing_sigma_px(grid: Any, smooth_m: float = 2000.0):
+    """Gaussian sigma (rows, columns) in cells of a :class:`~pygeofetch.insar.mapgrid.MapGrid` for ``smooth_m`` metres."""
+    import numpy as np
+
+    lat0 = np.radians((grid.bbox[1] + grid.bbox[3]) / 2)
+    return (smooth_m / (grid.dlat * 111_132.0), smooth_m / (grid.dlon * 111_320.0 * np.cos(lat0)))
+
+
+def smooth_valid(field, sigma):
+    """Gaussian low-pass over the valid (finite) cells only: gaps do not pull the result towards 0."""
+    import numpy as np
+    from scipy.ndimage import gaussian_filter
+
+    ok = np.isfinite(field)
+    num = gaussian_filter(np.where(ok, field, 0.0), sigma)
+    den = gaussian_filter(ok.astype(np.float64), sigma)
+    return np.where(ok & (den > 1e-3), num / np.maximum(den, 1e-12), np.nan)
+
+
+def elevation_phase_fit(unwrapped, dem_grid, sigma, min_r2: float = 0.3):
+    """
+    Remove the part of an unwrapped interferogram that follows elevation (water vapour over low ground).
+
+    The phase and the DEM are both low-passed the same way (``sigma`` cells, over valid cells only) so the fit sees
+    the long-wavelength delay, not local motion; the phase is fitted with a line in elevation, and the line is
+    subtracted from the unsmoothed phase only if it explains at least ``min_r2`` of the smoothed phase's variance.
+    This replaces ``AtmosphericCorrector.correct(..., spatial_filter_m=...)`` on lon/lat grids, where that converts
+    the filter size with the cell size in degrees and fits smoothed phase against an unsmoothed DEM.
+
+    Args:
+        unwrapped: (H, W) unwrapped phase, NaN where there is none.
+        dem_grid: (H, W) heights on the same grid.
+        sigma: Gaussian sigma in cells (:func:`smoothing_sigma_px`).
+
+    Returns:
+        ``(corrected, info)``: the corrected phase (NaN where the input is NaN) and ``applied``, ``r_squared``,
+        ``rad_per_100m``.
+    """
+    import numpy as np
+
+    ok = np.isfinite(unwrapped) & np.isfinite(dem_grid)
+    ps, hs = smooth_valid(np.where(ok, unwrapped, np.nan), sigma), smooth_valid(np.where(ok, dem_grid, np.nan), sigma)
+    use = np.isfinite(ps) & np.isfinite(hs)
+    slope, intercept = np.polyfit(hs[use], ps[use], 1)
+    r2 = 1 - np.sum((ps[use] - (slope * hs[use] + intercept)) ** 2) / np.sum((ps[use] - ps[use].mean()) ** 2)
+    applied = bool(r2 >= min_r2)
+    corrected = np.where(np.isfinite(unwrapped), unwrapped - (slope * dem_grid + intercept if applied else 0.0), np.nan)
+    return corrected, dict(applied=applied, r_squared=round(float(r2), 3), rad_per_100m=round(float(100 * slope), 3))

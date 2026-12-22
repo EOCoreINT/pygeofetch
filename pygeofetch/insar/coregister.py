@@ -86,7 +86,46 @@ class CoregistrationQuality:
     mode: Optional[str] = None
     n_geometry_points: Optional[int] = None
 
+    @property
+    def has_residual_fit(self) -> bool:
+        """True when cross-correlation GCPs survived the fit, so the RMS / residual numbers measure something.
+
+        False for a geometry-only field (no GCPs were offered) and for a fit whose GCPs were all rejected: the
+        residual fields are then NaN and must not be read as a 0 px registration error.
+        """
+        return self.n_gcps_final > 0
+
+    def fitted_rms_mean(self) -> Optional[float]:
+        """rms_mean when a residual fit exists, else None (for metadata and quality gates)."""
+        return float(self.rms_mean) if self.has_residual_fit else None
+
     def log_summary(self, level: int = logging.INFO) -> None:
+        if not self.has_residual_fit:
+            geom = (
+                f" from {self.n_geometry_points} orbit/DEM points"
+                if self.n_geometry_points is not None
+                else ""
+            )
+            if self.n_gcps_initial == 0:
+                why = (
+                    "no cross-correlation GCPs were available, so the field is "
+                    "orbit/DEM geometry only and no residual can be measured"
+                )
+            else:
+                why = (
+                    f"all {self.n_gcps_initial} cross-correlation GCPs were rejected "
+                    f"after {self.iterations_used} outlier-rejection iteration(s); "
+                    "no residual warp was fitted"
+                )
+            logger.log(
+                level,
+                "Coregistration quality: %s%s (degree-%d); %s",
+                self.mode or "fit",
+                geom,
+                self.degree,
+                why,
+            )
+            return
         coh_part = (
             f", mean fine-registration coherence {self.mean_coherence:.3f}"
             if self.mean_coherence is not None
@@ -125,16 +164,21 @@ class CoregistrationQuality:
         return self.n_gcps_final >= min_gcps and self.rms_mean <= max_rms_px
 
     def to_dict(self) -> dict:
+        fit = self.has_residual_fit
+
+        def _r(v):
+            return v if fit else None  # no residual fit: None, not NaN or a fake 0
+
         return {
             "n_gcps_initial": self.n_gcps_initial,
             "n_gcps_final": self.n_gcps_final,
             "n_gcps_rejected": self.n_gcps_rejected,
-            "rms_mean": self.rms_mean,
-            "rms_std": self.rms_std,
-            "row_residual_mean": self.row_residual_mean,
-            "row_residual_std": self.row_residual_std,
-            "col_residual_mean": self.col_residual_mean,
-            "col_residual_std": self.col_residual_std,
+            "rms_mean": _r(self.rms_mean),
+            "rms_std": _r(self.rms_std),
+            "row_residual_mean": _r(self.row_residual_mean),
+            "row_residual_std": _r(self.row_residual_std),
+            "col_residual_mean": _r(self.col_residual_mean),
+            "col_residual_std": _r(self.col_residual_std),
             "iterations_used": self.iterations_used,
             "degree": self.degree,
             "mean_coherence": self.mean_coherence,
@@ -561,7 +605,8 @@ def compute_offset_field_from_dem(
     if n_out_of_bounds > 0:
         logger.info(
             "DEM-driven offset field: %d/%d points solved successfully "
-            "(%d fell outside the actual SLC extent%s, %d raised a real error)",
+            "(%d fell outside this SLC's extent and were left out, as expected where the "
+            "sampled area reaches past the sub-swath%s; %d raised a real error)",
             len(grid_rows),
             n_total,
             n_out_of_bounds,
@@ -1412,12 +1457,13 @@ def fit_geometry_first_offsets(
             n_gcps_initial=n_xc,
             n_gcps_final=0,
             n_gcps_rejected=n_xc,
-            rms_mean=0.0,
-            rms_std=0.0,
-            row_residual_mean=0.0,
-            row_residual_std=0.0,
-            col_residual_mean=0.0,
-            col_residual_std=0.0,
+            # nothing was fitted: NaN, so no caller can read a 0 px error into it
+            rms_mean=float("nan"),
+            rms_std=float("nan"),
+            row_residual_mean=float("nan"),
+            row_residual_std=float("nan"),
+            col_residual_mean=float("nan"),
+            col_residual_std=float("nan"),
             per_point_rms=[],
             iterations_used=iterations_used,
             degree=deg,
@@ -1435,7 +1481,11 @@ def fit_geometry_first_offsets(
         (
             f", residual RMS {quality.rms_mean:.3f} px"
             if n_support
-            else " (image content did not constrain it)"
+            else (
+                " (no cross-correlation points were available; image content did not constrain it)"
+                if n_xc == 0
+                else f" (all {n_xc} were rejected as outliers; image content did not constrain it)"
+            )
         ),
     )
     return row_fn, col_fn, quality

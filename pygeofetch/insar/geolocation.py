@@ -42,6 +42,8 @@ from datetime import datetime, timedelta
 from pathlib import Path
 from typing import Optional, Tuple, Union
 
+from pygeofetch.insar._file_cache import cached_file_parse
+
 logger = logging.getLogger("pygeofetch.insar.geolocation")
 
 # WGS84 ellipsoid parameters
@@ -50,6 +52,12 @@ WGS84_B = 6356752.314245  # semi-minor axis, metres
 SPEED_OF_LIGHT = 299792458.0  # m/s
 
 
+def _copy_orbit(v):
+    # times, positions, velocities: fresh lists of immutable items (a deepcopy is ~100x slower)
+    return list(v[0]), list(v[1]), list(v[2])
+
+
+@cached_file_parse(copier=_copy_orbit)
 def parse_orbit_file(eof_path: Union[str, Path]):
     """
     Parse a real ESA .EOF precise/restituted orbit file into a time-
@@ -70,6 +78,9 @@ def parse_orbit_file(eof_path: Union[str, Path]):
     Args:
         eof_path: Path to a real .EOF file (from
                  pygeofetch.core.orbits.fetch_orbit_file()).
+
+    Parsed once per file and run: later calls with the same (unchanged)
+    file return a copy of the cached state vectors.
 
     Returns:
         (times, positions, velocities): times is a list of naive UTC

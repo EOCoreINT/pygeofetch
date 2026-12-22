@@ -32,6 +32,70 @@ audit and remain open for a follow-up pass.
 ```
 
 ### Added
+- **Stack jobs (`insar.stack_job`, `pygeofetch job init|run|status`)** —
+  a YAML job file (AOI, dates, track, sub-swaths, pair rules, grid) and a
+  resumable runner that goes from the search to every pair on the common
+  lon/lat grid, with the same calls and order as the Vienna case-study
+  notebook (search and preflight, DEM, burst-only or full downloads and
+  precise orbits, burst synchronisation, crops of every sub-swath, pair
+  planning, interferograms, merge and binning). Each step is recorded in
+  `job_state.json`; a stopped run resumes, and a new machine resumes from
+  the output's copy. Results (`search.csv`, `burst_sync_pairs.csv`,
+  `pairs.csv`, the binned pairs) go to a folder or `s3://bucket/prefix`
+  (boto3). With `keep_zips: false` a scene the job downloaded is deleted
+  once all its pairs are formed; scenes it did not download are never
+  deleted.
+- **Burst-only Sentinel-1 downloads (`insar.burst_access`)** —
+  `plan_scene_bursts` reads only a scene's annotation from the ASF zip
+  (range requests, the stored Earthdata login) and works out, with the
+  extractor's own crop window (`insar.extraction.aoi_crop_window`, now a
+  shared function), which bursts of each sub-swath an AOI needs;
+  `fetch_scene_bursts` streams each needed sub-swath image only up to its
+  last needed burst (the images are deflate-compressed, so they are read
+  from their start) and writes a local zip with the same members: real rows
+  up to there, zeros after, and a tag table rebuilt with the GCPs from the
+  annotation's geolocation grid. `SLCExtractor`, ESD and pair formation read
+  it like a full download. On Vienna, 0.96 GB per date instead of 4.9 GB, with an identical interferogram.
+  `burst_subset_info` tells a burst subset from a full scene.
+- **From SBAS to reportable maps (`insar.results`)** —
+  `select_reference_area` (a square of stable, well-measured ground chosen
+  from the study's own data) and `rereference` (every date measured against
+  its mean), `quality_mask` (velocity uncertainty and isolated cells),
+  `map_datum`, `los_to_vertical` with per-cell incidence, `fastest_sites`
+  (candidates with a sparse-coverage flag), `vertical_history`,
+  `classify_motion` with `MOTION_CLASSES`, and `robust_scatter`. Moved out of
+  the Vienna case-study notebook; they reproduce its numbers exactly.
+- **Pipeline helpers for multi-sub-swath SBAS** —
+  `insar.stack_selection.plan_synchronized_pairs` (pairs within a span whose
+  bursts are synchronised, a split network joined with the best-synchronised
+  bridge pairs); in `insar.mapgrid`, `masked_pixels`, `merge_pixels`,
+  `swath_coverage`, `seam_offset` (do two sub-swaths agree where they
+  overlap) and `save_binned` / `load_binned`; in `insar.atmosphere`,
+  `elevation_phase_fit` with `smooth_valid` and `smoothing_sigma_px` (the
+  elevation-correlated delay fitted on a lon/lat grid, phase and DEM smoothed
+  alike). Reproduce the Vienna notebook's pairs, seam checks and atmospheric
+  correction exactly.
+- **Figures of a ground-motion study (`viz.ground_motion`)** — one function per
+  figure, each returning a `ReportFigure` (figure, name, caption) that
+  `RunRecord.save_fig` numbers and saves: `study_area`, `orbit_and_bursts`
+  (with `viewing_geometry`: heading, look direction, ground track),
+  `acquisitions_and_baselines`, `subswath_merge`, `interferograms`,
+  `closure`, `closure_mask`, `vertical_velocity`, `ground_motion_map`
+  (classes on a street basemap, suspect sites marked) and `egms_comparison`.
+  Redrawn from the Vienna notebook's results, all 11 figures are identical
+  to the notebook's, pixel for pixel.
+- **EGMS benchmark (`insar.egms`)** — `fetch_egms` (EGMS Explorer download
+  links or a CLMS service key from the keyring; only the L2b of the track and
+  the L3 Up tiles over the area, one release, complete files kept),
+  `load_egms_points` (read from the zips, with EGMS's velocity fitted over the
+  study's own period), `compare_to_egms` (offset, NMAD, share within ±5/±10
+  mm/yr, RMSE, MAE; no correlation, which over stable ground measures noise),
+  `audit_sites` and `site_verdicts`. New optional extra `pygeofetch[egms]`
+  (keyring, cryptography) for the CLMS key. Reproduces the Vienna notebook's
+  points, scores and verdicts exactly.
+- **Reproducible runs (`utils.run_record`)** — `RunRecord` keeps every
+  reported number in `results.json` and saves numbered figures with their
+  captions; `read_raster`, `write_geotiff`, `download_once` and `cached_dem`.
 - **Wrapped triplet closure (`insar.stack_closure`)** — one number per
   stack that exposes pair-specific processing errors (misregistration,
   burst-seam steps) before unwrapping; reproduces the paper's E5
@@ -46,6 +110,15 @@ audit and remain open for a follow-up pass.
   `mask=`: dropped pixels come out NaN, every other pixel is solved as
   before, and a reference pixel the mask drops is refused. Without
   `mask` nothing changes.
+- **`remove_spatial_trends`** (`pygeofetch.insar`) — removes, from every
+  date of an SBAS time series, a ramp (linear or quadratic in x, y) and a
+  term linear in elevation, fitted to the slowly moving cells only and
+  refitted without the cells still moving after each pass. On a Vienna
+  2023 stack it takes the agreement with EGMS from NMAD 4.5 to 3.0 mm/yr.
+- **`velocity_std_error`** (`pygeofetch.insar`) — standard error of each
+  pixel's velocity from the scatter of its time series around the line;
+  masking pixels above 3 mm/yr takes the Vienna agreement with EGMS to
+  NMAD 2.4 mm/yr, 89% within +-5 mm/yr.
 
 ### Fixed
 - **Multilooked interferogram profiles now match their output grid** —
@@ -54,6 +127,88 @@ audit and remain open for a follow-up pass.
   `height`/`width`, so saved GeoTIFFs and pixel/coordinate round trips refer to
   the multilooked grid instead of the native one (#9). The pre-look transform
   is kept in `result.metadata["native_profile_transform"]`.
+- **ESD ambiguity: no longer chosen from a flat coherence scan
+  (`InterferogramGenerator`, `esd_ambiguity_scan="auto"`)** — with a
+  geometry-only first stage (the `orbit_dem` default) every TOPS pair ran
+  the coherence scan, which takes the argmax of a nearly flat curve. On the
+  Vienna stack (track 73, 2023) it chose k = +1 for 2023-09-17→10-11 and
+  2023-12-10→12-22 on coherence differences of 0.06 % and 0.015 %, adding
+  0.102 px of azimuth shift: a phase ramp through every IW1 burst that
+  broke their four triplets (closure 1.66 rad). Now a geometry-only first
+  stage from precise orbits (POEORB, ~5 cm) keeps k = 0 without a scan,
+  and when the scan runs it moves off k = 0 only if the coherence peaks on
+  a whole number of ambiguities (within 0.25; a peak between two is
+  coherence bias, logged). The two pairs re-formed: closure 0.11–0.17 rad.
+- **Sentinel-1 orbit lookup missed scenes acquired on the 1st of a
+  month** — `fetch_orbit_file` / `get_orbit` listed only the ESA STEP
+  folder for the acquisition's own month, but ESA files each orbit under
+  the month its validity window *starts*. A POEORB starts at 22:59:42 the
+  day before, so every scene on the 1st has its precise orbit in the
+  previous month's folder and the lookup returned nothing (seen on real
+  data: S1A 2023-02-01 and 2023-06-01 were silently dropped from a
+  30-date stack). The lookup now also searches the previous month's
+  folder for scenes within two days of a month start, for POEORB and
+  RESORB alike, and does so even when the own-month folder is not
+  published yet.
+- **ESD dropped pairs whose crop edge cut a burst overlap** —
+  `estimate_esd_shift_per_burst_overlap` bounds-checked an overlap's
+  backward-look (burst *i*) and forward-look (burst *i+1*) rows
+  separately, so an AOI crop that cut one copy of the overlap gave e.g.
+  `(171, 4994)` against `(167, 4994)` and a broadcast error; the pair was
+  then not formed (seen on IW2 of a Vienna 2023 stack). Rows are now
+  paired line by line by ground time, keeping only lines whose two looks
+  are both inside the array (a WARNING names the sub-swath, pair,
+  overlap and line counts). The block ESD shares the same helper.
+  Reference and secondary arrays of different shapes now raise a clear
+  `ValueError`.
+- **Geometry-only coregistration reported a fake 0 px residual** — with
+  no supporting cross-correlation GCPs, `CoregistrationQuality` carried
+  `RMS mean 0.000 px` and the pair metadata `rms_mean_px = 0.0`. The
+  residual fields are now NaN (`None` in `to_dict()` and pair metadata),
+  `has_residual_fit` / `fitted_rms_mean()` say whether a residual
+  exists, and the logs distinguish "no GCPs were available
+  (geometry_only)" from "all N GCPs were rejected". The "Real
+  orbit-based coregistration applied" line no longer mixes orbit/DEM
+  points with GCP counts.
+
+- **SBAS inversion took ~15 minutes per pass on a real stack** —
+  `_invert_native` and `invert_weighted` solve pixels in groups that
+  share a valid-pair pattern, and with tens of pairs nearly every pixel
+  has its own (61,650 groups for 43 pairs on a 372 x 495 grid). Each
+  group indexed the pair axis first (`stack[pairs][:, rows, cols]`),
+  copying the whole stack per group; `invert()` with DEM-error
+  correction runs three such passes (~45 min on a Vienna 2023 stack).
+  The group's pixels are now picked first, and the groups come from one
+  sort instead of one full-grid comparison each. Results are
+  bit-identical.
+- **SBAS solved pixels whose pair network splits** — pairs below the
+  coherence threshold are dropped pixel by pixel, and a pixel was solved
+  whenever enough pairs were left, even when they no longer linked every
+  date. The offset between the two groups of dates is then arbitrary, and
+  it came out as a step of tens to hundreds of mm. On a Vienna 2023 stack
+  all five "fastest-subsiding" sites (-130 to -220 mm/yr LOS, where EGMS
+  sees stable ground) were such pixels. `invert()` and `invert_weighted()`
+  now leave them out (NaN) and report the count in
+  `metadata["n_pixels_split_network"]`.
+- **The unwrapping-error correction never corrected anything** — it
+  wrapped the closure phase into +-pi before counting cycles, so the count
+  always rounded to 0. It now references each pair to the reference pixel
+  (removing SNAPHU's per-pair 2*pi constant), counts cycles from the
+  unwrapped closure, and corrects only where the closure is within pi/2 of
+  a whole number of cycles.
+- **The DEM-error correction distorted the result** — it regressed the
+  inversion's residuals on B_perp, but the DEM term closes around every
+  triangle and is already taken up by the inversion, so it only spread
+  noise and unwrapping errors (a +-15 mm/yr ramp on the Vienna map); it was
+  applied in some pairs of a pixel and not in others, and wrote NaN into
+  pairs. It is now fitted on the time series (d = c + v t + gamma
+  B_perp(t), Fattahi & Amelung 2013) and skipped, with a warning and the
+  reason in `metadata["dem_error"]`, when the pair baselines are not
+  differences of per-date baselines (the unsigned |B_perp| that
+  `geolocation.perpendicular_baseline` returns) or follow time too closely
+  to separate from the velocity. On the Vienna stack the three fixes take
+  the agreement with EGMS from NMAD 7.7 to 4.5 mm/yr and the share within
+  +-5 mm/yr from 49% to 68%.
 - **Pipeline `process`/`export` steps were stub implementations** —
   logged a message and returned `{"status": "stub"}` without doing
   any real work. Both now delegate to real, tested logic: `process`
@@ -103,6 +258,17 @@ audit and remain open for a follow-up pass.
   matplotlib type stubs). Fixing the deprecated call unmasked one
   further latent type mismatch (`classification_colors` typed too
   narrowly for what it actually accepts at runtime), also fixed.
+
+### Changed
+- **Orbit and annotation metadata parsed once per file** —
+  `parse_orbit_file`, `parse_slc_geometry` and `parse_burst_info` cache
+  their result in memory, keyed by the file's path, size and
+  modification time and by the arguments (sub-swath), so a stack no
+  longer re-parses each `.EOF` and SAFE annotation for every pair, step
+  and sub-swath. Callers get a copy; streams are not cached.
+  `pygeofetch.insar._file_cache.clear_metadata_cache()` empties it.
+  Annotation log lines now name the sub-swath, e.g. `Parsed real burst
+  metadata (IW2) from ...`.
 
 ### Added
 - **New: optical data validation and preflight system**

@@ -96,6 +96,14 @@ insar = [
     "xarray>=2024.1",
 ]
 
+# EGMS benchmark (pygeofetch.insar.egms): reading products needs only pandas,
+# pyproj and rasterio (the geo extra); these two are for the CLMS service key
+# (kept in the system keyring, signed with RS256).
+egms = [
+    "keyring>=24",
+    "cryptography>=42",
+]
+
 # Tier 4c: SAR processing (heavy — requires SNAP)
 ost = [
     # REAL BUG FIXED: this was pinned ">=3.0", a version that has never
@@ -223,7 +231,7 @@ insar-full = [
 # viz-3d above) and sarxarray (see sar above, no Python 3.9 release) are
 # deliberately excluded; add them explicitly if you need them.
 full = [
-    "pygeofetch[geo,processor,insar,viz,cloud,notebook,schedule]",
+    "pygeofetch[geo,processor,insar,egms,viz,cloud,notebook,schedule]",
 ]
 # Legacy alias
 all = ["pygeofetch[full]"]
