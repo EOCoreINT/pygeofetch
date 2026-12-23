@@ -294,14 +294,10 @@ def save_binned(
         return None
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    np.savez_compressed(
-        path,
-        **{
-            f"{a}_{b}__{f}": v[f]
-            for (a, b), v in binned.items()
-            for f in _BINNED_FIELDS
-        },
-    )
+    arrays: Dict[str, Any] = {
+        f"{a}_{b}__{f}": v[f] for (a, b), v in binned.items() for f in _BINNED_FIELDS
+    }
+    np.savez_compressed(path, **arrays)
     return path
 
 

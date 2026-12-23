@@ -156,7 +156,7 @@ def clms_access_token(service_key: Mapping, client, retries: int = 5) -> str:
     """CLMS service key -> signed RS256 assertion -> one-hour access token (OAuth2 JWT-bearer grant)."""
     try:
         from cryptography.hazmat.primitives import hashes, serialization
-        from cryptography.hazmat.primitives.asymmetric import padding
+        from cryptography.hazmat.primitives.asymmetric import padding, rsa
     except ImportError as exc:
         raise ImportError(
             'a CLMS service key needs cryptography: pip install "pygeofetch[egms]"'
@@ -173,6 +173,10 @@ def clms_access_token(service_key: Mapping, client, retries: int = 5) -> str:
     key = serialization.load_pem_private_key(
         service_key["private_key"].encode(), password=None
     )
+    if not isinstance(key, rsa.RSAPrivateKey):
+        raise ValueError(
+            "the CLMS service key's private_key is not an RSA key (RS256 needs one)"
+        )
     assertion = f"{signing_input}.{_b64url(key.sign(signing_input.encode(), padding.PKCS1v15(), hashes.SHA256()))}"
     for attempt in range(retries):  # the CLMS login service is often busy: retry on 5xx
         r = client.post(

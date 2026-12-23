@@ -325,15 +325,15 @@ def fastest_sites(
     order = np.argsort(np.nan_to_num(smooth, nan=np.inf), axis=None)
     spots: List[Tuple[int, int]] = []
     for flat in order:
-        r, c = np.unravel_index(flat, smooth.shape)
+        fr, fc = np.unravel_index(flat, smooth.shape)
         if (
-            not np.isfinite(smooth[r, c])
-            or smooth[r, c] > max_rate_mm_yr
+            not np.isfinite(smooth[fr, fc])
+            or smooth[fr, fc] > max_rate_mm_yr
             or len(spots) == n
         ):
             break
-        if all(np.hypot(r - r0, c - c0) > min_separation_cells for r0, c0 in spots):
-            spots.append((int(r), int(c)))
+        if all(np.hypot(fr - r0, fc - c0) > min_separation_cells for r0, c0 in spots):
+            spots.append((int(fr), int(fc)))
     h = window // 2
     rows = []
     for r, c in spots:
