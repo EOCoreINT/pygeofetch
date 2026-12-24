@@ -7,7 +7,7 @@
 [![PyPI version](https://badge.fury.io/py/pygeofetch.svg)](https://pypi.org/project/pygeofetch/)
 [![Python Versions](https://img.shields.io/pypi/pyversions/pygeofetch.svg)](https://pypi.org/project/pygeofetch/)
 [![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.22087230.svg)](https://doi.org/10.5281/zenodo.22087230)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.22086779.svg)](https://doi.org/10.5281/zenodo.22086779)
 [![Tests](https://github.com/EOCoreINT/pygeofetch/actions/workflows/tests.yml/badge.svg)](https://github.com/EOCoreINT/pygeofetch/actions/workflows/tests.yml)
 [![codecov](https://codecov.io/gh/appiahkubis14/pygeofetch/graph/badge.svg?token=2PS2A2VZL6)](https://codecov.io/gh/appiahkubis14/pygeofetch)
 
@@ -199,8 +199,8 @@ Built-in templates: `ndvi` · `change_detection` · `flood_map` · `urban_mappin
   year      = {2026},
   publisher = {Zenodo},
   version   = {2.7.4.4},
-  doi       = {10.5281/zenodo.22087230},
-  url       = {https://doi.org/10.5281/zenodo.22087230}
+  doi       = {10.5281/zenodo.22086779},
+  url       = {https://doi.org/10.5281/zenodo.22086779}
 }
 ```
 
