@@ -11,7 +11,7 @@ one is fixed, remove it here and note it in the [changelog](../project/changelog
 | Search | [`--on-provider-failure`](#on-provider-failure-has-no-effect) | `abort` and `retry` do nothing |
 | Download | [`extract_archives` and archives](#archives-are-not-extracted-by-extract-archives) | Option has no effect |
 | Download | [Checksum verification](#checksum-verification-is-advisory) | Mismatch is logged, not retried |
-| Install | [Undeclared dependencies](#undeclared-dependencies) | `import pygeofetch` fails after `pip install pygeofetch` 2.7.3.8 (needs shapely) |
+| Install | [Undeclared dependencies](#undeclared-dependencies) | `import pygeofetch` fails after `pip install pygeofetch` 2.7.3.8 (needs shapely); fixed in 2.7.4.4 |
 | Providers | [Registered but unusable](#registered-but-unusable-providers) | Two providers cannot return data |
 | CLI | [`monitor` is not registered](#monitor-command-group-is-not-registered) | `pygeofetch monitor` does not exist |
 
@@ -75,7 +75,7 @@ Check `result.checksum_verified` and the logs yourself if integrity matters.
 In release 2.7.3.8 on PyPI, `import pygeofetch` fails with `ModuleNotFoundError: No module named 'shapely'`
 after a plain `pip install pygeofetch`: an import meant to load optical validation only when it is
 enabled ran when the package was imported, and `shapely` is only in the `geo` and `insar` extras.
-This is fixed in the source; optical validation (`validate_optical=True`) still needs `shapely`.
+This is fixed in 2.7.4.4; optical validation (`validate_optical=True`) still needs `shapely`.
 
 **Workaround for 2.7.3.8.** `pip install shapely`, or install the `geo` extra.
 

@@ -20,16 +20,17 @@ date, and marked accordingly rather than filled in with invented
 bullet points.
 ```
 
-## [Unreleased] — v2.7.3.8.1
+## [Unreleased]
 
-```{note}
-Not yet published to PyPI. This entry documents work completed and
-verified so far, not a finished/closed release -- several providers
-flagged during this pass (digitalglobe, earth_explorer_additional,
-geoserver_generic, inpe_cbers, isro_bhuvan, jaxa_earth,
-alaska_satellite_facility, maxar_gbdx) still need the same real-API
-audit and remain open for a follow-up pass.
-```
+### Fixed
+- **Multilooked interferogram profiles now match their output grid** —
+  `InterferogramGenerator.process_pair(..., looks_azimuth=..., looks_range=...)`
+  scales `result.profile["transform"]` by the look factors and updates
+  `height`/`width`, so saved GeoTIFFs and pixel/coordinate round trips refer to
+  the multilooked grid instead of the native one (#9). The pre-look transform
+  is kept in `result.metadata["native_profile_transform"]`.
+
+## [2.7.4.4] — 2026-12-22
 
 ### Added
 - **Stack jobs (`insar.stack_job`, `pygeofetch job init|run|status`)** —
@@ -130,12 +131,6 @@ audit and remain open for a follow-up pass.
   unchanged.
 
 ### Fixed
-- **Multilooked interferogram profiles now match their output grid** —
-  `InterferogramGenerator.process_pair(..., looks_azimuth=..., looks_range=...)`
-  scales `result.profile["transform"]` by the look factors and updates
-  `height`/`width`, so saved GeoTIFFs and pixel/coordinate round trips refer to
-  the multilooked grid instead of the native one (#9). The pre-look transform
-  is kept in `result.metadata["native_profile_transform"]`.
 - **ESD ambiguity: no longer chosen from a flat coherence scan
   (`InterferogramGenerator`, `esd_ambiguity_scan="auto"`)** — with a
   geometry-only first stage (the `orbit_dem` default) every TOPS pair ran
