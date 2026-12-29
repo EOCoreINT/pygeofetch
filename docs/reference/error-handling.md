@@ -85,7 +85,8 @@ continues a partial file across retries with an HTTP `Range` request. See
 
 **Integrity.** After each download the file is checked for truncation or corruption. A ZIP
 archive is read through completely: a member that fails its CRC check, a corrupt deflate stream
-or a truncated member marks the file as corrupt, so it is downloaded again. With
+or a truncated member marks the file as corrupt, so it is removed and downloaded again (HDF files
+and partial Copernicus files are kept). With
 `verify_checksum=True`, the file is also compared with the checksum **the provider supplied** in
 the asset metadata (MD5 if present, otherwise SHA256). A file that does not match is removed and
 downloaded again; after the last retry the download fails with `error_type="checksum"`. A

@@ -35,6 +35,10 @@ bullet points.
   is downloaded again, and the download fails with `error_type="checksum"` if
   it never matches; with `resume=True` a file already on disk is checked too.
   `checksum_verified` is `None` when nothing could be compared.
+- **A corrupt download is really fetched again** — most providers reuse a
+  file that is already on disk, so every retry after a failed validation
+  returned the same corrupt file and the download failed. The corrupt file is
+  now removed first (one from an earlier run is renamed to `<name>.corrupt`).
 - **`pygeofetch monitor` is available** (#58) — the command group was never
   registered, and `monitor run` searched no provider, so it always reported no
   new dates. It now searches ASF (`--provider`), takes `--relative-orbit`,

@@ -182,24 +182,34 @@ class AdaptiveDownloader:
                     result = result.model_copy(update={"duration_seconds": elapsed})
                 if result.success:
                     # BUG 3: validate file integrity before claiming success
-                    for out_p in result.output_paths or [result.output_path]:
+                    outputs = result.output_paths or [result.output_path]
+                    errors = []
+                    for out_p in outputs:
                         if out_p and out_p.exists():
                             is_valid, err_msg = self._validate_downloaded_file(out_p)
                             if not is_valid:
-                                result = result.model_copy(
-                                    update={
-                                        "status": DownloadStatus.FAILED,
-                                        "error": (
-                                            f"Download appeared complete but"
-                                            f" file validation failed: {err_msg}"
-                                        ),
-                                        "output_path": None,
-                                    }
-                                )
+                                errors.append(err_msg)
                                 logger.warning(
                                     f"File validation failed for {data.id!r}: {err_msg}"
                                 )
-                                break
+                                # Providers reuse a file that is already there,
+                                # so a retry would return the bad one again.
+                                if self._should_discard(out_p, data):
+                                    self._discard_bad_file(out_p, call_started)
+                    if errors:
+                        result = result.model_copy(
+                            update={
+                                "status": DownloadStatus.FAILED,
+                                "error": (
+                                    f"Download appeared complete but"
+                                    f" file validation failed: {'; '.join(errors)}"
+                                ),
+                                "output_path": None,
+                                "output_paths": [
+                                    p for p in outputs if p and p.exists()
+                                ],
+                            }
+                        )
 
                 if result.success and options.verify_checksum:
                     files = result.output_paths or (
@@ -491,8 +501,23 @@ class AdaptiveDownloader:
         return None, ""
 
     @staticmethod
+    def _should_discard(path: Path, data: SatelliteData) -> bool:
+        """Whether a file that failed validation must go before a retry.
+
+        Two kinds stay: HDF files, which also fail when this machine's GDAL has
+        no driver for them, and a partial Copernicus file, which that provider
+        continues from where it stopped.
+        """
+        if path.suffix.lower() in (".hdf", ".h4", ".h5", ".hdf5"):
+            return False
+        if data.provider == "copernicus":
+            sizes = [a.size_bytes for a in data.assets.values() if a.size_bytes]
+            return not sizes or path.stat().st_size >= max(sizes)
+        return True
+
+    @staticmethod
     def _discard_bad_file(path: Path, call_started: float) -> None:
-        """Move a file that failed its checksum out of the way.
+        """Move a corrupt file out of the way.
 
         A file written by this call is deleted. One that was already there is
         renamed to ``<name>.corrupt``, since it may not be ours to delete.
