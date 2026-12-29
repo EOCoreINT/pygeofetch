@@ -8,7 +8,6 @@ one is fixed, remove it here and note it in the [changelog](../project/changelog
 |---|---|---|
 | SAR | [Backends are not wired in](#sar-backends-are-not-wired-in) | `SARProcessor(backend=...)` raises `TypeError` |
 | Configuration | [Settings layer is not applied](#settings-layer-is-not-applied-at-runtime) | Config files and `PYGEOFETCH_*` variables do not change behaviour |
-| Search | [`--on-provider-failure`](#on-provider-failure-has-no-effect) | `abort` and `retry` do nothing |
 | Download | [`extract_archives` and archives](#archives-are-not-extracted-by-extract-archives) | Option has no effect |
 | Install | [Undeclared dependencies](#undeclared-dependencies) | `import pygeofetch` fails after `pip install pygeofetch` 2.7.3.8 (needs shapely); fixed in 2.7.4.4 |
 | Providers | [Registered but unusable](#registered-but-unusable-providers) | Two providers cannot return data |
@@ -45,13 +44,6 @@ engine's `config_path` argument loads a dictionary that nothing reads.
 and always prints `3600`.
 
 **Workaround.** Pass values explicitly. See [Configuration](configuration.md#what-controls-behaviour).
-
-(on-provider-failure-has-no-effect)=
-## `--on-provider-failure` has no effect
-
-`search run --on-provider-failure abort` and `retry` are accepted and stored on `SearchQuery`,
-but `FederatedSearcher` never reads the field. A provider that fails is logged and skipped
-regardless of the value. Implement abort or retry in your own code.
 
 (archives-are-not-extracted-by-extract-archives)=
 ## Archives are not extracted by `extract_archives`

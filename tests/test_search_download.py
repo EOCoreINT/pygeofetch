@@ -9,11 +9,15 @@ from __future__ import annotations
 from unittest.mock import MagicMock, patch
 
 import pytest
+from click.testing import CliRunner
 
+from pygeofetch.cli.main import cli
 from pygeofetch.core.engine import PyGeoFetch
 from pygeofetch.core.searcher import FederatedSearcher
 from pygeofetch.models.download_task import DownloadOptions
 from pygeofetch.models.search_query import BoundingBox, SearchQuery
+from pygeofetch.providers.base import SearchError
+from pygeofetch.utils.retry_handler import CircuitBreakerOpenError
 
 
 @pytest.fixture
@@ -33,6 +37,88 @@ def query():
 
 
 class TestFederatedSearch:
+    @pytest.mark.parametrize("policy, attempts", [("skip", 1), ("retry", 3)])
+    def test_persistent_failure_keeps_other_results(
+        self, query, sample_satellite_data, policy, attempts
+    ):
+        query.on_provider_failure = policy
+        searcher = FederatedSearcher()
+        provider = searcher._get_provider("aws_earth")
+        searcher.cache.set(query, "usgs", [sample_satellite_data])
+        with (
+            patch.object(
+                provider, "search", side_effect=RuntimeError("offline")
+            ) as run,
+            patch("pygeofetch.utils.retry_handler.time.sleep"),
+        ):
+            assert searcher.search(query, ["aws_earth", "usgs"]) == [
+                sample_satellite_data
+            ]
+        assert run.call_count == attempts
+
+    def test_retry_recovers_and_caches_results(self, query, sample_satellite_data):
+        query.on_provider_failure = "retry"
+        searcher = FederatedSearcher()
+        provider = searcher._get_provider("usgs")
+        with (
+            patch.object(
+                provider,
+                "search",
+                side_effect=[TimeoutError(), [sample_satellite_data]],
+            ) as run,
+            patch("pygeofetch.utils.retry_handler.time.sleep"),
+        ):
+            assert searcher.search(query, ["usgs"]) == [sample_satellite_data]
+            assert searcher.search(query, ["usgs"]) == [sample_satellite_data]
+        assert run.call_count == 2
+
+    def test_skip_does_not_retry_after_timeout(self, query):
+        searcher = FederatedSearcher()
+        provider = searcher._get_provider("usgs")
+        with patch.object(provider, "search", side_effect=[TimeoutError(), []]) as run:
+            assert searcher.search(query, ["usgs"]) == []
+        run.assert_called_once()
+
+    def test_abort_names_the_provider_and_preserves_the_cause(self, query):
+        query.on_provider_failure = "abort"
+        searcher = FederatedSearcher()
+        provider = searcher._get_provider("usgs")
+        timeout = TimeoutError()
+        with patch.object(provider, "search", side_effect=[timeout, []]) as run:
+            with pytest.raises(SearchError, match="usgs") as error:
+                searcher.search(query, ["usgs"])
+        assert error.value.__cause__ is timeout
+        run.assert_called_once()
+
+    def test_retry_respects_open_circuit(self, query):
+        query.on_provider_failure = "retry"
+        searcher = FederatedSearcher()
+        with patch.object(
+            searcher, "_search_provider", side_effect=CircuitBreakerOpenError("open")
+        ) as run:
+            assert searcher.search(query, ["usgs"]) == []
+        run.assert_called_once()
+
+    def test_cli_abort_reports_the_failed_provider(self):
+        with patch.object(
+            FederatedSearcher, "_search_provider", side_effect=RuntimeError("offline")
+        ) as run:
+            result = CliRunner().invoke(
+                cli,
+                [
+                    "search",
+                    "run",
+                    "--providers",
+                    "aws_earth",
+                    "--on-provider-failure",
+                    "abort",
+                ],
+            )
+        assert result.exit_code == 1
+        assert "Error: Search failed for aws_earth: offline" in result.output
+        assert "No results found" not in result.output
+        run.assert_called_once()
+
     def test_search_with_no_providers_returns_empty(self, engine, query):
         query.providers = []
         results = engine.search(query, providers=[])

@@ -60,11 +60,6 @@ have since been fixed, with real tests added for each:
   yet individually triaged). See [Testing](testing.md) for the
   full, honest breakdown.
 
-- **`--on-provider-failure` (search) is only partially real** —
-  `abort`/`retry` are accepted and stored on `SearchQuery` but
-  `FederatedSearcher.search()` never reads that field; every provider
-  always runs and any failure is always just logged and skipped. See
-  [Searching Satellite Data](../core-features/search.md).
 - **A real, significant documentation error corrected**: an earlier
   version of [Authentication](../core-features/authentication.md) documented a
   `PYGEOFETCH_{PROVIDER}_{FIELD}` environment-variable credential

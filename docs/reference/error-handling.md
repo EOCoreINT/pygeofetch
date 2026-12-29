@@ -36,14 +36,13 @@ except ProviderError as exc:
     ...   # any other provider failure
 ```
 
-### Search does not raise for a failed provider
+### Search failures
 
-`client.search()` runs providers in parallel. A provider that times out or raises is logged and
-**excluded**, and the results from the other providers are returned. You get an empty list,
-not an exception, if every provider fails. Check the log, or run
-`pygeofetch auth test PROVIDER`, when a search unexpectedly returns nothing. The
-`--on-provider-failure abort` and `retry` values are accepted but have no effect; see
-[Known issues](known-issues.md).
+By default, `client.search()` skips a failed provider and returns results from the others.
+If every provider fails, the result is an empty list. Set `on_provider_failure="abort"`
+on `SearchQuery` to raise a `SearchError` naming the provider, with the original exception
+as its cause. Use `"retry"` for up to two retries with backoff before skipping the provider.
+An open [circuit breaker](#circuit-breaker) stops retries.
 
 ### Downloads return results, not exceptions
 

@@ -23,6 +23,7 @@ attached. For commit-level history use the GitHub repository.
 
 ## Reliability and security
 
+- Search honours `--on-provider-failure`. See [Search failures](../reference/error-handling.md#search-failures).
 - The circuit breaker is now invoked, and provider instances persist so failure counts accumulate. See [Error handling](../reference/error-handling.md#circuit-breaker).
 - Default credential storage uses Fernet encryption instead of base64, with automatic migration. See [Security](../reference/security.md).
 - Downloaded ZIP archives with a corrupt deflate stream or a truncated member are now rejected and downloaded again; they used to be accepted on their size. See [Error handling](../reference/error-handling.md#download-resilience).

@@ -22,6 +22,11 @@ bullet points.
 
 ## [Unreleased]
 
+### Fixed
+- Search now honours `--on-provider-failure` (#59). `abort` reports the failed
+  provider and stops the search. `retry` gives it up to two more attempts
+  before skipping it. The default is still `skip`.
+
 ## [2.7.4.5] — 2026-12-29
 
 ### Fixed

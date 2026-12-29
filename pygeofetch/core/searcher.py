@@ -40,6 +40,12 @@ from pygeofetch.core.logging import (
     print_search_results,
 )
 from pygeofetch.models.satellite_data import SatelliteData
+from pygeofetch.providers.base import SearchError
+from pygeofetch.utils.retry_handler import (
+    CircuitBreakerOpenError,
+    RetryConfig,
+    retry_on_failure,
+)
 
 if TYPE_CHECKING:
     from pygeofetch.models.search_query import SearchQuery
@@ -129,6 +135,9 @@ class FederatedSearcher:
     ) -> list[SatelliteData]:
         """
         Execute a federated search across multiple providers.
+
+        Failed providers are skipped by default. With ``retry``, each gets up
+        to three attempts. With ``abort``, raise SearchError on the first failure.
         """
         if providers is None:
             providers = query.providers or self._get_available_providers()
@@ -155,14 +164,18 @@ class FederatedSearcher:
         print_search_header(providers, _bbox, _sd, _ed, _cc, _pt)
 
         all_results: list[SatelliteData] = []
-        provider_errors: dict[str, str] = {}
+        policy = getattr(query, "on_provider_failure", "skip")
+        search_provider = self._search_provider
+        if policy == "retry":
+            config = RetryConfig(attempts=3, reraise_on=(CircuitBreakerOpenError,))
+            search_provider = retry_on_failure(config)(search_provider)
 
         with ThreadPoolExecutor(
             max_workers=min(self.max_workers, len(providers))
         ) as executor:
             futures = {
                 executor.submit(
-                    self._search_provider, provider_id, query, use_cache
+                    search_provider, provider_id, query, use_cache
                 ): provider_id
                 for provider_id in providers
             }
@@ -170,16 +183,20 @@ class FederatedSearcher:
             for future in as_completed(futures, timeout=self.timeout_per_provider * 2):
                 provider_id = futures[future]
                 try:
-                    results = future.result(timeout=self.timeout_per_provider)
-                    _pdur = _st.time() - _t0_search
-                    print_provider_progress(provider_id, "ok", len(results), _pdur)
-                    all_results.extend(results)
-                except TimeoutError:
-                    print_provider_progress(provider_id, "error", error="timed out")
-                    provider_errors[provider_id] = "Search timed out"
+                    results = future.result()
                 except Exception as exc:
-                    print_provider_progress(provider_id, "error", error=str(exc)[:60])
-                    provider_errors[provider_id] = str(exc)
+                    message = "timed out" if isinstance(exc, TimeoutError) else str(exc)
+                    print_provider_progress(provider_id, "error", error=message[:60])
+                    if policy == "abort":
+                        for pending in futures:
+                            pending.cancel()
+                        raise SearchError(
+                            f"Search failed for {provider_id}: {message}"
+                        ) from exc
+                    continue
+                _pdur = _st.time() - _t0_search
+                print_provider_progress(provider_id, "ok", len(results), _pdur)
+                all_results.extend(results)
 
         # Deduplicate, score, and sort
         deduped = self._deduplicate(all_results)
