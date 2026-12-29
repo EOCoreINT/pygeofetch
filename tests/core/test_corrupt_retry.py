@@ -55,6 +55,10 @@ def server():
 
 
 def _download(provider, server, folder, **options):
+    # the server is local: never look for a saved login
+    provider.require_auth = provider._authenticate_from_stored_credentials = (
+        lambda: None
+    )
     provider.http_session = requests.Session
     d = object.__new__(AdaptiveDownloader)
     d._get_provider = lambda _: provider
