@@ -29,6 +29,7 @@ from pygeofetch.cli.dem_commands import dem
 from pygeofetch.cli.download_commands import download
 from pygeofetch.cli.index_commands import index
 from pygeofetch.cli.job_commands import job
+from pygeofetch.cli.monitor_commands import monitor
 from pygeofetch.cli.multisensor_commands import multisensor
 from pygeofetch.cli.optical_commands import optical
 from pygeofetch.cli.pipeline_process_commands import proc_pipeline
@@ -115,6 +116,7 @@ cli.add_command(multisensor)
 cli.add_command(classify)
 cli.add_command(stream)
 cli.add_command(job)
+cli.add_command(monitor)
 
 
 # ---------------------------------------------------------------------------
