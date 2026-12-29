@@ -217,15 +217,6 @@ git clone git@github.com:EOCoreINT/pygeofetch.git && cd pygeofetch
 pip install -e ".[test]" && pytest tests/ -v
 ```
 
-## Contributors
-
-Thank you to everyone who has contributed to pygeofetch:
-
-- [Samuel Appiah Kubi](https://github.com/appiahkubis14): author and maintainer
-- [NekoCCN](https://github.com/NekoCCN): correct result profiles on multilooked InSAR grids ([#55](https://github.com/EOCoreINT/pygeofetch/pull/55))
-- [Priyanshu Kumar Thakur](https://github.com/gravion-ux): registered the `monitor` command ([#63](https://github.com/EOCoreINT/pygeofetch/pull/63))
-- [lily wang](https://github.com/lilywang711): working `abort` and `retry` for `--on-provider-failure` ([#64](https://github.com/EOCoreINT/pygeofetch/pull/64))
-
 ## Support
 
 pygeofetch is developed and maintained by one person. If it is useful in your research or organisation, [sponsoring it on GitHub](https://github.com/sponsors/appiahkubis14) funds the time spent keeping provider integrations working as their APIs change.
