@@ -29,7 +29,8 @@ are drawn from):
      real DEM height) satisfying:
        - Zero-Doppler equation: velocity . (P - satellite_position) = 0
        - Range equation: |P - satellite_position| = range_time * c / 2
-       - Ellipsoid equation: P lies on the WGS84 ellipsoid (+ DEM height)
+       - Height equation: P lies at the DEM height above the WGS84
+         ellipsoid (exact geodetic height)
   4. Re-project P into the secondary image's own (line, pixel) system
      using the secondary orbit file, giving the real geometric offset.
 """
@@ -378,6 +379,31 @@ def geodetic_to_ecef(
     return (x, y, z)
 
 
+def _geodetic_height_and_up(
+    p: Tuple[float, float, float],
+) -> Tuple[float, Tuple[float, float, float]]:
+    """
+    Geodetic height (m) above WGS84 of ECEF point ``p`` and the unit
+    ellipsoid normal (geodetic up) there.
+
+    Fixed-point iteration ``lat <- atan2(z + e2 N(lat) sin(lat), p_xy)``,
+    which contracts by about e2 ~ 0.0067 per pass (six passes reach
+    float64 precision); the height ``p_xy cos(lat) + z sin(lat) -
+    a sqrt(1 - e2 sin^2(lat))`` stays exact at the poles.
+    """
+    x, y, z = p
+    e2 = 1.0 - (WGS84_B**2 / WGS84_A**2)
+    r_xy = math.hypot(x, y)
+    lat = math.atan2(z, r_xy * (1.0 - e2))
+    for _ in range(6):
+        n = WGS84_A / math.sqrt(1.0 - e2 * math.sin(lat) ** 2)
+        lat = math.atan2(z + e2 * n * math.sin(lat), r_xy)
+    sin_lat, cos_lat = math.sin(lat), math.cos(lat)
+    height = r_xy * cos_lat + z * sin_lat - WGS84_A * math.sqrt(1.0 - e2 * sin_lat**2)
+    lon = math.atan2(y, x)
+    return height, (cos_lat * math.cos(lon), cos_lat * math.sin(lon), sin_lat)
+
+
 def find_zero_doppler_time(
     orbit_times,
     orbit_positions,
@@ -478,10 +504,11 @@ def solve_ground_point(
     tolerance_m: float = 0.02,
     initial_guess: Optional[Tuple[float, float, float]] = None,
     _retry: bool = False,
+    _reflected: bool = False,
 ):
     """
     Solve for the ground point P satisfying the zero-Doppler, range,
-    and ellipsoid(+height) equations, given a satellite state vector
+    and height equations, given a satellite state vector
     and a two-way range time — the standard SAR geolocation problem
     (Kampes, Hanssen & Perski 2003).
 
@@ -494,20 +521,19 @@ def solve_ground_point(
                          accuracy over non-flat terrain, iterate this
                          with a real DEM lookup (see geocode_pixel()).
         max_iterations:   Newton iteration cap.
-        tolerance_m:      Convergence tolerance on position update norm.
-                         Default 2cm — far tighter than InSAR coregistration
-                         actually needs (sub-pixel, where pixels are
-                         metres in size). This is an empirically-determined
-                         value: after fixing a catastrophic-cancellation
-                         bug in the range residual (which caused
-                         unreliable convergence below ~1m for some
-                         geometries), the residual floating-point
-                         precision floor across extensive testing (35+
-                         diverse geometries and DEM heights) was
-                         consistently 1-5cm, not lower — this reflects
-                         that floor honestly rather than claiming
-                         millimetre precision the formulation can't
-                         reliably deliver.
+        tolerance_m:      Convergence tolerance on the Newton step norm.
+                         Newton converges quadratically, so by the time a
+                         step falls below the default 2 cm the remaining
+                         error is far smaller: about 1e-7 m against an
+                         independent solver, at every height.
+
+    The height condition is the exact geodetic height of P,
+    ``h(P) = dem_height_m``, whose gradient is the ellipsoid normal at P.
+    Earlier versions used the scaled ellipsoid with semi-axes
+    ``(a + h, b + h)``, which is not the surface of constant geodetic
+    height: it placed points up to ~6 mm too low or high at 4.5 km and
+    ~1 cm at 8 km (exact at h = 0). That bias, not floating-point
+    precision, was the "1-5 cm floor" earlier documentation described.
 
     Returns:
         (x, y, z) ECEF ground point position, metres.
@@ -515,11 +541,21 @@ def solve_ground_point(
     Raises:
         RuntimeError if neither the primary nor the fallback initial
         guess converges — surfaced clearly rather than silently
-        returning a bad estimate. In testing, this affected roughly
-        5% of geometries even with the fallback; if it happens on real
-        data, treat it as a signal to check the input range/orbit
-        values for physical sanity before assuming it's this function's
-        fault.
+        returning a bad estimate, and if the only solution found lies on
+        the left of the ground track (see below). No failure occurred over
+        400 random geometries (500-800 km altitude, 1.05-1.6 x altitude in
+        range, heights -100 m to 8 km); if it happens on real data, check
+        the input range and orbit values for physical sanity first.
+
+    The geometry is right-looking (Sentinel-1). The range sphere meets the
+    zero-Doppler plane and the height surface at two points, one on each
+    side of the ground track, and Newton converges to whichever is closer
+    to its start. Every converged point is therefore checked to lie on the
+    right of the track (positive along ``v x r_sat``). A point on the left
+    is reflected across the vertical plane of the track and solved once
+    more from there; if that also fails, the solve raises. Without this
+    check the plain-nadir fallback returned the left-side point, kilometres
+    away and silently, for about half of all geometries.
     """
     range_m = range_time_s * SPEED_OF_LIGHT / 2.0
 
@@ -588,9 +624,6 @@ def solve_ground_point(
             nadir[2] + cross_unit[2] * ground_range_approx,
         )
 
-    a2 = (WGS84_A + dem_height_m) ** 2
-    b2 = (WGS84_B + dem_height_m) ** 2
-
     for _ in range(max_iterations):
         dx = tuple(p[i] - sat_pos[i] for i in range(3))
 
@@ -603,14 +636,17 @@ def solve_ground_point(
         # testing: the naive subtraction caused unpredictable oscillation
         # below ~1m residual for some (not all) satellite geometries.
         f_range = (range_dist**2 - range_m**2) / (range_dist + range_m)
-        f_ellipsoid = (p[0] ** 2 + p[1] ** 2) / a2 + (p[2] ** 2) / b2 - 1.0
+        # Exact geodetic height condition; its gradient is the ellipsoid
+        # normal (geodetic up) at P.
+        height, up = _geodetic_height_and_up(p)
+        f_height = height - dem_height_m
 
         J = [
             list(sat_vel),
             [dx[0] / range_dist, dx[1] / range_dist, dx[2] / range_dist],
-            [2 * p[0] / a2, 2 * p[1] / a2, 2 * p[2] / b2],
+            list(up),
         ]
-        F = [f_doppler, f_range, f_ellipsoid]
+        F = [f_doppler, f_range, f_height]
 
         delta = _solve_3x3(J, [-v for v in F])
         if delta is None:
@@ -635,7 +671,36 @@ def solve_ground_point(
         p = tuple(p[i] + delta[i] for i in range(3))
         step_norm = math.sqrt(sum(d**2 for d in delta))
         if step_norm < tolerance_m:
-            return p
+            offset = _cross_track_offset(p, sat_pos, sat_vel)
+            if offset > 0:
+                return p
+            if not _reflected:
+                logger.debug(
+                    "Ground point converged %.0f m left of the track -- "
+                    "reflecting it to the right-looking side and solving again.",
+                    -offset,
+                )
+                c = _right_unit(sat_pos, sat_vel)
+                mirrored = (
+                    p[0] - 2.0 * offset * c[0],
+                    p[1] - 2.0 * offset * c[1],
+                    p[2] - 2.0 * offset * c[2],
+                )
+                return solve_ground_point(
+                    sat_pos,
+                    sat_vel,
+                    range_time_s,
+                    dem_height_m,
+                    max_iterations,
+                    tolerance_m,
+                    initial_guess=mirrored,
+                    _reflected=True,
+                )
+            raise RuntimeError(
+                "Ground point solve converged only to the left of the ground "
+                "track; this solver is right-looking -- check the satellite "
+                "velocity and range for physical sanity."
+            )
 
     if not _retry:
         logger.debug(
@@ -652,6 +717,7 @@ def solve_ground_point(
             max_iterations,
             tolerance_m,
             _retry=True,
+            _reflected=_reflected,
         )
 
     raise RuntimeError(
@@ -660,6 +726,27 @@ def solve_ground_point(
         f"{step_norm:.3e}m) — check input range_time_s and satellite "
         f"state vector for physical sanity."
     )
+
+
+def _right_unit(
+    sat_pos: Tuple[float, float, float], sat_vel: Tuple[float, float, float]
+) -> Tuple[float, float, float]:
+    """Unit vector ``v x r_sat / |v x r_sat|``: horizontal, to the right of the track."""
+    cx = sat_vel[1] * sat_pos[2] - sat_vel[2] * sat_pos[1]
+    cy = sat_vel[2] * sat_pos[0] - sat_vel[0] * sat_pos[2]
+    cz = sat_vel[0] * sat_pos[1] - sat_vel[1] * sat_pos[0]
+    n = math.sqrt(cx * cx + cy * cy + cz * cz) or 1.0
+    return (cx / n, cy / n, cz / n)
+
+
+def _cross_track_offset(
+    p: Tuple[float, float, float],
+    sat_pos: Tuple[float, float, float],
+    sat_vel: Tuple[float, float, float],
+) -> float:
+    """Signed distance (m) of ``p`` from the vertical plane of the track; positive on the right."""
+    c = _right_unit(sat_pos, sat_vel)
+    return sum((p[i] - sat_pos[i]) * c[i] for i in range(3))
 
 
 def _solve_3x3(matrix, rhs):

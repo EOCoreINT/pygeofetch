@@ -72,10 +72,16 @@ def compute_burst_row_ranges(
             (cut_time - bursts[i].azimuth_time).total_seconds()
             / azimuth_time_interval_s
         )
-        cut_row_in_next = round(
-            (cut_time - bursts[i + 1].azimuth_time).total_seconds()
+        # The same instant in burst i+1: burst i's cut row less the whole-line step
+        # between the burst starts. Rounding both sides separately rounds them in
+        # opposite directions when the cut falls half-way between lines (odd
+        # lines_per_burst - 1 + step) and the burst times carry sub-line jitter, as
+        # ESA's do: the seam then repeats a line, and a later one skips one.
+        step_lines = round(
+            (bursts[i + 1].azimuth_time - bursts[i].azimuth_time).total_seconds()
             / azimuth_time_interval_s
         )
+        cut_row_in_next = cut_row_in_i - step_lines
 
         cut_in_prev[i] = cut_row_in_i
         cut_in_next[i + 1] = cut_row_in_next
