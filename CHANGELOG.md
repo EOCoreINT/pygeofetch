@@ -29,6 +29,16 @@ bullet points.
   `height`/`width`, so saved GeoTIFFs and pixel/coordinate round trips refer to
   the multilooked grid instead of the native one (#9). The pre-look transform
   is kept in `result.metadata["native_profile_transform"]`.
+- **`verify_checksum` now does what it says** (#61) — no provider passed its
+  checksum on, so nothing was ever compared and `checksum_verified` was always
+  `True`. ASF and Copernicus now supply their MD5. A file that does not match
+  is downloaded again, and the download fails with `error_type="checksum"` if
+  it never matches; with `resume=True` a file already on disk is checked too.
+  `checksum_verified` is `None` when nothing could be compared.
+- **`pygeofetch monitor` is available** (#58) — the command group was never
+  registered, and `monitor run` searched no provider, so it always reported no
+  new dates. It now searches ASF (`--provider`), takes `--relative-orbit`,
+  `--start-date` and `--max-results`, and refuses scenes from several tracks.
 
 ## [2.7.4.4] — 2026-12-22
 

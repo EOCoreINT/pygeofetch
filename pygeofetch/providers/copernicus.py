@@ -721,6 +721,14 @@ class CopernicusProvider(AbstractBaseProvider):
             title=f"Download {name}",
             roles=["data"],
             size_bytes=product.get("ContentLength"),
+            checksum_md5=next(
+                (
+                    c.get("Value")
+                    for c in product.get("Checksum") or []
+                    if c.get("Algorithm") == "MD5"
+                ),
+                None,
+            ),
         )
 
         proc_level_str = attributes.get("processingLevel", "UNKNOWN")

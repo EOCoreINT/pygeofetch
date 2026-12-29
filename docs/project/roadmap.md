@@ -15,7 +15,6 @@ maintainers**. For priorities and voting, use GitHub Discussions on
 | Wire in or remove the SAR backends (`_native`, `_sarxarray`, `_ost`) | `SARProcessor(backend=...)` is documented in code but unreachable. |
 | Implement `--on-provider-failure abort` and `retry` | The flag is accepted and ignored. |
 | Honour `extract_archives` | The option is declared and unused. |
-| Make checksum mismatches retry or fail | Verification is advisory today. |
 
 ## Configuration and packaging
 
@@ -25,7 +24,7 @@ maintainers**. For priorities and voting, use GitHub Discussions on
 | Read credentials from environment variables | Needed for CI and containers. |
 | Declare `rich` and `shapely` | A clean install can fail on `--help`. |
 | Unify version strings | Three different values are in the source. |
-| Register `monitor`, remove `multisensor/_init.py` | Dead or unreachable code. |
+| Remove `multisensor/_init.py` | Dead code. |
 
 ## Providers and data access
 

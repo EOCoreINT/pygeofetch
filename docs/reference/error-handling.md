@@ -87,10 +87,12 @@ continues a partial file across retries with an HTTP `Range` request. See
 archive is read through completely: a member that fails its CRC check, a corrupt deflate stream
 or a truncated member marks the file as corrupt, so it is downloaded again. With
 `verify_checksum=True`, the file is also compared with the checksum **the provider supplied** in
-the asset metadata (MD5 if present, otherwise SHA256). A mismatch is logged and sets
-`checksum_verified=False` on the result. It does not retry or fail the download. If the provider
-supplied no checksum, nothing is compared. The `checksum_algorithm` option does not choose the
-algorithm.
+the asset metadata (MD5 if present, otherwise SHA256). A file that does not match is removed and
+downloaded again; after the last retry the download fails with `error_type="checksum"`. A
+mismatched file that was there before the call is renamed to `<name>.corrupt` instead of being
+deleted. `checksum_verified` is `True` when every file matched and `None` when a file could not be
+compared. Only `alaska_satellite_facility` and `copernicus` supply checksums. The
+`checksum_algorithm` option does not choose the algorithm.
 
 **Search cache.** Results are cached per query. `PyGeoFetch(cache_ttl=3600)` sets the lifetime,
 and `search run --no-cache` bypasses it.

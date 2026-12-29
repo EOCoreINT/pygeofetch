@@ -129,6 +129,7 @@ class AdaptiveDownloader:
         destination.mkdir(parents=True, exist_ok=True)
 
         provider = self._get_provider(data.provider)
+        call_started = time.time()
 
         # Resume support: skip re-downloading if a valid file already exists.
         # `options.resume` was previously a declared-but-unused field — this
@@ -141,6 +142,12 @@ class AdaptiveDownloader:
             existing = self._find_existing_download(data, destination)
             if existing is not None:
                 is_valid, err_msg = self._validate_downloaded_file(existing)
+                checksum_ok: bool | None = None
+                if is_valid and options.verify_checksum:
+                    checksum_ok, mismatch = self._check_checksums([existing], data)
+                    if checksum_ok is False:
+                        is_valid, err_msg = False, mismatch
+                        self._discard_bad_file(existing, call_started)
                 if is_valid:
                     logger.info(
                         "  ↷ %-45s already downloaded, skipping (resume=True)",
@@ -154,6 +161,7 @@ class AdaptiveDownloader:
                         output_paths=[existing],
                         bytes_downloaded=existing.stat().st_size,
                         from_cache=True,
+                        checksum_verified=checksum_ok,
                     )
                 logger.info(
                     "  Found existing file for %s but it failed validation "
@@ -193,6 +201,29 @@ class AdaptiveDownloader:
                                 )
                                 break
 
+                if result.success and options.verify_checksum:
+                    files = result.output_paths or (
+                        [result.output_path] if result.output_path else []
+                    )
+                    verified, mismatch = self._check_checksums(files, data)
+                    result = result.model_copy(update={"checksum_verified": verified})
+                    if verified is False:
+                        # Remove the bad file first: providers reuse a file that
+                        # is already there, so a retry would return it again.
+                        for bad in files:
+                            if self._check_checksums([bad], data)[0] is False:
+                                self._discard_bad_file(bad, call_started)
+                        result = result.model_copy(
+                            update={
+                                "status": DownloadStatus.FAILED,
+                                "error": mismatch,
+                                "error_type": "checksum",
+                                "output_path": None,
+                                "output_paths": [p for p in files if p.exists()],
+                                "retries_used": attempt,
+                            }
+                        )
+
                 # Check result.success ONCE here, AFTER validation may have
                 # changed it — not nested inside the now-stale `if
                 # result.success:` above. Previously the success-logging
@@ -203,8 +234,6 @@ class AdaptiveDownloader:
                 # misreporting a detected truncated download as if it had
                 # worked.
                 if result.success:
-                    if options.verify_checksum:
-                        result = self._verify_checksums(result, data, options)
                     if options.post_process:
                         result = self._run_post_process(result, options)
                     size_bytes = result.bytes_downloaded or 0
@@ -410,33 +439,68 @@ class AdaptiveDownloader:
                 logger.warning(f"Auth for {provider_id} failed: {exc}")
         return prov
 
-    def _verify_checksums(
-        self, result: DownloadResult, data: SatelliteData, options: DownloadOptions
-    ) -> DownloadResult:
-        """Verify checksums of downloaded files against provider-provided values."""
-        verified = True
-        for path in result.output_paths:
-            if not path.exists():
+    @staticmethod
+    def _expected_checksum(path: Path, data: SatelliteData) -> tuple[str, str] | None:
+        """The provider's (algorithm, checksum) for a downloaded file, or None.
+
+        The file is matched to an asset by the last part of the asset's URL,
+        alone or after the scene id (the names providers write). A Copernicus
+        URL ends in ``$value``, so a product zip is matched by product name.
+        """
+        name = data.properties.get("name") if data.properties else None
+        for asset in data.assets.values():
+            base = asset.href.split("?")[0].rstrip("/").split("/")[-1]
+            names = {base, f"{data.id}_{base}"}
+            if base == "$value" and name:
+                names = {f"{name}.zip"}
+            if path.name not in names:
                 continue
-            # Find expected checksum from assets
-            for asset in data.assets.values():
-                filename = path.name
-                if filename in asset.href:
-                    if asset.checksum_md5:
-                        actual = self._compute_checksum(path, "md5")
-                        if actual.lower() != asset.checksum_md5.lower():
-                            logger.warning(
-                                f"MD5 mismatch for {path.name}: "
-                                f"expected {asset.checksum_md5}, got {actual}"
-                            )
-                            verified = False
-                    elif asset.checksum_sha256:
-                        actual = self._compute_checksum(path, "sha256")
-                        if actual.lower() != asset.checksum_sha256.lower():
-                            logger.warning(f"SHA256 mismatch for {path.name}")
-                            verified = False
-        result.checksum_verified = verified
-        return result
+            if asset.checksum_md5:
+                return "md5", asset.checksum_md5
+            if asset.checksum_sha256:
+                return "sha256", asset.checksum_sha256
+        return None
+
+    def _check_checksums(
+        self, paths: list[Path], data: SatelliteData
+    ) -> tuple[bool | None, str]:
+        """Compare files with the provider's checksums.
+
+        Returns True if every file matched, False and a message on a mismatch,
+        and None if a file could not be compared.
+        """
+        compared = 0
+        for path in paths:
+            expected = self._expected_checksum(path, data)
+            if expected is None or not path.exists():
+                continue
+            algorithm, value = expected
+            actual = self._compute_checksum(path, algorithm)
+            if actual.lower() != value.lower():
+                return False, (
+                    f"{algorithm.upper()} mismatch for {path.name}: "
+                    f"expected {value}, got {actual}"
+                )
+            compared += 1
+        if paths and compared == len(paths):
+            return True, ""
+        logger.info(
+            "No provider checksum to compare for %s; not verified",
+            str(data.id)[:60],
+        )
+        return None, ""
+
+    @staticmethod
+    def _discard_bad_file(path: Path, call_started: float) -> None:
+        """Move a file that failed its checksum out of the way.
+
+        A file written by this call is deleted. One that was already there is
+        renamed to ``<name>.corrupt``, since it may not be ours to delete.
+        """
+        if path.stat().st_mtime >= call_started:
+            path.unlink()
+        else:
+            path.replace(path.with_name(path.name + ".corrupt"))
 
     def _compute_checksum(self, path: Path, algorithm: str) -> str:
         hasher = hashlib.new(algorithm)

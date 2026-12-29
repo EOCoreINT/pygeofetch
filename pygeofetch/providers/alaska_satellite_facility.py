@@ -95,6 +95,11 @@ _ASF_POLARIZATIONS = {
 }
 
 
+def _md5(v) -> str | None:
+    """ASF's md5sum if it is one MD5 (some products carry none)."""
+    return v if isinstance(v, str) and len(v) == 32 else None
+
+
 def _int(v):
     try:
         return int(v) if v is not None and v != "" else None
@@ -468,7 +473,14 @@ class AlaskaSatelliteFacilityProvider(AbstractBaseProvider):
             instrument_mode=props.get("beamModeType"),
             frame_number=_int(props.get("frameNumber")),
             assets=(
-                {"data": {"key": "data", "href": props["url"], "roles": ["data"]}}
+                {
+                    "data": {
+                        "key": "data",
+                        "href": props["url"],
+                        "roles": ["data"],
+                        "checksum_md5": _md5(props.get("md5sum")),
+                    }
+                }
                 if props.get("url")
                 else {}
             ),

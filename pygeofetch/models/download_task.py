@@ -99,7 +99,9 @@ class DownloadResult(BaseModel):
     error: Optional[str] = None
     error_type: Optional[str] = None  # e.g. "network", "auth", "checksum"
     retries_used: int = 0
-    checksum_verified: bool = False
+    # True: every file matched the provider's checksum. False: a mismatch.
+    # None: not checked, or the provider gave no checksum for at least one file.
+    checksum_verified: Optional[bool] = None
     post_process_completed: List[str] = Field(default_factory=list)
     from_cache: bool = False
     attempt_number: int = 1

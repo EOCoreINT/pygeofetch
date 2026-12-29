@@ -10,10 +10,8 @@ one is fixed, remove it here and note it in the [changelog](../project/changelog
 | Configuration | [Settings layer is not applied](#settings-layer-is-not-applied-at-runtime) | Config files and `PYGEOFETCH_*` variables do not change behaviour |
 | Search | [`--on-provider-failure`](#on-provider-failure-has-no-effect) | `abort` and `retry` do nothing |
 | Download | [`extract_archives` and archives](#archives-are-not-extracted-by-extract-archives) | Option has no effect |
-| Download | [Checksum verification](#checksum-verification-is-advisory) | Mismatch is logged, not retried |
 | Install | [Undeclared dependencies](#undeclared-dependencies) | `import pygeofetch` fails after `pip install pygeofetch` 2.7.3.8 (needs shapely); fixed in 2.7.4.4 |
 | Providers | [Registered but unusable](#registered-but-unusable-providers) | Two providers cannot return data |
-| CLI | [`monitor` is not registered](#monitor-command-group-is-not-registered) | `pygeofetch monitor` does not exist |
 
 ## SAR backends are not wired in
 
@@ -62,13 +60,16 @@ regardless of the value. Implement abort or retry in your own code.
 delivers `.SAFE.zip` and USGS delivers `.tar`; neither is extracted unless you add the `unzip`
 post-processing action. See [Downloading](../data-access/download.md#archives).
 
-## Checksum verification is advisory
+(checksum-verification-is-advisory)=
+## Checksums are available from two providers only
 
-With `verify_checksum=True`, a file is compared with the checksum the provider included in the
-asset metadata (MD5 if present, otherwise SHA256). A mismatch is logged and
-`checksum_verified` is set to `False`; the download is not retried or failed. If the provider
-supplies no checksum, nothing is compared. `checksum_algorithm` does not select the algorithm.
-Check `result.checksum_verified` and the logs yourself if integrity matters.
+With `verify_checksum=True`, a file that does not match the provider's checksum is downloaded again,
+and the download fails if it never matches. Only `alaska_satellite_facility` and `copernicus` pass a
+checksum on (MD5). For the others nothing can be compared, and `result.checksum_verified` is `None`.
+`checksum_algorithm` does not select the algorithm.
+
+Release 2.7.4.4 and earlier never compared anything: no provider passed its checksum on, and
+`checksum_verified` was `True` whenever the check was requested.
 
 ## Undeclared dependencies
 
@@ -86,12 +87,6 @@ is not implemented. Both are registered, so they appear in `providers list` and 
 "22 providers", but every call fails with an explanatory message. Use `copernicus` instead of
 `esa_scihub`. The source files `providers/eodag_provider.py` and `providers/terrabotics.py`
 remain in the package but are not registered. See [Providers](../data-access/providers.md).
-
-## `monitor` command group is not registered
-
-`pygeofetch/cli/monitor_commands.py` defines `monitor run` and `monitor history`, but
-`cli/main.py` never calls `cli.add_command(monitor)`. `pygeofetch monitor` reports "No such
-command".
 
 ## Smaller items
 

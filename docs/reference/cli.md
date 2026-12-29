@@ -259,10 +259,19 @@ pygeofetch --install-completion bash   # also: zsh, fish
 This prints the line to add to your shell start-up file (for example `~/.bashrc`);
 it does not edit the file for you.
 
+## Monitoring an area
+
+`monitor run` searches one provider for Sentinel-1 SLC scenes and lists the dates and the pairs to
+form. It only plans: it downloads and processes nothing. Give one track, because scenes from
+different tracks cannot be paired.
+
+```bash
+pygeofetch monitor run --state-db vienna.db --bbox 16.3,48.1,16.5,48.3 \
+  --relative-orbit 73 --start-date 2026-10-01 --satellites Sentinel-1A,Sentinel-1C,Sentinel-1D
+pygeofetch monitor history --state-db vienna.db
+```
+
 ## Known gaps
 
-- The `monitor` command group (`monitor run`, `monitor history`) is implemented in
-  `cli/monitor_commands.py` but is not registered, so `pygeofetch monitor` is not
-  available. See [Known issues](known-issues.md).
 - The five SAR pipelines in `pygeofetch.sar.pipelines` (for example `flood_mapping_pipeline`)
   are available from Python only; they have no CLI command.

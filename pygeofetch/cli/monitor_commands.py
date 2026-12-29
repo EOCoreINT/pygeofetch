@@ -25,6 +25,7 @@ import logging
 
 import click
 from rich.console import Console
+from rich.markup import escape
 
 from pygeofetch.core.monitor import plan_monitoring_run
 from pygeofetch.core.state import ProjectState, RunSummary
@@ -62,6 +63,30 @@ def monitor():
     help="Comma-separated real satellite names.",
 )
 @click.option(
+    "--provider",
+    default="alaska_satellite_facility",
+    show_default=True,
+    help="Provider to search.",
+)
+@click.option(
+    "--relative-orbit",
+    type=int,
+    default=None,
+    help="Sentinel-1 track. Scenes from different tracks cannot form a pair, so set this.",
+)
+@click.option(
+    "--start-date",
+    default=None,
+    help="Earliest acquisition date, YYYY-MM-DD.",
+)
+@click.option(
+    "--max-results",
+    default=1000,
+    show_default=True,
+    type=int,
+    help="Most scenes to read from the search.",
+)
+@click.option(
     "--n-neighbors",
     default=3,
     type=int,
@@ -73,7 +98,18 @@ def monitor():
     help="Marker flag for scheduled invocation (real cron job); does not change behavior, documents intent in logs.",
 )
 @click.pass_context
-def monitor_run(ctx, state_db, bbox, satellites, n_neighbors, cron_daily):
+def monitor_run(
+    ctx,
+    state_db,
+    bbox,
+    satellites,
+    provider,
+    relative_orbit,
+    start_date,
+    max_results,
+    n_neighbors,
+    cron_daily,
+):
     client = ctx.obj.get("client") if ctx.obj else None
     if client is None:
         from pygeofetch import PyGeoFetch
@@ -91,9 +127,10 @@ def monitor_run(ctx, state_db, bbox, satellites, n_neighbors, cron_daily):
         bbox=(minlon, minlat, maxlon, maxlat),
         satellites=sat_list,
         product_type="SLC",
+        relative_orbit=relative_orbit,
+        start_date=state.last_download_timestamp or start_date,
+        max_results=max_results,
     )
-    if state.last_download_timestamp:
-        query.start_date = state.last_download_timestamp
 
     console.print(
         f"[bold]pygeofetch monitor[/bold] — {'scheduled' if cron_daily else 'manual'} run"
@@ -101,11 +138,23 @@ def monitor_run(ctx, state_db, bbox, satellites, n_neighbors, cron_daily):
     console.print(f"State: {state_db}")
 
     try:
-        results = client.search(query)
+        results = client.search(query, providers=[provider])
     except Exception as exc:
         state.record_run(RunSummary(status="failed", detail=f"search failed: {exc}"))
         console.print(f"[red]Search failed:[/red] {exc}")
         raise
+
+    tracks = sorted({r.relative_orbit for r in results if r.relative_orbit})
+    if len(tracks) > 1:
+        raise click.ClickException(
+            f"the scenes come from tracks {tracks}, which cannot be paired with each "
+            "other; choose one with --relative-orbit"
+        )
+    if len(results) >= max_results:
+        console.print(
+            f"[yellow]The search stopped at {max_results} scenes, so dates may be "
+            "missing. Raise --max-results or set --start-date.[/yellow]"
+        )
 
     available_dates = sorted(
         {str(r.datetime)[:10] for r in results if getattr(r, "datetime", None)}
@@ -138,4 +187,6 @@ def monitor_history(state_db, limit):
         console.print("No real runs recorded yet.")
         return
     for run in runs:
-        console.print(f"[{run['status']}] {run['started_at']} — {run['detail']}")
+        console.print(
+            escape(f"[{run['status']}] {run['started_at']} — {run['detail']}")
+        )

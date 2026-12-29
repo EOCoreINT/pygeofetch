@@ -59,7 +59,7 @@ def download() -> None:
     "--verify-checksum",
     is_flag=True,
     default=False,
-    help="SHA256 checksum verification after download.",
+    help="Compare each file with the provider's checksum; retry, then fail, on a mismatch.",
 )
 @click.option(
     "--resume",

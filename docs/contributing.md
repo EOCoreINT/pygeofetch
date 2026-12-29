@@ -22,9 +22,7 @@ pytest tests/ -v
 - Closing the remaining, real, documented gaps flagged throughout
   these docs: `--on-provider-failure abort/retry` accepted but not
   actually read by `FederatedSearcher` (see
-  [Searching Satellite Data](core-features/search.md)); the `monitor`
-  CLI group defined but never registered (see
-  [Full CLI Reference](reference/cli.md)); `security.credential_storage`
+  [Searching Satellite Data](core-features/search.md)); `security.credential_storage`
   declared but never read (see
   [Configuration Reference](reference/configuration.md))
 - Improving test coverage — see [Testing](reference/testing.md) for

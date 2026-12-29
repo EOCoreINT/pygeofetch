@@ -152,7 +152,7 @@ Returned by `download()`, `download_from_file()` and `stream()`, one per input i
 | `duration_seconds` | `float` | Wall-clock time. |
 | `error` / `error_type` | `str \| None` | Failure message and the exception class name or provider-specific code. |
 | `retries_used` / `attempt_number` | `int` | Retry bookkeeping. |
-| `checksum_verified` | `bool` | See [Error handling](error-handling.md#download-resilience) for what this does and does not guarantee. |
+| `checksum_verified` | `bool` or `None` | See [Error handling](error-handling.md#download-resilience) for what this does and does not guarantee. |
 | `post_process_completed` | `list[str]` | Post-processing steps that ran. |
 | `from_cache` | `bool` | The file already existed and was reused. |
 | `aoi_coverage` | `float \| None` | Streamed results only: fraction (0-1) of the AOI covered by the streamed raster. |

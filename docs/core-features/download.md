@@ -78,7 +78,7 @@ re-downloaded completely.
 | `--parallel` | int | Concurrent download workers. Default 2. |
 | `--retry` | int | Max retry attempts with exponential backoff. Default 3. |
 | `--retry-delay` | float | Base retry delay in seconds, doubles each attempt. Default 5.0. |
-| `--verify-checksum` | flag | SHA256 verification after each download; auto-retries on mismatch. |
+| `--verify-checksum` | flag | Compare each file with the provider's checksum (ASF and Copernicus supply one); retry, then fail, on a mismatch. |
 | `--resume` | flag | Skip re-downloading files that already exist and pass validation. **Not** byte-range/partial-file resume — see the note below. On by default. |
 | `--bandwidth-limit` | string | e.g. `10MB`, `500KB`. `0` = unlimited. |
 | `--priority` | choice | `high`, `normal`, `low`. |
