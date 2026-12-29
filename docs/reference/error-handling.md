@@ -42,7 +42,8 @@ By default, `client.search()` skips a failed provider and returns results from t
 If every provider fails, the result is an empty list. Set `on_provider_failure="abort"`
 on `SearchQuery` to raise a `SearchError` naming the provider, with the original exception
 as its cause. Use `"retry"` for up to two retries with backoff before skipping the provider.
-An open [circuit breaker](#circuit-breaker) stops retries.
+An open [circuit breaker](#circuit-breaker) stops retries. ASF and Copernicus hide some search
+errors from this option; see [Known issues](known-issues.md#some-providers-hide-search-errors).
 
 ### Downloads return results, not exceptions
 

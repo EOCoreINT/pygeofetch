@@ -6,6 +6,7 @@ These tests use mocked HTTP responses to avoid real API calls.
 
 from __future__ import annotations
 
+import time
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -89,6 +90,31 @@ class TestFederatedSearch:
                 searcher.search(query, ["usgs"])
         assert error.value.__cause__ is timeout
         run.assert_called_once()
+
+    def test_retry_with_a_slow_provider_keeps_other_results(
+        self, query, sample_satellite_data
+    ):
+        """Three slow attempts must not run past the limit for the whole search."""
+        query.on_provider_failure = "retry"
+        searcher = FederatedSearcher(timeout_per_provider=0.2)
+        slow = searcher._get_provider("aws_earth")
+        searcher.cache.set(query, "usgs", [sample_satellite_data])
+
+        def time_out(_query):
+            time.sleep(0.18)
+            raise TimeoutError
+
+        with (
+            patch.object(slow, "search", side_effect=time_out) as run,
+            patch(
+                "pygeofetch.utils.retry_handler.RetryConfig.get_delay", return_value=0
+            ),
+            patch("pygeofetch.core.searcher._RETRY_BACKOFF_SECONDS", 0),
+        ):
+            assert searcher.search(query, ["aws_earth", "usgs"]) == [
+                sample_satellite_data
+            ]
+        assert run.call_count == 3
 
     def test_retry_respects_open_circuit(self, query):
         query.on_provider_failure = "retry"

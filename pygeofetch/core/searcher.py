@@ -52,6 +52,10 @@ if TYPE_CHECKING:
 
 logger = get_logger(__name__)
 
+# "retry" policy: attempts per provider, and the longest total wait between them (1 s + 2 s).
+_RETRY_ATTEMPTS = 3
+_RETRY_BACKOFF_SECONDS = 3.0
+
 
 class SearchCache:
     """Simple in-memory search result cache with TTL."""
@@ -166,9 +170,15 @@ class FederatedSearcher:
         all_results: list[SatelliteData] = []
         policy = getattr(query, "on_provider_failure", "skip")
         search_provider = self._search_provider
+        search_timeout: float = self.timeout_per_provider * 2
         if policy == "retry":
-            config = RetryConfig(attempts=3, reraise_on=(CircuitBreakerOpenError,))
+            config = RetryConfig(
+                attempts=_RETRY_ATTEMPTS, reraise_on=(CircuitBreakerOpenError,)
+            )
             search_provider = retry_on_failure(config)(search_provider)
+            # Leave time for every attempt. Otherwise one slow provider runs past
+            # the limit and the results of all the others are lost.
+            search_timeout = search_timeout * _RETRY_ATTEMPTS + _RETRY_BACKOFF_SECONDS
 
         with ThreadPoolExecutor(
             max_workers=min(self.max_workers, len(providers))
@@ -180,7 +190,7 @@ class FederatedSearcher:
                 for provider_id in providers
             }
 
-            for future in as_completed(futures, timeout=self.timeout_per_provider * 2):
+            for future in as_completed(futures, timeout=search_timeout):
                 provider_id = futures[future]
                 try:
                     results = future.result()
