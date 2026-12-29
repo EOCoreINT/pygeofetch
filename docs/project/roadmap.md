@@ -13,7 +13,6 @@ maintainers**. For priorities and voting, use GitHub Discussions on
 |---|---|
 | Fix `client.sar.coherence` for complex input | Currently raises `ValueError`; the standalone processor already works. |
 | Wire in or remove the SAR backends (`_native`, `_sarxarray`, `_ost`) | `SARProcessor(backend=...)` is documented in code but unreachable. |
-| Implement `--on-provider-failure abort` and `retry` | The flag is accepted and ignored. |
 | Honour `extract_archives` | The option is declared and unused. |
 
 ## Configuration and packaging

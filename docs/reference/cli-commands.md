@@ -274,7 +274,7 @@ pygeofetch search run [OPTIONS]
 | `--cql2` | text |  | CQL2 filter expression. |
 | `--output`, `-o` | text |  | Save results to this file. |
 | `--format` | one of: table, json, stac, geojson, geoparquet, csv, ids | `table` | Output format. |
-| `--on-provider-failure` | one of: skip, abort, retry | `skip` | How to handle provider failures. |
+| `--on-provider-failure` | one of: skip, abort, retry | `skip` | Skip failed providers, abort the search, or retry each failed provider twice before skipping it. |
 | `--timeout` | integer | `60` | Per-provider timeout in seconds. |
 | `--no-cache` | flag |  | Bypass result cache. |
 | `--validate-optical` | flag |  | Run optical preflight validation (AOI coverage, cloud cover, required bands, processing level, temporal bounds) on results before returning them. Not appropriate for SAR/InSAR searches -- the default required bands are optical band names. |
@@ -330,7 +330,7 @@ pygeofetch download run [OPTIONS]
 | `--parallel`, `-p` | integer | `2` | Parallel download workers. |
 | `--retry`, `-r` | integer | `3` | Retry attempts per file. |
 | `--retry-delay` | float | `5.0` | Base retry delay seconds (exponential backoff). |
-| `--verify-checksum` | flag |  | SHA256 checksum verification after download. |
+| `--verify-checksum` | flag |  | Compare each file with the provider's checksum; retry, then fail, on a mismatch. |
 | `--resume` | flag |  | Resume interrupted downloads (default on). |
 | `--bandwidth-limit` | text |  | Max bandwidth e.g. 10MB, 5MB (0=unlimited). |
 | `--priority` | one of: high, normal, low | `normal` | Download priority. |
@@ -2137,7 +2137,7 @@ pygeofetch multisensor flood-map [OPTIONS]
 
 ### `multisensor terrain-change`
 
-Terrain-corrected optical change detection (removes real illumination artifacts using each date's own solar position).
+Terrain-corrected optical change detection (removes real     illumination artifacts using each date's own solar position).
 
 ```text
 pygeofetch multisensor terrain-change [OPTIONS]
@@ -2174,7 +2174,7 @@ pygeofetch multisensor dem-diff [OPTIONS]
 
 ### `multisensor vegetation-disturbance`
 
-Classify visible canopy loss vs. real sub-canopy ground disturbance, from optical NDVI + SAR coherence.
+Classify visible canopy loss vs. real sub-canopy ground     disturbance, from optical NDVI + SAR coherence.
 
 ```text
 pygeofetch multisensor vegetation-disturbance [OPTIONS]

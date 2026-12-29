@@ -115,7 +115,7 @@ def search() -> None:
     default="skip",
     type=click.Choice(["skip", "abort", "retry"]),
     show_default=True,
-    help="How to handle provider failures.",
+    help="Skip failed providers, abort the search, or retry each failed provider twice before skipping it.",
 )
 @click.option(
     "--timeout", default=60, show_default=True, help="Per-provider timeout in seconds."
@@ -206,6 +206,7 @@ def search_run(
     """
     from pygeofetch.core.engine import PyGeoFetch
     from pygeofetch.models.search_query import BoundingBox, SearchQuery
+    from pygeofetch.providers.base import SearchError
 
     # Parse cloud cover
     try:
@@ -328,30 +329,22 @@ def search_run(
     with console.status(
         f"[cyan]Searching {len(provider_list or [])} provider(s)...[/]"
     ):
-        if validate_optical:
-            # Real, deliberate choice: search WITHOUT filtering here, then
-            # validate directly in this CLI layer, rather than calling
-            # search(validate_optical=True) and losing visibility into
-            # what got rejected and why. sb.search()'s own contract
-            # (returns only the passed scenes) is left untouched for
-            # every other caller -- this is a CLI-only reporting path,
-            # not a change to the library's real filtering behavior.
-            raw_results = sb.search(
-                query,
-                providers=provider_list,
-                use_cache=not no_cache,
-                validate_optical=False,
-            )
-            results, validation_summary = _validate_and_summarize(
-                sb, raw_results, query, optical_config
-            )
-        else:
+        try:
             results = sb.search(
                 query,
                 providers=provider_list,
                 use_cache=not no_cache,
                 validate_optical=False,
             )
+        except SearchError as exc:
+            raise click.ClickException(str(exc)) from exc
+
+        # Validate here so the CLI can report rejected scenes.
+        if validate_optical:
+            results, validation_summary = _validate_and_summarize(
+                sb, results, query, optical_config
+            )
+        else:
             validation_summary = None
 
     if not results:

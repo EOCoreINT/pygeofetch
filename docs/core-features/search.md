@@ -109,7 +109,7 @@ pygeofetch search run \
 | `--cql2` | string | CQL2 filter expression, sent as CQL2-JSON to STAC APIs. |
 | `--output` | path | Save results to this file — needed before `download run --from-search`. |
 | `--format` | choice | `table`, `json`, `stac`, `geojson`, `geoparquet`, `csv`, `ids`. |
-| `--on-provider-failure` | choice | `skip`, `abort`, `retry`. **Only `skip` is real** — see the note below. |
+| `--on-provider-failure` | choice | `skip` (default), `abort`, or `retry`. See below. |
 | `--timeout` | int | Per-provider timeout in seconds. Default 60. |
 | `--no-cache` | flag | Bypass the in-memory result cache. |
 | `--validate-optical` | flag | Run optical preflight validation on results before returning them (AOI coverage, cloud cover, required bands, processing level, temporal bounds). See [Optical Data Validation & Preflight](optical-validation.md). Not appropriate for SAR/InSAR searches. |
@@ -117,20 +117,15 @@ pygeofetch search run \
 | `--optical-min-coverage` | float | Override the min AOI coverage ratio used by `--validate-optical`, 0-1 (default 0.8). |
 | `--optical-required-bands` | string | Comma-separated required bands for `--validate-optical` (default `B02,B03,B04,B08,SCL`). |
 
-:::{danger}
+### Provider failures
 
-**`--on-provider-failure` is only partially real, verified directly
-against source.** `abort`/`retry` are accepted by the CLI and stored
-on the `SearchQuery` object, but `FederatedSearcher.search()` never
-actually reads that field. Every provider always runs in parallel;
-any provider that times out or raises is logged and excluded, while
-results from every other provider are still returned normally — this
-is the real, unconditional behavior regardless of what you pass. If
-you need a search to genuinely abort when one provider fails, or to
-actually retry a failed provider, that has to be implemented in your
-own calling code — passing `--on-provider-failure abort` will not do
-it.
-:::
+Set `--on-provider-failure` on the CLI or `on_provider_failure` on `SearchQuery`.
+
+- `skip` logs the failure and returns results from the other providers.
+- `abort` raises a `SearchError` naming the failed provider. The CLI exits with status 1.
+- `retry` retries only the failed provider, up to twice with backoff. If it still fails
+  or its circuit breaker is open, the search skips that provider.
+
 ## Output formats
 
 | Format | Description |

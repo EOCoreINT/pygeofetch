@@ -22,7 +22,6 @@ Each item below links to the page that describes the current behaviour.
 
 **Close a documented gap** (all listed in [Known issues](../reference/known-issues.md))
 
-- Make `FederatedSearcher` honour `--on-provider-failure abort` and `retry`.
 - Register the `monitor` command group in `cli/main.py`.
 - Connect the [Settings layer](../reference/configuration.md) to search, download and the engine.
 - Fix `client.sar.coherence` for complex input by reusing the approach in `pygeofetch.sar.processor`.

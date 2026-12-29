@@ -19,11 +19,7 @@ pytest tests/ -v
   full, honest per-provider status) — if you find one whose real API
   has since changed, that's a real, live issue to open, not a stub to
   implement from scratch
-- Closing the remaining, real, documented gaps flagged throughout
-  these docs: `--on-provider-failure abort/retry` accepted but not
-  actually read by `FederatedSearcher` (see
-  [Searching Satellite Data](core-features/search.md)); `security.credential_storage`
-  declared but never read (see
+- Applying the `security.credential_storage` setting (see
   [Configuration Reference](reference/configuration.md))
 - Improving test coverage — see [Testing](reference/testing.md) for
   the real, current pass/fail count and what's still untriaged

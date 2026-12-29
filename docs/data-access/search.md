@@ -109,7 +109,7 @@ pygeofetch search run \
 | `--cql2` | string | CQL2 filter expression, sent as CQL2-JSON to STAC APIs. |
 | `--output` | path | Save results to this file — needed before `download run --from-search`. |
 | `--format` | choice | `table`, `json`, `stac`, `geojson`, `geoparquet`, `csv`, `ids`. |
-| `--on-provider-failure` | choice | `skip`, `abort`, `retry`. **Only `skip` is real** — see the note below. |
+| `--on-provider-failure` | choice | `skip` (default), `abort`, or `retry`. See below. |
 | `--timeout` | int | Per-provider timeout in seconds. Default 60. |
 | `--no-cache` | flag | Bypass the in-memory result cache. |
 | `--validate-optical` | flag | Run optical preflight validation on results before returning them (AOI coverage, cloud cover, required bands, processing level, temporal bounds). See [Optical Data Validation & Preflight](optical-validation.md). Not appropriate for SAR/InSAR searches. |
@@ -117,14 +117,15 @@ pygeofetch search run \
 | `--optical-min-coverage` | float | Override the min AOI coverage ratio used by `--validate-optical`, 0-1 (default 0.8). |
 | `--optical-required-bands` | string | Comma-separated required bands for `--validate-optical` (default `B02,B03,B04,B08,SCL`). |
 
-:::{danger}
+### Provider failures
 
-**`--on-provider-failure` has no effect.** `abort` and `retry` are accepted by the CLI and
-stored on `SearchQuery`, but `FederatedSearcher.search()` does not read the field. Every
-provider always runs in parallel. A provider that times out or raises is logged and excluded,
-and results from the others are returned. To abort when a provider fails, or to retry it,
-implement that in your calling code.
-:::
+Set `--on-provider-failure` on the CLI or `on_provider_failure` on `SearchQuery`.
+
+- `skip` logs the failure and returns results from the other providers.
+- `abort` raises a `SearchError` naming the failed provider. The CLI exits with status 1.
+- `retry` retries only the failed provider, up to twice with backoff. If it still fails
+  or its circuit breaker is open, the search skips that provider.
+
 ## Output formats
 
 | Format | Description |

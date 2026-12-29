@@ -8,7 +8,7 @@ one is fixed, remove it here and note it in the [changelog](../project/changelog
 |---|---|---|
 | SAR | [Backends are not wired in](#sar-backends-are-not-wired-in) | `SARProcessor(backend=...)` raises `TypeError` |
 | Configuration | [Settings layer is not applied](#settings-layer-is-not-applied-at-runtime) | Config files and `PYGEOFETCH_*` variables do not change behaviour |
-| Search | [`--on-provider-failure`](#on-provider-failure-has-no-effect) | `abort` and `retry` do nothing |
+| Search | [Hidden search errors](#some-providers-hide-search-errors) | `abort` and `retry` do not see some ASF and Copernicus failures |
 | Download | [`extract_archives` and archives](#archives-are-not-extracted-by-extract-archives) | Option has no effect |
 | Install | [Undeclared dependencies](#undeclared-dependencies) | `import pygeofetch` fails after `pip install pygeofetch` 2.7.3.8 (needs shapely); fixed in 2.7.4.4 |
 | Providers | [Registered but unusable](#registered-but-unusable-providers) | Two providers cannot return data |
@@ -46,12 +46,14 @@ and always prints `3600`.
 
 **Workaround.** Pass values explicitly. See [Configuration](configuration.md#what-controls-behaviour).
 
-(on-provider-failure-has-no-effect)=
-## `--on-provider-failure` has no effect
+(some-providers-hide-search-errors)=
+## Some providers hide search errors
 
-`search run --on-provider-failure abort` and `retry` are accepted and stored on `SearchQuery`,
-but `FederatedSearcher` never reads the field. A provider that fails is logged and skipped
-regardless of the value. Implement abort or retry in your own code.
+The ASF provider, and Copernicus for a failed collection, log a search error and return an
+empty or partial list instead of raising it. `--on-provider-failure abort` and `retry` cannot
+see these failures.
+
+**Workaround.** Check the log when a search with these providers returns fewer scenes than expected.
 
 (archives-are-not-extracted-by-extract-archives)=
 ## Archives are not extracted by `extract_archives`
