@@ -368,7 +368,8 @@ def tops_ramp_from_root(root: ET.Element) -> TopsRamp:
     orbit = []
     for o in root.findall(".//generalAnnotation/orbitList/orbit"):
         try:
-            v = np.array([float(o.findtext(f"velocity/{a}")) for a in "xyz"])  # type: ignore[arg-type]
+            xyz: List[float] = [float(o.findtext(f"velocity/{a}")) for a in "xyz"]  # type: ignore[arg-type]
+            v = np.array(xyz)
             orbit.append((datetime.fromisoformat(o.findtext("time").strip()), v))  # type: ignore[union-attr]
         except (TypeError, ValueError):
             continue

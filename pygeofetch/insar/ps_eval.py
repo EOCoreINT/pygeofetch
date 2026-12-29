@@ -99,7 +99,7 @@ def compare_velocity_maps(
         "new_pixels": int(fn.sum()),
         "gained": int(gained.sum()),
         "lost": int(lost.sum()),
-        "coverage_gain_pct": round(100 * (fn.sum() / max(fb.sum(), 1) - 1), 1),
+        "coverage_gain_pct": round(100 * (fn.sum() / max(int(fb.sum()), 1) - 1), 1),
     }
     if both.any():
         d = new[both] - base[both]

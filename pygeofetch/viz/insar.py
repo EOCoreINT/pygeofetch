@@ -1024,8 +1024,8 @@ class InSARFigures:
                 ]
             )
         order = np.argsort(np.where(np.isfinite(tm), tm, -1).ravel())
-        worst = [np.unravel_index(k, tm.shape) for k in order[:3]]
-        best = [np.unravel_index(k, tm.shape) for k in order[::-1][:3]]
+        worst = [divmod(int(k), tm.shape[1]) for k in order[:3]]
+        best = [divmod(int(k), tm.shape[1]) for k in order[::-1][:3]]
         fig = plt.figure(figsize=(14, 9.4))
         gs = fig.add_gridspec(3, 6, height_ratios=[1.5, 1, 1], hspace=0.45, wspace=0.5)
         ax = fig.add_subplot(gs[0, 0:3])
