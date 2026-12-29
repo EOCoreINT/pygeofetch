@@ -22,6 +22,8 @@ bullet points.
 
 ## [Unreleased]
 
+## [2.7.4.5] — 2026-12-29
+
 ### Fixed
 - **Multilooked interferogram profiles now match their output grid** —
   `InterferogramGenerator.process_pair(..., looks_azimuth=..., looks_range=...)`
@@ -43,6 +45,7 @@ bullet points.
   registered, and `monitor run` searched no provider, so it always reported no
   new dates. It now searches ASF (`--provider`), takes `--relative-orbit`,
   `--start-date` and `--max-results`, and refuses scenes from several tracks.
+- Type hints checked against NumPy 2.6; no change in behaviour.
 
 ## [2.7.4.4] — 2026-12-22
 

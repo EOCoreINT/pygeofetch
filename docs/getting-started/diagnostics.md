@@ -92,7 +92,7 @@ The `--json` output schema:
 
 ```json
 {
-  "version": "2.7.4.4",
+  "version": "2.7.4.5",
   "python": "3.12.1",
   "platform": "Linux",
   "providers_authenticated": ["copernicus", "usgs"],

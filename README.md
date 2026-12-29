@@ -198,7 +198,7 @@ Built-in templates: `ndvi` · `change_detection` · `flood_map` · `urban_mappin
   title     = {pygeofetch: A Unified Python Framework for Multi-Provider Satellite Data Acquisition, Pre-download Quality Control, and Geospatial Processing},
   year      = {2026},
   publisher = {Zenodo},
-  version   = {2.7.4.4},
+  version   = {2.7.4.5},
   doi       = {10.5281/zenodo.22086779},
   url       = {https://doi.org/10.5281/zenodo.22086779}
 }
