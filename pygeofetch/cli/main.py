@@ -92,13 +92,18 @@ def cli(
     """
     from pathlib import Path
 
+    from pygeofetch.cli._settings import cli_default
+
+    ctx.ensure_object(dict)
+    ctx.obj["config_file"] = config_file
+    # A broken settings file must not prevent config reset or repair.
+    if ctx.invoked_subcommand in {"search", "download"}:
+        log_level = cli_default("general", "log_level", "log_level", log_level)
     setup_logging(
         level=log_level,
         log_file=str(Path(log_file)) if log_file else None,
     )
-    ctx.ensure_object(dict)
     ctx.obj["log_level"] = log_level
-    ctx.obj["config_file"] = config_file
 
 
 cli.add_command(auth)
@@ -742,14 +747,14 @@ def cache_clear(provider: str, older_than: str, dry_run: bool) -> None:
 @click.argument("seconds", required=False, type=int)
 def cache_ttl(action: str, seconds: int) -> None:
     """Show or set cache TTL. Usage: ttl show | ttl set SECONDS"""
+    from pygeofetch.cli._settings import config_path
     from pygeofetch.config.settings import get_settings, save_user_config
 
     if action == "show":
-        settings = get_settings()
-        ttl = getattr(settings, "cache_ttl_seconds", 3600)
+        ttl = get_settings(config_path()).cache.ttl_seconds
         console.print(f"Cache TTL: {ttl} seconds ({ttl // 60} minutes)")
     else:
-        if not seconds:
+        if seconds is None or seconds < 0:
             console.print("[red]Provide SECONDS argument.[/]")
             sys.exit(1)
         save_user_config({"cache": {"ttl_seconds": seconds}})

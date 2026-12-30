@@ -25,6 +25,8 @@ from typing import Any
 
 from pydantic import BaseModel, Field, field_validator, model_validator
 
+from pygeofetch.config.settings import setting_default
+
 
 class BoundingBox(BaseModel):
     """
@@ -157,9 +159,19 @@ class SearchQuery(BaseModel):
     # Sentinel-1 track (relative orbit, 1-175) and acquisition mode (IW, EW, SM, WV)
     relative_orbit: int | list[int] | None = None
     instrument_mode: str | None = None
-    max_results: int = Field(default=100, ge=1, le=10000)
+    max_results: int = Field(
+        default_factory=setting_default("search", "max_results", 100),
+        ge=1,
+        le=10000,
+        validate_default=True,
+    )
     page: int = Field(default=1, ge=1)
-    page_size: int = Field(default=100, ge=1, le=1000)
+    page_size: int = Field(
+        default_factory=setting_default("search", "page_size", 100),
+        ge=1,
+        le=1000,
+        validate_default=True,
+    )
 
     # Sorting
     sort_by: str = "datetime"

@@ -28,13 +28,14 @@ def config() -> None:
 @config.command(name="show")
 @click.option("--json", "as_json", is_flag=True, help="Output as JSON.")
 def config_show(as_json: bool) -> None:
-    """Show the effective configuration (all layers merged)."""
+    """Show the merged configuration, including stored compatibility settings."""
     import json
 
+    from pygeofetch.cli._settings import config_path
     from pygeofetch.config.settings import get_settings
 
-    settings = get_settings()
-    data = settings.model_dump()
+    settings = get_settings(config_path())
+    data = settings.model_dump(mode="json")
 
     if as_json:
         click.echo(json.dumps(data, indent=2, default=str))
@@ -56,9 +57,10 @@ def config_get(key: str) -> None:
     Example:
       pygeofetch config get download.parallel
     """
+    from pygeofetch.cli._settings import config_path
     from pygeofetch.config.settings import get_settings
 
-    settings = get_settings()
+    settings = get_settings(config_path())
     data = settings.model_dump()
 
     parts = key.split(".")
@@ -87,7 +89,18 @@ def config_set(key: str, value: str) -> None:
       pygeofetch config set download.parallel 4
       pygeofetch config set cache.ttl_seconds 7200
     """
-    from pygeofetch.config.settings import save_user_config
+    from pygeofetch.config.settings import (
+        RUNTIME_FIELDS,
+        Settings,
+        save_user_config,
+    )
+
+    parts = key.split(".")
+    active = len(parts) == 2 and parts[1] in RUNTIME_FIELDS.get(parts[0], set())
+    if not active:
+        click.echo(
+            f"Warning: {key!r} is stored only and has no runtime effect.", err=True
+        )
 
     # Try to coerce to typed value
     typed_value: object = value
@@ -105,7 +118,6 @@ def config_set(key: str, value: str) -> None:
                 pass  # keep as string
 
     # Build nested dict from dotted key
-    parts = key.split(".")
     nested: dict = {}
     current = nested
     for i, part in enumerate(parts):
@@ -115,6 +127,24 @@ def config_set(key: str, value: str) -> None:
             current[part] = {}
             current = current[part]
 
+    # Check the option's actual bounds before persisting it. The legacy
+    # settings schema accepts e.g. more retries than DownloadOptions does.
+    from pydantic import TypeAdapter
+
+    from pygeofetch.models import DownloadOptions, SearchQuery
+
+    try:
+        Settings(**nested)
+        if active:
+            fields = {
+                "download": DownloadOptions.model_fields,
+                "search": SearchQuery.model_fields,
+            }.get(parts[0], {})
+            field = fields.get(parts[1])
+            if field is not None:
+                TypeAdapter(field.rebuild_annotation()).validate_python(typed_value)
+    except ValueError as exc:
+        raise click.ClickException(f"Invalid value for {key!r}.") from exc
     save_user_config(nested)
     console.print(f"[green]Set[/] {key} = {typed_value!r}")
 
@@ -140,6 +170,9 @@ def config_reset() -> None:
     cfg_path = get_config_dir() / "config.yaml"
     if cfg_path.exists():
         cfg_path.unlink()
+        from pygeofetch.config.settings import reset_settings
+
+        reset_settings()
         console.print(f"[green]Removed {cfg_path}[/]")
     else:
         console.print("[dim]No user config file found.[/]")

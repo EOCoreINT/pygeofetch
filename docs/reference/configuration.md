@@ -1,31 +1,26 @@
 # Configuration
 
-:::{important}
-**Scope.** pygeofetch has a layered settings model (`pygeofetch.config.settings.Settings`),
-but in the current release only the `pygeofetch config` commands and `pygeofetch cache ttl`
-read it. The search, download and processing code does **not** consult it. Changing
-`download.parallel` in `config.yaml` or through `PYGEOFETCH_DOWNLOAD__PARALLEL` does not
-change how many downloads run.
-
-Behaviour is controlled by the [options that actually take effect](#what-controls-behaviour)
-below. See [Known issues](known-issues.md#settings-layer-is-not-applied-at-runtime).
-:::
+Set `download.parallel` in `~/.pygeofetch/config.yaml` or run
+`pygeofetch config set download.parallel 5`. New downloads will use five workers.
+`PYGEOFETCH_DOWNLOAD__PARALLEL=7` overrides that value. An explicit
+`DownloadOptions(parallel=4)` or `--parallel 2` still wins.
 
 ## What controls behaviour
 
-| You want to change | Set it with |
+| Setting | Where it takes effect |
 |---|---|
-| Parallelism, retries, checksum, bandwidth, bands, post-processing | CLI flags on `download run`, or [`DownloadOptions`](python-api.md#downloadoptions) in Python |
-| Search limits, sorting, cloud cover | CLI flags on `search run`, or [`SearchQuery`](python-api.md#searchquery) in Python |
-| Search-cache lifetime | `PyGeoFetch(cache_ttl=...)`, or `CacheManager(ttl_seconds=...)` |
-| Search workers, credential backend, optical validation | `PyGeoFetch(max_search_workers=..., auth_backend=..., validate_optical=...)` |
-| Log level, file and format | Global CLI options `--log-level`, `--log-file`, `--log-format`; or `PyGeoFetch(log_level=..., log_json=...)` |
-| Where `snaphu` is found | Environment variable `PYGEOFETCH_SNAPHU_DIR` |
-| Path of an external atmospheric-correction binary | Environment variable `PYGEOFETCH_<METHOD>_BIN` (for example `PYGEOFETCH_FLAASH_BIN`) |
-| Log level for the CLI | Environment variable `PYGEOFETCH_LOG_LEVEL` |
+| `download.parallel`, `retry_attempts`, `retry_delay_seconds`, `retry_strategy`, `verify_checksum` | [DownloadOptions](python-api.md#downloadoptions) and `download run`. The retry strategy controls jitter. Verification requires a provider checksum. |
+| `download.chunk_size_mb`, `timeout_seconds`, `overwrite` | Download options for providers that implement them. |
+| `search.max_results`, `page_size` | Search result limit and the limit in `SearchQuery.to_stac_filter()`. Providers can impose their own page limits. |
+| `search.deduplicate` | Remove duplicate results before scoring. |
+| `search.cache_ttl_seconds`, `cache.enabled` | In-memory search cache. Override with `PyGeoFetch(cache_ttl=...)`, `search(use_cache=...)` or `--cache` / `--no-cache`. |
+| `cache.ttl_seconds` | Expiry for new disk entries in `CacheManager`, also shown by `cache ttl show`. |
+| `general.output_dir` | Destination for `download run`. Python callers pass the destination explicitly. |
+| `general.log_level` | `PyGeoFetch` and the search and download CLI commands. |
 
-`PyGeoFetch(config_path="my.yaml")` loads the file into `client.config`, a plain dictionary.
-Nothing in the engine currently reads it.
+Other schema keys remain available for compatibility. For example, `search.sort_by`
+and `sort_ascending` do not change the federated ranking by score. See
+[Known issues](known-issues.md#settings-layer-is-not-applied-at-runtime).
 
 ## Credentials
 
@@ -102,16 +97,21 @@ security:
   credential_file: "~/.pygeofetch/credentials.enc"
 ```
 
-Note the differences from the values that apply at runtime. `DownloadOptions()` defaults to
-`parallel=4`, `verify_checksum=False` and `SHA256`, not the values above.
+`config show` includes the bundled values. Only explicit settings replace the existing
+runtime defaults. Without overrides, Python uses four download workers and the CLI uses
+two. Retry delays are one and five seconds respectively. Both use 16 MB chunks and
+leave checksum verification off. Use `--no-verify-checksum` or `--no-overwrite` to
+override a configured true value.
 
 ### Precedence
 
-When `Settings` is loaded, later sources override earlier ones:
+Later sources take priority, including explicit `False`, `0` and values equal to a default.
 
-1. Bundled defaults (`pygeofetch/config/defaults.yaml`)
-2. `~/.pygeofetch/config.yaml`
-3. Environment variables `PYGEOFETCH_<SECTION>__<FIELD>` (case-insensitive, double underscore for nesting)
+1. User file `~/.pygeofetch/config.yaml`
+2. Project file `.pygeofetch.yaml` in the working directory
+3. Custom file from `PyGeoFetch(config_path=...)` or `pygeofetch --config FILE`
+4. Environment variables `PYGEOFETCH_<SECTION>__<FIELD>`
+5. Explicit Python arguments and CLI flags
 
 ```bash
 export PYGEOFETCH_DOWNLOAD__PARALLEL=4
@@ -129,20 +129,22 @@ pygeofetch config path                    # location of config.yaml
 pygeofetch config reset                   # remove user overrides
 ```
 
-`config set` writes to `~/.pygeofetch/config.yaml`. As described above, the value is stored
-and shown by `config show`, but search and download do not read it.
-
-:::{note}
-`pygeofetch cache ttl show` reads a field that does not exist on `Settings` and always
-prints `3600`. `pygeofetch cache ttl set N` does store `cache.ttl_seconds`. See
-[Known issues](known-issues.md).
-:::
+`config set` writes the user file and warns when a key only stores a value.
+`cache ttl set N` writes `cache.ttl_seconds`. Neither command changes the project file.
+External tools still use `PYGEOFETCH_SNAPHU_DIR` and `PYGEOFETCH_<METHOD>_BIN`.
+The CLI also accepts `PYGEOFETCH_LOG_LEVEL` for its global log level.
 
 ## In Python
 
 ```python
-from pygeofetch.config.settings import Settings
+from pygeofetch.config.settings import get_settings, reset_settings
+from pygeofetch.models import DownloadOptions
 
-settings = Settings()                         # defaults, user file and environment
-print(settings.download.parallel)
+print(get_settings().download.parallel)  # merged settings
+print(DownloadOptions().parallel)         # effective worker count
 ```
+
+`Settings()` alone reads environment variables and constructor arguments. Use
+`get_settings()` for the file layers too. Call `reset_settings()` after editing files,
+changing directories or changing environment variables in a running process.
+Construct new models and clients to pick up the changes.

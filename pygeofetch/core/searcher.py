@@ -33,6 +33,7 @@ from datetime import datetime
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
+from pygeofetch.config.settings import get_settings
 from pygeofetch.core.logging import (
     get_logger,
     print_provider_progress,
@@ -121,12 +122,18 @@ class FederatedSearcher:
     def __init__(
         self,
         auth_manager: Any | None = None,
-        cache_ttl: int = 3600,
+        cache_ttl: int | None = None,
         max_workers: int = 8,
         timeout_per_provider: int = 60,
+        deduplicate: bool | None = None,
     ) -> None:
         self.auth_manager = auth_manager
+        if cache_ttl is None:
+            cache_ttl = get_settings().search.cache_ttl_seconds
         self.cache = SearchCache(ttl_seconds=cache_ttl)
+        self.deduplicate = (
+            get_settings().search.deduplicate if deduplicate is None else deduplicate
+        )
         self.max_workers = max_workers
         self.timeout_per_provider = timeout_per_provider
         self._provider_instances: dict[str, Any] = {}
@@ -135,7 +142,7 @@ class FederatedSearcher:
         self,
         query: SearchQuery,
         providers: list[str] | None = None,
-        use_cache: bool = True,
+        use_cache: bool | None = None,
     ) -> list[SatelliteData]:
         """
         Execute a federated search across multiple providers.
@@ -143,6 +150,8 @@ class FederatedSearcher:
         Failed providers are skipped by default. With ``retry``, each gets up
         to three attempts. With ``abort``, raise SearchError on the first failure.
         """
+        if use_cache is None:
+            use_cache = get_settings().cache.enabled
         if providers is None:
             providers = query.providers or self._get_available_providers()
 
@@ -209,7 +218,7 @@ class FederatedSearcher:
                 all_results.extend(results)
 
         # Deduplicate, score, and sort
-        deduped = self._deduplicate(all_results)
+        deduped = self._deduplicate(all_results) if self.deduplicate else all_results
         scored = self._score_results(deduped, query)
         sorted_results = sorted(scored, key=lambda x: x.score, reverse=True)
 
