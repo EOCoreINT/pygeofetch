@@ -27,6 +27,8 @@ develop-eggs/
 .installed.cfg
 lib/
 config/
+# The conda recipe filters its sources with this file.
+!/pygeofetch/config/
 books/
 lib64/
 wheels/
