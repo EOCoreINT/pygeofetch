@@ -4,9 +4,10 @@ Configuration management for PyGeoFetch.
 Implements a hierarchical configuration system:
   1. Built-in defaults (defaults.yaml)
   2. Global config (~/.pygeofetch/config.yaml)
-  3. Environment variables (PYGEOFETCH_*)
-  4. Project config (.pygeofetch.yaml)
-  5. CLI arguments (applied at runtime)
+  3. Project config (.pygeofetch.yaml)
+  4. Explicit config file (if supplied)
+  5. Environment variables (PYGEOFETCH_*)
+  6. Explicit API/CLI arguments
 
 Example::
 
@@ -14,18 +15,18 @@ Example::
 
     settings = get_settings()
     print(settings.download.parallel)
-    print(settings.providers.usgs.base_url)
+    print(settings.providers["usgs"].base_url)
 """
 
 from __future__ import annotations
 
 from functools import lru_cache
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable, TypeVar
 
 import yaml
 from pydantic import BaseModel, Field
-from pydantic_settings import BaseSettings, SettingsConfigDict
+from pydantic_settings import BaseSettings, EnvSettingsSource, SettingsConfigDict
 
 
 class DownloadSettings(BaseModel):
@@ -182,26 +183,89 @@ def _deep_merge(base: dict, override: dict) -> dict:
     return result
 
 
-@lru_cache(maxsize=1)
-def get_settings() -> Settings:
-    """
-    Build and cache the application settings.
+# Only fields with runtime consumers are used as defaults. Other keys
+# remain available to callers of get_settings() and the config commands.
+RUNTIME_FIELDS = {
+    "general": {"output_dir", "log_level"},
+    "download": {
+        "parallel",
+        "chunk_size_mb",
+        "retry_attempts",
+        "retry_strategy",
+        "retry_delay_seconds",
+        "verify_checksum",
+        "timeout_seconds",
+        "overwrite",
+    },
+    "search": {"max_results", "page_size", "cache_ttl_seconds", "deduplicate"},
+    "cache": {"enabled", "ttl_seconds"},
+}
 
-    Merges defaults → user config → project config → environment variables.
-    Call reset_settings() to invalidate the cache.
 
-    Returns:
-        Settings instance with all configuration layers applied.
-    """
-    data = _load_defaults()
-    data = _deep_merge(data, _load_user_config())
-    data = _deep_merge(data, _load_project_config())
-    return Settings(**data)
+@lru_cache(maxsize=8)
+def _load_settings(
+    config_path: Path | None,
+) -> tuple[Settings, dict[str, dict[str, Any]]]:
+    """Read one snapshot for both configuration inspection and runtime defaults."""
+    data = _deep_merge(_load_user_config(), _load_project_config())
+    if config_path is not None:
+        with open(config_path) as f:
+            data = _deep_merge(data, yaml.safe_load(f) or {})
+    # BaseSettings gives constructor kwargs priority over the environment.
+    # Merge nested env values last so bundled and user YAML cannot mask them.
+    data = _deep_merge(data, EnvSettingsSource(Settings)())
+    settings = Settings(**_deep_merge(_load_defaults(), data))
+
+    # Only explicit settings replace defaults. For example, parallel is 4 in
+    # Python and 2 in Click when the user has not set it.
+    overrides = {
+        section: {
+            key: getattr(getattr(settings, section), key)
+            for key in fields
+            if key in data.get(section, {})
+        }
+        for section, fields in RUNTIME_FIELDS.items()
+    }
+    return settings, overrides
+
+
+def get_settings(config_path: Path | None = None) -> Settings:
+    """Return bundled, user, project, optional file and environment settings."""
+    return _load_settings(config_path)[0]
+
+
+def configured_value(
+    section: str, field: str, fallback: Any, config_path: Path | None = None
+) -> Any:
+    """Return an explicit setting or keep the caller's own default."""
+    return _load_settings(config_path)[1][section].get(field, fallback)
+
+
+def setting_default(section: str, field: str, fallback: Any) -> Callable[[], Any]:
+    """Pydantic default factory; explicit model arguments still win."""
+    return lambda: configured_value(section, field, fallback)
+
+
+ModelT = TypeVar("ModelT", bound=BaseModel)
+
+
+def apply_file_defaults(model: ModelT, section: str, path: Path | None) -> ModelT:
+    """Apply client-specific config to fields not explicitly set by the caller."""
+    if path is None:
+        return model
+    overrides = {
+        key: value
+        for key, value in _load_settings(path)[1][section].items()
+        if key in type(model).model_fields and key not in model.model_fields_set
+    }
+    if not overrides:
+        return model
+    return type(model).model_validate({**model.model_dump(), **overrides})
 
 
 def reset_settings() -> None:
-    """Invalidate the cached settings (useful for testing)."""
-    get_settings.cache_clear()
+    """Reload configuration on next use after changing files or the environment."""
+    _load_settings.cache_clear()
 
 
 def get_config_dir() -> Path:

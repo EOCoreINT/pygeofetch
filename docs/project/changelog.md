@@ -23,6 +23,7 @@ attached. For commit-level history use the GitHub repository.
 
 ## Reliability and security
 
+- Search and download now use [configured defaults](../reference/configuration.md) when no explicit argument is given (#57).
 - Search honours `--on-provider-failure`. See [Search failures](../reference/error-handling.md#search-failures).
 - The circuit breaker is now invoked, and provider instances persist so failure counts accumulate. See [Error handling](../reference/error-handling.md#circuit-breaker).
 - Default credential storage uses Fernet encryption instead of base64, with automatic migration. See [Security](../reference/security.md).
@@ -70,4 +71,4 @@ attached. For commit-level history use the GitHub repository.
 - Restructured into Getting started, Data access, Processing, Workflows, Visualization, Reference and Project, with redirects from the old URLs.
 - Switched the theme to Furo and added grid-card navigation.
 - The CLI command reference is now generated from the code (`tools/gen_cli_reference.py`).
-- Corrected claims that did not match the code: credentials are not read from environment variables; `--resume` does not continue partial files; the Settings layer is not applied at runtime; `extract_archives` is unused; downloads are nested under `<destination>/<provider>/`.
+- Corrected claims that did not match the code: credentials are not read from environment variables; `--resume` does not continue partial files; `extract_archives` is unused; downloads are nested under `<destination>/<provider>/`.

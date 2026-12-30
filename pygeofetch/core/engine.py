@@ -32,6 +32,7 @@ from __future__ import annotations
 from pathlib import Path
 from typing import TYPE_CHECKING, Any, Callable
 
+from pygeofetch.config.settings import apply_file_defaults, get_settings
 from pygeofetch.core.authenticator import AuthManager
 from pygeofetch.core.downloader import AdaptiveDownloader
 from pygeofetch.core.logging import configure_logging, get_logger
@@ -102,9 +103,9 @@ class PyGeoFetch:
     def __init__(
         self,
         config_path: Path | None = None,
-        log_level: str = "INFO",
+        log_level: str | None = None,
         log_json: bool = False,
-        cache_ttl: int = 3600,
+        cache_ttl: int | None = None,
         max_search_workers: int = 8,
         progress_callback: Callable | None = None,
         auth_backend: str = "file",
@@ -138,6 +139,15 @@ class PyGeoFetch:
                 ``OpticalValidationConfig()``'s own defaults if not
                 given.
         """
+        self._config_path = (
+            Path(config_path).resolve() if config_path is not None else None
+        )
+        settings = get_settings(self._config_path)
+        if log_level is None:
+            log_level = settings.general.log_level
+        if cache_ttl is None:
+            cache_ttl = settings.search.cache_ttl_seconds
+        self._cache_enabled = settings.cache.enabled
         setup_logging(level=log_level, use_rich=not log_json)
         logger.debug("Initializing PyGeoFetch")
 
@@ -146,6 +156,7 @@ class PyGeoFetch:
             auth_manager=self.auth,
             cache_ttl=cache_ttl,
             max_workers=max_search_workers,
+            deduplicate=settings.search.deduplicate,
         )
         self.downloader = AdaptiveDownloader(
             auth_manager=self.auth,
@@ -184,7 +195,7 @@ class PyGeoFetch:
         self,
         query: SearchQuery,
         providers: list[str] | None = None,
-        use_cache: bool = True,
+        use_cache: bool | None = None,
         validate_optical: bool | None = None,
     ) -> list[SatelliteData]:
         """
@@ -230,6 +241,9 @@ class PyGeoFetch:
             # With optical preflight validation enabled for just this call:
             results = sb.search(query, validate_optical=True)
         """
+        query = apply_file_defaults(query, "search", self._config_path)
+        if use_cache is None:
+            use_cache = self._cache_enabled
         # Route SLC products away from GRD-only providers
         _product = getattr(query, "product_type", None) or ""
         _effective = list(providers) if providers else []
@@ -472,6 +486,14 @@ class PyGeoFetch:
             # With optical preflight validation as a final gate:
             results = sb.download(search_results, destination="./data", validate_optical=True)
         """
+        if self._config_path is not None:
+            from pygeofetch.models.download_task import DownloadOptions
+
+            options = apply_file_defaults(
+                options if options is not None else DownloadOptions(),
+                "download",
+                self._config_path,
+            )
         if isinstance(data, SatelliteData):
             data = [data]
 

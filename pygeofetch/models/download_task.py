@@ -10,6 +10,8 @@ from uuid import uuid4
 
 from pydantic import BaseModel, Field
 
+from pygeofetch.config.settings import setting_default
+
 
 class DownloadStatus(str, Enum):
     PENDING = "pending"
@@ -63,17 +65,46 @@ class PostProcessAction(BaseModel):
 
 
 class DownloadOptions(BaseModel):
-    parallel: int = Field(default=4, ge=1, le=32)
-    retry_attempts: int = Field(default=3, ge=0, le=10)
-    retry_delay_seconds: float = Field(default=1.0, ge=0.0)
-    retry_strategy: str = "exponential_jitter"
-    timeout_seconds: float = Field(default=300.0, gt=0)
+    parallel: int = Field(
+        default_factory=setting_default("download", "parallel", 4),
+        ge=1,
+        le=32,
+        validate_default=True,
+    )
+    retry_attempts: int = Field(
+        default_factory=setting_default("download", "retry_attempts", 3),
+        ge=0,
+        le=10,
+        validate_default=True,
+    )
+    retry_delay_seconds: float = Field(
+        default_factory=setting_default("download", "retry_delay_seconds", 1.0),
+        ge=0.0,
+        validate_default=True,
+    )
+    retry_strategy: str = Field(
+        default_factory=setting_default(
+            "download", "retry_strategy", "exponential_jitter"
+        ),
+        validate_default=True,
+    )
+    timeout_seconds: float = Field(
+        default_factory=setting_default("download", "timeout_seconds", 300.0),
+        gt=0,
+        validate_default=True,
+    )
     resume: bool = True
-    verify_checksum: bool = False
+    verify_checksum: bool = Field(
+        default_factory=setting_default("download", "verify_checksum", False),
+        validate_default=True,
+    )
     checksum_algorithm: ChecksumAlgorithm = ChecksumAlgorithm.SHA256
     on_failure: str = "skip"
     max_file_size_gb: Optional[float] = None
-    chunk_size_mb: float = 16.0  # download chunk size in MB
+    chunk_size_mb: float = Field(
+        default_factory=setting_default("download", "chunk_size_mb", 16.0),
+        validate_default=True,
+    )
     bandwidth_limit_mbps: Optional[float] = None  # speed cap (None = unlimited)
     priority: int = 0  # higher = higher priority
     notify_webhook: Optional[str] = None
@@ -81,7 +112,10 @@ class DownloadOptions(BaseModel):
     bands: Optional[List[str]] = None
     post_process: List[PostProcessAction] = Field(default_factory=list)
     output_format: str = "original"
-    overwrite: bool = False
+    overwrite: bool = Field(
+        default_factory=setting_default("download", "overwrite", False),
+        validate_default=True,
+    )
     extract_archives: bool = True
     flatten_directory: bool = False
 

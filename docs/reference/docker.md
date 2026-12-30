@@ -54,8 +54,7 @@ services:
 
 **Credentials are not read from environment variables** such as `PYGEOFETCH_PLANET_API_KEY`,
 `PYGEOFETCH_COPERNICUS_USERNAME` or `PYGEOFETCH_COPERNICUS_PASSWORD`. No such mechanism exists.
-The general settings variables above (`PYGEOFETCH_GENERAL__LOG_LEVEL` and similar) are read by
-`Settings`, which only the `config` commands use (see [Configuration](configuration.md)). Supply
+For the supported runtime defaults, see [Configuration](configuration.md). Supply
 credentials by mounting `~/.pygeofetch` or by calling `add_credentials()` at start-up.
 :::
 

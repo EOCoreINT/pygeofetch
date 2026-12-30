@@ -45,10 +45,14 @@ class CacheManager:
     def __init__(
         self,
         cache_dir: Path | None = None,
-        ttl_seconds: int = 86_400,
+        ttl_seconds: int | None = None,
     ) -> None:
+        from pygeofetch.config.settings import get_settings
+
         self.cache_dir = Path(cache_dir) if cache_dir else _default_cache_dir()
-        self.ttl = ttl_seconds
+        self.ttl = (
+            get_settings().cache.ttl_seconds if ttl_seconds is None else ttl_seconds
+        )
         self.cache_dir.mkdir(parents=True, exist_ok=True)
 
     # ------------------------------------------------------------------

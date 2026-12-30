@@ -7,7 +7,7 @@ one is fixed, remove it here and note it in the [changelog](../project/changelog
 | Area | Issue | Impact |
 |---|---|---|
 | SAR | [Backends are not wired in](#sar-backends-are-not-wired-in) | `SARProcessor(backend=...)` raises `TypeError` |
-| Configuration | [Settings layer is not applied](#settings-layer-is-not-applied-at-runtime) | Config files and `PYGEOFETCH_*` variables do not change behaviour |
+| Configuration | [Legacy settings without runtime consumers](#settings-layer-is-not-applied-at-runtime) | Some historical fields are unsupported |
 | Search | [Hidden search errors](#some-providers-hide-search-errors) | `abort` and `retry` do not see some ASF and Copernicus failures |
 | Download | [`extract_archives` and archives](#archives-are-not-extracted-by-extract-archives) | Option has no effect |
 | Install | [Undeclared dependencies](#undeclared-dependencies) | `import pygeofetch` fails after `pip install pygeofetch` 2.7.3.8 (needs shapely); fixed in 2.7.4.4 |
@@ -27,24 +27,15 @@ extras install packages that are not currently used.
 coherence and range-Doppler terrain correction (`terrain_correct()`, which needs no backend or
 SNAP).
 
-## Settings layer is not applied at runtime
+(settings-layer-is-not-applied-at-runtime)=
+## Legacy settings without runtime consumers
 
-**Symptom.** Setting `download.parallel` in `~/.pygeofetch/config.yaml`, with
-`pygeofetch config set`, or through `PYGEOFETCH_DOWNLOAD__PARALLEL` changes what
-`pygeofetch config get` prints but not how downloads run.
-
-**Cause.** `pygeofetch.config.settings.Settings` is read only by the `config` commands and
-`cache ttl`. Search, download and the engine take their values from CLI flags and from
-`SearchQuery`, `DownloadOptions` and the `PyGeoFetch()` constructor. Verified: with
-`PYGEOFETCH_DOWNLOAD__PARALLEL=7`, `Settings().download.parallel` is `7` while
-`DownloadOptions().parallel` is `4`. The same applies to `security.credential_storage`,
-`security.verify_ssl`, `proxy.*`, `notifications.*` and `download.checksum_algorithm`. The
-engine's `config_path` argument loads a dictionary that nothing reads.
-
-**Related.** `pygeofetch cache ttl show` reads an attribute that does not exist on `Settings`
-and always prints `3600`.
-
-**Workaround.** Pass values explicitly. See [Configuration](configuration.md#what-controls-behaviour).
+The [configuration reference](configuration.md#what-controls-behaviour) lists the
+settings used at runtime. Other keys can still be stored and inspected. For example,
+`search.sort_by` and `search.sort_ascending` do not change result ordering.
+`download.checksum_algorithm` cannot select a provider's checksum algorithm.
+Proxy, security, notification and provider settings remain inactive.
+Pass `cache_dir` directly to `CacheManager` to change the disk cache location.
 
 (some-providers-hide-search-errors)=
 ## Some providers hide search errors

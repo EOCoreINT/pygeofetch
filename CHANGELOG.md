@@ -23,6 +23,9 @@ bullet points.
 ## [Unreleased]
 
 ### Fixed
+- Search and download now use explicit YAML and environment settings as
+  defaults (#57). Python arguments and CLI flags take priority. `cache ttl show`
+  now reports the disk cache setting.
 - Search now honours `--on-provider-failure` (#59). `abort` reports the failed
   provider and stops the search. `retry` gives it up to two more attempts
   before skipping it. The default is still `skip`.

@@ -120,7 +120,7 @@ def search() -> None:
 @click.option(
     "--timeout", default=60, show_default=True, help="Per-provider timeout in seconds."
 )
-@click.option("--no-cache", is_flag=True, default=False, help="Bypass result cache.")
+@click.option("--no-cache/--cache", default=None, help="Bypass or enable result cache.")
 @click.option(
     "--validate-optical",
     is_flag=True,
@@ -204,6 +204,7 @@ def search_run(
           --bbox "-74,40,-73,41" --cloud-cover 0-100 \\
           --validate-optical --optical-max-cloud-cover 10 --optical-min-coverage 0.9
     """
+    from pygeofetch.cli._settings import cli_default, client_kwargs
     from pygeofetch.core.engine import PyGeoFetch
     from pygeofetch.models.search_query import BoundingBox, SearchQuery
     from pygeofetch.providers.base import SearchError
@@ -229,6 +230,8 @@ def search_run(
         except Exception:
             console.print(f"[red]Invalid --resolution: {resolution!r}[/]")
             sys.exit(1)
+
+    max_results = cli_default("search", "max_results", "max_results", max_results)
 
     # Build bbox
     bbox_obj = None
@@ -304,7 +307,7 @@ def search_run(
         timeout_seconds=timeout,
     )
 
-    sb = PyGeoFetch()
+    sb = PyGeoFetch(**client_kwargs())
 
     optical_config = None
     if validate_optical and (
@@ -333,7 +336,7 @@ def search_run(
             results = sb.search(
                 query,
                 providers=provider_list,
-                use_cache=not no_cache,
+                use_cache=None if no_cache is None else not no_cache,
                 validate_optical=False,
             )
         except SearchError as exc:

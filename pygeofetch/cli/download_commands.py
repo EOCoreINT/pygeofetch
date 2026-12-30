@@ -56,8 +56,7 @@ def download() -> None:
     help="Base retry delay seconds (exponential backoff).",
 )
 @click.option(
-    "--verify-checksum",
-    is_flag=True,
+    "--verify-checksum/--no-verify-checksum",
     default=False,
     help="Compare each file with the provider's checksum; retry, then fail, on a mismatch.",
 )
@@ -106,7 +105,7 @@ def download() -> None:
     help="Limit number of items to download.",
 )
 @click.option(
-    "--overwrite", is_flag=True, default=False, help="Overwrite existing files."
+    "--overwrite/--no-overwrite", default=False, help="Overwrite existing files."
 )
 @click.option(
     "--bands",
@@ -191,6 +190,7 @@ def download_run(
           --from-search results.geojson --output ./data/ \\
           --validate-optical --optical-max-cloud-cover 10
     """
+    from pygeofetch.cli._settings import cli_default, client_kwargs
     from pygeofetch.core.engine import PyGeoFetch
     from pygeofetch.core.searcher import FederatedSearcher
     from pygeofetch.models.download_task import DownloadOptions, PostProcessAction
@@ -198,6 +198,17 @@ def download_run(
     if not from_search and not scene_ids:
         console.print("[red]Provide --from-search FILE or --scene-ids IDs[/]")
         sys.exit(1)
+
+    output = cli_default("general", "output_dir", "output", output)
+    parallel = cli_default("download", "parallel", "parallel", parallel)
+    retry = cli_default("download", "retry_attempts", "retry", retry)
+    retry_delay = cli_default(
+        "download", "retry_delay_seconds", "retry_delay", retry_delay
+    )
+    verify_checksum = cli_default(
+        "download", "verify_checksum", "verify_checksum", verify_checksum
+    )
+    overwrite = cli_default("download", "overwrite", "overwrite", overwrite)
 
     # Parse post-process actions
     pp_actions = []
@@ -255,7 +266,7 @@ def download_run(
         bands=parsed_bands,
     )
 
-    sb = PyGeoFetch()
+    sb = PyGeoFetch(**client_kwargs())
 
     if validate_optical and (
         optical_max_cloud_cover,

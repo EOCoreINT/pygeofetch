@@ -19,7 +19,6 @@ maintainers**. For priorities and voting, use GitHub Discussions on
 
 | Item | Why |
 |---|---|
-| Apply the Settings layer at runtime | Files and `PYGEOFETCH_*` variables currently change nothing but `config get`. |
 | Read credentials from environment variables | Needed for CI and containers. |
 | Declare `rich` and `shapely` | A clean install can fail on `--help`. |
 | Unify version strings | Three different values are in the source. |

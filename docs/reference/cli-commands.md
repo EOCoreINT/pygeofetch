@@ -276,7 +276,7 @@ pygeofetch search run [OPTIONS]
 | `--format` | one of: table, json, stac, geojson, geoparquet, csv, ids | `table` | Output format. |
 | `--on-provider-failure` | one of: skip, abort, retry | `skip` | Skip failed providers, abort the search, or retry each failed provider twice before skipping it. |
 | `--timeout` | integer | `60` | Per-provider timeout in seconds. |
-| `--no-cache` | flag |  | Bypass result cache. |
+| `--no-cache`, `--cache` | flag |  | Bypass or enable result cache. |
 | `--validate-optical` | flag |  | Run optical preflight validation (AOI coverage, cloud cover, required bands, processing level, temporal bounds) on results before returning them. Not appropriate for SAR/InSAR searches -- the default required bands are optical band names. |
 | `--optical-max-cloud-cover` | float |  | Override the max cloud cover threshold used by --validate-optical (default 20.0). |
 | `--optical-min-coverage` | float |  | Override the min AOI coverage ratio used by --validate-optical, 0-1 (default 0.8). |
@@ -330,7 +330,7 @@ pygeofetch download run [OPTIONS]
 | `--parallel`, `-p` | integer | `2` | Parallel download workers. |
 | `--retry`, `-r` | integer | `3` | Retry attempts per file. |
 | `--retry-delay` | float | `5.0` | Base retry delay seconds (exponential backoff). |
-| `--verify-checksum` | flag |  | Compare each file with the provider's checksum; retry, then fail, on a mismatch. |
+| `--verify-checksum`, `--no-verify-checksum` | flag |  | Compare each file with the provider's checksum; retry, then fail, on a mismatch. |
 | `--resume` | flag |  | Resume interrupted downloads (default on). |
 | `--bandwidth-limit` | text |  | Max bandwidth e.g. 10MB, 5MB (0=unlimited). |
 | `--priority` | one of: high, normal, low | `normal` | Download priority. |
@@ -338,7 +338,7 @@ pygeofetch download run [OPTIONS]
 | `--post-process` | text |  | Post-process chain e.g. "unzip,reproject:EPSG:4326,compress:lzw". |
 | `--on-failure` | one of: skip, abort, retry | `skip` | How to handle individual file failures. |
 | `--max-items`, `-n` | integer |  | Limit number of items to download. |
-| `--overwrite` | flag |  | Overwrite existing files. |
+| `--overwrite`, `--no-overwrite` | flag |  | Overwrite existing files. |
 | `--bands` | text |  | Comma-separated band names to download e.g. "B02,B03,B04" (default: all data assets). |
 | `--json` | flag |  | Output results summary as JSON. |
 | `--validate-optical` | flag |  | Run optical preflight validation as a final gate before downloading (AOI coverage, cloud cover, required bands, processing level, temporal bounds). Items that fail are never attempted -- a failed result explaining why is returned in their place, same position, so output length always matches input. |
@@ -2337,7 +2337,7 @@ Read and modify configuration.
 
 | Command | Purpose |
 |---|---|
-| [`config show`](#config-show) | Show the effective configuration (all layers merged). |
+| [`config show`](#config-show) | Show the merged configuration, including stored compatibility settings. |
 | [`config get`](#config-get) | Get a single configuration value by dotted KEY path. |
 | [`config set`](#config-set) | Set a configuration value in the user config file. |
 | [`config path`](#config-path) | Show the location of configuration files. |
@@ -2345,7 +2345,7 @@ Read and modify configuration.
 
 ### `config show`
 
-Show the effective configuration (all layers merged).
+Show the merged configuration, including stored compatibility settings.
 
 ```text
 pygeofetch config show [OPTIONS]

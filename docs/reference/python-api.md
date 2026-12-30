@@ -180,7 +180,9 @@ One scene returned by a search.
 
 ## `PyGeoFetch` methods
 
-**`__init__(config_path=None, log_level="INFO", log_json=False, cache_ttl=3600, max_search_workers=8, progress_callback=None, auth_backend="file", validate_optical=False, optical_validation_config=None)`**
+**`__init__(config_path=None, log_level=None, log_json=False, cache_ttl=None, max_search_workers=8, progress_callback=None, auth_backend="file", validate_optical=False, optical_validation_config=None)`**
+
+For log level and search-cache TTL, `None` selects layered configuration (unconfigured defaults are INFO and 3600 seconds).
 `validate_optical` sets the instance-level default for optical
 preflight validation (see [Optical Data Validation & Preflight](../data-access/optical-validation.md)),
 applied automatically by both `search()` and `download()` unless
@@ -191,8 +193,8 @@ is the `OpticalValidationConfig` to use when enabled; defaults to
 parameter requires `shapely` to be installed unless validation is
 actually turned on — the import is lazy.
 
-**`search(query: SearchQuery, providers: list[str] | None = None, use_cache: bool = True, validate_optical: bool | None = None) -> list[SatelliteData]`**
-Federated search. Returns deduplicated, scored results.
+**`search(query: SearchQuery, providers: list[str] | None = None, use_cache: bool | None = None, validate_optical: bool | None = None) -> list[SatelliteData]`**
+Federated search. Results are deduplicated by default. `use_cache=None` follows `cache.enabled` (default true).
 `validate_optical=None` (default) falls back to the instance-level
 setting from `__init__`; pass `True`/`False` to override just this
 call. When active, results are filtered through
