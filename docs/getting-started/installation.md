@@ -76,18 +76,25 @@ pip install "pygeofetch[full]"
 
 ## Other install routes
 
-**conda.** The repository holds a conda recipe (`recipe/recipe.yaml`) that CI builds and tests on
-Linux, macOS and Windows for every change. pygeofetch is not yet on conda-forge; until it is, install
-the geospatial libraries from `conda-forge`, where they come as ready binaries, and pygeofetch with pip:
+**conda.** pygeofetch is on [conda-forge](https://anaconda.org/conda-forge/pygeofetch). The package holds
+the core (search and download):
 
 ```bash
-conda create -n pygeofetch -c conda-forge python=3.12 rasterio geopandas shapely pyproj scipy xarray h5py
+conda create -n pygeofetch -c conda-forge python=3.12 pygeofetch
 conda activate pygeofetch
-pip install pygeofetch
 ```
 
-The conda packages above stand in for the `geo` and `insar` extras. Add `snaphu` from conda-forge for
-phase unwrapping (`insar-full`). To build the conda package yourself, use
+conda has no extras like `pygeofetch[geo]`. For image processing and InSAR, add the libraries yourself:
+
+```bash
+conda install -c conda-forge rasterio geopandas shapely pyproj scipy xarray h5py
+conda install -c conda-forge snaphu        # phase unwrapping (Linux and macOS)
+```
+
+The first line stands in for the `geo` and `insar` extras, the second for `insar-full`.
+
+The repository also holds a conda recipe (`recipe/recipe.yaml`) that CI builds and tests on Linux, macOS
+and Windows for every change. To build the package yourself, use
 [rattler-build](https://rattler-build.prefix.dev/) in a clone of the repository:
 
 ```bash

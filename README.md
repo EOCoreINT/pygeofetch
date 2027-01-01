@@ -55,6 +55,20 @@ pip install "pygeofetch[insar-full]"   # + extra InSAR tools (Linux)
 pip install "pygeofetch[all]"          # everything
 ```
 
+Or with conda, from [conda-forge](https://anaconda.org/conda-forge/pygeofetch):
+
+```bash
+conda create -n pygeofetch -c conda-forge python=3.12 pygeofetch   # core: search and download
+conda activate pygeofetch
+```
+
+The conda package holds the core only. For image processing and InSAR, add the geospatial libraries:
+
+```bash
+conda install -c conda-forge rasterio geopandas shapely pyproj scipy xarray h5py
+conda install -c conda-forge snaphu        # phase unwrapping (Linux and macOS)
+```
+
 Requires Python 3.10 or later. Run `pygeofetch doctor` to check your installation and provider connections.
 
 ---
