@@ -2,218 +2,132 @@
 
 # pygeofetch
 
-**Search, check, download and process satellite data from many providers, with one Python API and one CLI.**
+**Search, check, download and process satellite data from many providers, with one Python API and one command line.**
 
-[![PyPI version](https://badge.fury.io/py/pygeofetch.svg)](https://pypi.org/project/pygeofetch/)
-[![Python Versions](https://img.shields.io/pypi/pyversions/pygeofetch.svg)](https://pypi.org/project/pygeofetch/)
-[![License: MIT](https://img.shields.io/badge/License-MIT-yellow.svg)](https://opensource.org/licenses/MIT)
-[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.22086779.svg)](https://doi.org/10.5281/zenodo.22086779)
+[![PyPI](https://img.shields.io/pypi/v/pygeofetch?label=PyPI)](https://pypi.org/project/pygeofetch/)
+[![conda-forge](https://img.shields.io/conda/vn/conda-forge/pygeofetch?label=conda-forge)](https://anaconda.org/conda-forge/pygeofetch)
+[![Python](https://img.shields.io/pypi/pyversions/pygeofetch?label=Python)](https://pypi.org/project/pygeofetch/)
 [![Tests](https://github.com/EOCoreINT/pygeofetch/actions/workflows/tests.yml/badge.svg)](https://github.com/EOCoreINT/pygeofetch/actions/workflows/tests.yml)
-[![codecov](https://codecov.io/gh/appiahkubis14/pygeofetch/graph/badge.svg?token=2PS2A2VZL6)](https://codecov.io/gh/appiahkubis14/pygeofetch)
+[![Docs](https://readthedocs.org/projects/pygeofetch/badge/?version=latest)](https://pygeofetch.readthedocs.io/en/latest/)
+[![DOI](https://zenodo.org/badge/DOI/10.5281/zenodo.22086779.svg)](https://doi.org/10.5281/zenodo.22086779)
+[![License: MIT](https://img.shields.io/badge/license-MIT-blue)](https://github.com/EOCoreINT/pygeofetch/blob/main/LICENSE)
 
-[![Documentation](https://readthedocs.org/projects/pygeofetch/badge/?version=latest)](https://pygeofetch.readthedocs.io/en/latest/)
-[![conda package](https://github.com/EOCoreINT/pygeofetch/actions/workflows/conda.yml/badge.svg)](https://github.com/EOCoreINT/pygeofetch/actions/workflows/conda.yml)
-[![Downloads](https://static.pepy.tech/badge/pygeofetch)](https://pepy.tech/project/pygeofetch)
-[![PyPI status](https://img.shields.io/pypi/status/pygeofetch.svg)](https://pypi.org/project/pygeofetch/)
-[![Platforms](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-lightgrey.svg)](https://pypi.org/project/pygeofetch/)
-[![Code style: ruff](https://img.shields.io/badge/code%20style-ruff-261230.svg)](https://github.com/astral-sh/ruff)
-[![GitHub stars](https://img.shields.io/github/stars/EOCoreINT/pygeofetch.svg?style=social)](https://github.com/EOCoreINT/pygeofetch/stargazers)
-[![Last commit](https://img.shields.io/github/last-commit/EOCoreINT/pygeofetch.svg)](https://github.com/EOCoreINT/pygeofetch/commits/main)
-[![Open issues](https://img.shields.io/github/issues/EOCoreINT/pygeofetch.svg)](https://github.com/EOCoreINT/pygeofetch/issues)
-[![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](https://github.com/EOCoreINT/pygeofetch/blob/main/CONTRIBUTING.md)
-
-[Statement of need](#statement-of-need) · [Install](#installation) · [Quick start](#quick-start) · [Case studies](#case-studies) · [Documentation](https://pygeofetch.readthedocs.io/en/latest/)
+[Installation](#installation) · [Quick start](#quick-start) · [Case studies](#case-studies) · [Providers](#providers) · [Documentation](https://pygeofetch.readthedocs.io/en/latest/)
 
 </div>
 
----
+## Why pygeofetch
 
-## Statement of need
+Satellite data are spread across many archives, each with its own login, query interface and file format. The most expensive mistakes are often found only after downloading: a Sentinel-1 stack that mixes tracks, a date that covers part of the area, an optical scene full of cloud.
 
-Earth observation data are spread across many archives. Copernicus, USGS, NASA, ASF, OpenTopography and the commercial providers each have their own login, query interface and file format. Before any analysis, a researcher has to learn each of them, and the most expensive mistakes are found only after downloading: a Sentinel-1 stack mixing tracks or missing part of the area, a date with several overlapping slices, an optical scene too cloudy to use. For radar time series these mistakes cost hundreds of gigabytes and days of processing.
+Tools such as EODAG, pystac-client and asf_search unify search and download. SNAP, ISCE2, MintPy and ASF HyP3 process data once the right inputs are in hand. pygeofetch covers the path between them, from an area of interest to a checked, consistent set of inputs and a first result:
 
-Existing tools solve parts of this. Clients such as EODAG, pystac-client and asf_search unify search and download; processors such as SNAP, ISCE2, MintPy and ASF HyP3 process data once suitable inputs are in hand. Getting from an area of interest to a consistent, complete set of inputs, and then to a first result, is still left to the user's own scripts.
-
-pygeofetch covers that path in one pip-installable Python package:
-
-- **One search across providers**, returning STAC-style results with footprint geometry where the provider supplies it.
-- **Checks before download**: AOI coverage, one track and one product per date for Sentinel-1 stacks, temporal network connectivity, burst compatibility and cloud cover. Each check reports what it removed and why.
-- **Reliable transfer**: parallel, resumable and checksum-verified downloads, with optional clean-up of inputs once they have been processed.
-- **Native processing in Python**: optical preprocessing and spectral indices, and a Sentinel-1 InSAR chain (orbits, DEM, coregistration with ESD, interferograms, unwrapping with SNAPHU, SBAS time series) that needs no SNAP or ISCE installation.
-
-It is meant for researchers, students and small teams who need analysis-ready stacks from several archives without maintaining a separate script for each provider.
-
----
+- **One search across providers**, with STAC-style results.
+- **Checks before download**: area coverage, track and date consistency, burst compatibility and cloud cover. Each check reports what it removed and why.
+- **Reliable downloads**: parallel, resumable and checksum-verified.
+- **Processing in Python**: optical corrections and spectral indices, radar flood mapping, and Sentinel-1 InSAR from orbits to SBAS time series, with no SNAP or ISCE installation.
 
 ## Installation
 
+Requires Python 3.10 or later.
+
 ```bash
-pip install pygeofetch                 # core: search and download
-pip install "pygeofetch[geo]"          # + rasterio, geopandas, shapely
-pip install "pygeofetch[insar]"        # + InSAR processing and SBAS time series
-pip install "pygeofetch[insar-full]"   # + extra InSAR tools (Linux)
-pip install "pygeofetch[all]"          # everything
+pip install pygeofetch                       # search and download
+pip install "pygeofetch[geo]"                # + raster and vector processing
+pip install "pygeofetch[geo,insar]"          # + InSAR
 ```
 
-Or with conda, from [conda-forge](https://anaconda.org/conda-forge/pygeofetch):
+Or from conda-forge:
 
 ```bash
-conda create -n pygeofetch -c conda-forge python=3.12 pygeofetch   # core: search and download
+conda create -n pygeofetch -c conda-forge python=3.12 pygeofetch
 conda activate pygeofetch
 ```
 
-The conda package holds the core only. For image processing and InSAR, add the geospatial libraries:
-
-```bash
-conda install -c conda-forge rasterio geopandas shapely pyproj scipy xarray h5py
-conda install -c conda-forge snaphu        # phase unwrapping (Linux and macOS)
-```
-
-Requires Python 3.10 or later. Run `pygeofetch doctor` to check your installation and provider connections.
-
----
+The conda package holds the search and download core. The [installation guide](https://pygeofetch.readthedocs.io/en/latest/getting-started/installation.html) lists the libraries to add for processing and InSAR, and every optional extra. Run `pygeofetch doctor` to check your setup.
 
 ## Quick start
 
+**Python**
+
 ```python
 from pygeofetch import PyGeoFetch
-from pygeofetch.models.search_query import SearchQuery, BoundingBox
 from pygeofetch.models.download_task import DownloadOptions
+from pygeofetch.models.search_query import BoundingBox, SearchQuery
 
 client = PyGeoFetch()
-client.add_credentials("copernicus", username="you@example.com", password="...")  # stored once, on your machine
 
-results = client.search(
-    SearchQuery(bbox=BoundingBox.from_string("-74.1,40.6,-73.7,40.9"),
-                start_date="2024-01-01", cloud_cover_max=20),
-    providers=["copernicus", "planetary_computer", "aws_earth"],
+query = SearchQuery(
+    bbox=BoundingBox.from_string("-74.1,40.6,-73.7,40.9"),
+    start_date="2024-06-01",
+    end_date="2024-06-30",
+    cloud_cover_max=20,
 )
+scenes = client.search(query, providers=["planetary_computer", "aws_earth"])   # no account needed
 
-downloads = client.download(results[:5], destination="./data/",
-                            options=DownloadOptions(parallel=4, bands=["B02", "B03", "B04"]))
-
-ndvi = client.indices.ndvi(red="B04.tif", nir="B08.tif")
+client.download(scenes[:1], destination="./data/", options=DownloadOptions(parallel=4))
 ```
 
-A consistent Sentinel-1 stack for InSAR, in one call:
+**Command line**
+
+```bash
+pygeofetch search run --bbox "-74.1,40.6,-73.7,40.9" --start-date 2024-06-01 --end-date 2024-06-30 \
+    --providers aws_earth --output results.geojson
+pygeofetch download run --from-search results.geojson --output ./data/
+```
+
+**A consistent Sentinel-1 stack for InSAR**
 
 ```python
 from pygeofetch.insar import search_and_select_consistent_stack
 
 aoi = BoundingBox(min_lon=18.40, min_lat=50.05, max_lon=18.80, max_lat=50.25)
-scenes, report = search_and_select_consistent_stack(client, aoi, start_date="2017-04-01", end_date="2017-12-31")
-print(report)  # chosen track, dates kept, and what was dropped and why
+scenes, report = search_and_select_consistent_stack(
+    client, aoi, start_date="2017-04-01", end_date="2017-12-31"
+)
+print(report)   # the chosen track, the dates kept, and what was dropped and why
 ```
 
-Everything is also available from the CLI (`pygeofetch search run ...`, `pygeofetch download run ...`) and as YAML pipelines.
-
----
+Next: the [quick start guide](https://pygeofetch.readthedocs.io/en/latest/getting-started/quickstart.html), the [command reference](https://pygeofetch.readthedocs.io/en/latest/reference/cli-commands.html) and [scheduled YAML pipelines](https://pygeofetch.readthedocs.io/en/latest/workflows/pipelines.html).
 
 ## Case studies
 
-### Flood: Storm Daniel, Thessaly
+| Flood: Storm Daniel, Thessaly (2023) | Landslide: Portuguese Bend, California (2026) |
+|:---:|:---:|
+| <img src="https://raw.githubusercontent.com/EOCoreINT/storm-daniel-thessaly-flood/HEAD/figures/fig_09_before_after.png" width="420" alt="Sentinel-1 backscatter over Thessaly before and after Storm Daniel, with new water in red"> | <img src="https://raw.githubusercontent.com/appiahkubis14/palos-verdes-landslide-cs/main/figures/share_rate_map.png" width="360" alt="NISAR line-of-sight rate over the Portuguese Bend landslide, with the moving area outlined"> |
+| Sentinel-1 before and after the storm. Red: new water. | NISAR line-of-sight rate. Red: moving away from the satellite. |
+| [Notebook and results](https://github.com/EOCoreINT/storm-daniel-thessaly-flood) | [Notebook and results](https://github.com/appiahkubis14/palos-verdes-landslide-cs) |
 
-**Notebook, figures and results:** [github.com/EOCoreINT/storm-daniel-thessaly-flood](https://github.com/EOCoreINT/storm-daniel-thessaly-flood)
+**Flood.** pygeofetch mapped 386.7 km² of flood water on 7 September 2023. Against the Copernicus EMS map made three days later, precision is 0.93 and recall 0.47: almost everything mapped as flood is confirmed, but about half of the Copernicus flood is missed.
 
-Storm Daniel flooded the Thessaly plain in Greece in September 2023. One notebook maps the water from Sentinel-1 radar, which sees through storm clouds.
+**Landslide.** The moving area covers 2.44 km², and its fastest parts moved 48 cm away from the satellite in five months. Against 72 city GPS points with vertical motion, the correlation is 0.92 (ascending) and 0.90 (descending).
 
-<p align="center"><img src="https://raw.githubusercontent.com/EOCoreINT/storm-daniel-thessaly-flood/HEAD/figures/fig_09_before_after.png" width="85%" alt="Sentinel-1 backscatter over Thessaly before and after Storm Daniel, and a colour composite with new water in red"></p>
-<p align="center"><em>Sentinel-1 before (26 August) and after (7 September 2023). Red in the lower map: new water.</em></p>
-
-**Result.** 386.7 km² of flood water on 7 September 2023, in a study area of 4,771 km². Against the Copernicus Emergency Management Service map (EMSR692), precision is 0.93 and recall 0.47: nearly everything mapped as flood is flood in the Copernicus map too, but about half of the Copernicus flood is missed. That map is from 10 September, three days later, and flooded crops can look brighter rather than darker to the radar.
-
-### Landslide: Portuguese Bend, Palos Verdes
-
-**Notebook, figures and results:** [github.com/appiahkubis14/palos-verdes-landslide-cs](https://github.com/appiahkubis14/palos-verdes-landslide-cs)
-
-The Portuguese Bend landslide complex in Rancho Palos Verdes, California, moved more than a metre a year in 2026. The notebook follows it from search to a check against GPS, using pygeofetch alone.
-
-<p align="center"><img src="https://raw.githubusercontent.com/appiahkubis14/palos-verdes-landslide-cs/main/figures/share_rate_map.png" width="60%" alt="NISAR ascending line-of-sight rate over the Portuguese Bend landslide, with the moving area outlined and the city's GPS points"></p>
-<p align="center"><em>NISAR ascending line-of-sight rate, 16 June to 19 November 2026. Red: away from the satellite. Outline: the moving area found in the data.</em></p>
-
-<p align="center"><img src="https://raw.githubusercontent.com/appiahkubis14/palos-verdes-landslide-cs/main/figures/share_displacement.png" width="75%" alt="NISAR ascending displacement over time for the moving area and stable ground"></p>
-<p align="center"><em>The fastest 5% of the slide moved 48 cm away from the satellite in five months. Stable ground stayed near zero.</em></p>
-
-**Result.** A moving area of 2.44 km² was found from the data, with typical line-of-sight rates of −0.46 m/yr (ascending) and −0.27 m/yr (descending). The slide moves too fast for a 12-day Sentinel-1 pair to follow, so displacement was built from NISAR's unwrapped phase with pygeofetch's SBAS solver. Against the city's monthly GPS surveys, projected into each line of sight:
-
-| GPS motion used | | GPS points | correlation r | RMS difference | slope NISAR / GPS |
-|---|---|---|---|---|---|
-| With vertical | NISAR ascending | 72 | 0.92 | 0.13 m/yr | 0.76 |
-| With vertical | NISAR descending | 72 | 0.90 | 0.08 m/yr | 0.82 |
-| Horizontal only | NISAR ascending | 101 | 0.92 | 0.12 m/yr | 1.00 |
-| Horizontal only | NISAR descending | 101 | 0.79 | 0.17 m/yr | 1.12 |
-
-Rates are along each radar's line of sight, relative to a stable ridge. NISAR products before 21 October 2026 are provisional.
-
----
+Methods, limits and more studies are in the [documentation](https://pygeofetch.readthedocs.io/en/latest/workflows/case-studies.html).
 
 ## Providers
 
-22 providers. Open access without login includes `planetary_computer`, `aws_earth`, `element84`, `noaa_big_data`, `jaxa_earth`, and `geoserver_generic` for any OGC WMS/WFS/WCS endpoint. With an account: USGS, Copernicus Data Space, NASA Earthdata (and Earthdata Cloud), Alaska Satellite Facility, OpenTopography, Planet, Sentinel Hub, Maxar, Airbus OneAtlas and Earth Explorer.
+pygeofetch has connectors for 22 providers, including:
 
-`pygeofetch providers list` shows the current table and `pygeofetch providers info PROVIDER` the details of one, including whether it returns real footprint geometry or only a bounding box.
+| Access | Providers |
+|---|---|
+| **No account** | Microsoft Planetary Computer, AWS Earth Search, Element 84, NOAA Big Data, JAXA Earth, INPE CBERS, any OGC GeoServer |
+| **Free or paid account** | Copernicus Data Space, USGS, NASA Earthdata, Alaska Satellite Facility, OpenTopography, Google Earth Engine, Sentinel Hub, Planet, Maxar, Airbus OneAtlas |
 
-Credentials are stored in a Fernet-encrypted local file by default, or in the system keyring (Keychain, Credential Manager, Secret Service) if you choose.
-
----
+`pygeofetch providers list` shows them all. Credentials are encrypted on your own machine, or kept in the system keyring. See the [provider guide](https://pygeofetch.readthedocs.io/en/latest/data-access/providers.html).
 
 ## Processing
 
-| Area | Functions |
+| Area | What it covers |
 |---|---|
-| **Preprocessing** (`client.preprocess`) | `atmos` (DOS1/DOS2, Sen2Cor, FLAASH, 6S, iCOR) · `cloud_mask` · `cloud_fill` · `topo_correct` · `clip` · `reproject` · `resample` · `pansharpen` · `tile` · `mosaic` · `composite` |
-| **Spectral indices** (`client.indices`) | `ndvi` · `evi` · `savi` · `ndwi` · `mndwi` · `ndbi` · `ndsi` · `ndmi` · `nbr` / `dnbr` · `tct` · `pca` · `texture` (GLCM) · `lst` · `albedo` · `band_math` |
-| **Post-processing** (`client.post`) | `vectorize` · `smooth` · `regularize` · `zonal_stats` · `buffer` · `centroids` · `compress` · `cog` |
-| **SAR** (`client.sar`) | `despeckle` (Lee, Enhanced Lee, Frost, Gamma MAP) · `calibrate` (σ0/γ0/β0) · `flood_map` · `coherence` |
-| **InSAR** (`pygeofetch.insar`) | `search_and_select_consistent_stack` · `SLCExtractor` · `InterferogramGenerator` · `AtmosphericCorrector` · `IonosphericCorrector` · `PhaseUnwrapper` (SNAPHU) · `SBASTimeSeries` · `InSARProject` |
-
-Signatures and options: [documentation](https://pygeofetch.readthedocs.io/en/latest/) and [`pygeofetch/insar/README.md`](pygeofetch/insar/README.md).
-
----
-
-## YAML pipelines
-
-```yaml
-name: weekly-sentinel2-ndvi
-schedule: "0 6 * * 1"
-steps:
-  - search: {providers: [copernicus, aws_earth], date_range: last_7_days, cloud_cover: "0-10"}
-  - filter: {expression: "data.cloud_cover < 5"}
-  - download: {parallel: 4, output: ./raw/, bands: [B04, B08]}
-  - ndvi: {red: B04.tif, nir: B08.tif}
-  - vectorize: {threshold: 0.3, format: geojson}
-  - cog: {compress: deflate}
-```
-
-```bash
-pygeofetch proc-pipeline run weekly-sentinel2.yaml --input scene.tif
-pygeofetch pipeline schedule weekly-sentinel2.yaml --name ndvi-weekly
-```
-
-Built-in templates: `ndvi` · `change_detection` · `flood_map` · `urban_mapping` · `sar_analysis` · `land_cover`.
-
----
-
-## CLI
-
-| Group | Example | Purpose |
-|---|---|---|
-| `auth` | `pygeofetch auth add copernicus --username U --password P` | Manage credentials |
-| `providers` | `pygeofetch providers list --capabilities sar` | Discover and inspect providers |
-| `search` | `pygeofetch search run --bbox "..." --providers aws_earth,copernicus` | Search across providers |
-| `download` | `pygeofetch download run --from-search results.geojson --parallel 4` | Parallel, resumable downloads |
-| `preprocess` | `pygeofetch preprocess clip scene.tif --bbox "..."` | Correction, clipping, reprojection |
-| `index` | `pygeofetch index ndvi --red B04.tif --nir B08.tif` | Spectral indices |
-| `post` | `pygeofetch post cog scene.tif --compress deflate` | Vectorizing, zonal statistics, COG |
-| `sar` | `pygeofetch sar coherence slc1.tif slc2.tif` | Despeckling, calibration, coherence, flood maps |
-| `proc-pipeline` / `pipeline` | `pygeofetch pipeline schedule weekly.yaml` | Run and schedule YAML pipelines |
-| `cache` / `config` | `pygeofetch cache prune --max-size 1GB` | Cache and configuration |
-
-`pygeofetch --help`, or `--help` on any command, gives the full option list.
-
----
+| [Preprocessing](https://pygeofetch.readthedocs.io/en/latest/processing/optical/preprocessing.html) | Atmospheric correction, cloud masking, clipping, reprojection, pansharpening, mosaics |
+| [Spectral indices](https://pygeofetch.readthedocs.io/en/latest/processing/optical/spectral-indices.html) | NDVI, EVI, SAVI, NDWI, NDBI, NBR and more, texture, band math |
+| [SAR](https://pygeofetch.readthedocs.io/en/latest/processing/sar-insar/sar.html) | Calibration, speckle filtering, terrain correction, flood mapping, coherence |
+| [InSAR](https://pygeofetch.readthedocs.io/en/latest/processing/sar-insar/insar.html) | Orbits and DEM, coregistration with ESD, interferograms, SNAPHU unwrapping, SBAS time series |
+| [Post-processing](https://pygeofetch.readthedocs.io/en/latest/processing/optical/postprocessing.html) | Vectorizing, zonal statistics, accuracy assessment, cloud-optimized GeoTIFF |
 
 ## Citation
+
+If you use pygeofetch in your research, please cite it:
 
 ```bibtex
 @software{pygeofetch_2026,
@@ -227,23 +141,19 @@ Built-in templates: `ndvi` · `change_detection` · `flood_map` · `urban_mappin
 }
 ```
 
-## Documentation
-
-[pygeofetch.readthedocs.io](https://pygeofetch.readthedocs.io/en/latest/): CLI reference, provider login guides, pipeline configuration, processing catalogue and InSAR methods.
-
 ## Contributing
 
-Contributions are welcome; see [CONTRIBUTING.md](CONTRIBUTING.md). Good first issues: real footprint geometry for providers that return only a bounding box, completing stub providers, and new post-processing actions.
+Contributions are welcome. Please read [CONTRIBUTING.md](https://github.com/EOCoreINT/pygeofetch/blob/main/CONTRIBUTING.md), and report bugs or ideas in the [issue tracker](https://github.com/EOCoreINT/pygeofetch/issues).
 
 ```bash
-git clone git@github.com:EOCoreINT/pygeofetch.git && cd pygeofetch
-pip install -e ".[test]" && pytest tests/ -v
+git clone https://github.com/EOCoreINT/pygeofetch.git
+cd pygeofetch
+pip install -e ".[test]"
+pytest tests/ -v
 ```
 
-## Support
-
-pygeofetch is developed and maintained by one person. If it is useful in your research or organisation, [sponsoring it on GitHub](https://github.com/sponsors/appiahkubis14) funds the time spent keeping provider integrations working as their APIs change.
+pygeofetch is maintained by one person. If it helps your work, you can support it through [GitHub Sponsors](https://github.com/sponsors/appiahkubis14).
 
 ## License
 
-MIT, see [LICENSE](LICENSE). © 2026 Samuel Appiah Kubi.
+[MIT](https://github.com/EOCoreINT/pygeofetch/blob/main/LICENSE) © 2026 Samuel Appiah Kubi
