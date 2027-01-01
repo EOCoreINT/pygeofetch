@@ -22,7 +22,7 @@
 [![Open issues](https://img.shields.io/github/issues/EOCoreINT/pygeofetch.svg)](https://github.com/EOCoreINT/pygeofetch/issues)
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen.svg)](https://github.com/EOCoreINT/pygeofetch/blob/main/CONTRIBUTING.md)
 
-[Statement of need](#statement-of-need) · [Install](#installation) · [Quick start](#quick-start) · [Case study](#case-study-portuguese-bend-landslide-palos-verdes) · [Documentation](https://pygeofetch.readthedocs.io/en/latest/)
+[Statement of need](#statement-of-need) · [Install](#installation) · [Quick start](#quick-start) · [Case studies](#case-studies) · [Documentation](https://pygeofetch.readthedocs.io/en/latest/)
 
 </div>
 
@@ -109,32 +109,41 @@ Everything is also available from the CLI (`pygeofetch search run ...`, `pygeofe
 
 ---
 
-## Case study: Portuguese Bend landslide, Palos Verdes
+## Case studies
+
+### Flood: Storm Daniel, Thessaly
+
+**Notebook, figures and results:** [github.com/EOCoreINT/storm-daniel-thessaly-flood](https://github.com/EOCoreINT/storm-daniel-thessaly-flood)
+
+Storm Daniel flooded the Thessaly plain in Greece in September 2023. One notebook maps the water from Sentinel-1 radar, which sees through storm clouds.
+
+<p align="center"><img src="https://raw.githubusercontent.com/EOCoreINT/storm-daniel-thessaly-flood/HEAD/figures/fig_09_before_after.png" width="85%" alt="Sentinel-1 backscatter over Thessaly before and after Storm Daniel, and a colour composite with new water in red"></p>
+<p align="center"><em>Sentinel-1 before (26 August) and after (7 September 2023). Red in the lower map: new water.</em></p>
+
+**Result.** 386.7 km² of flood water on 7 September 2023, in a study area of 4,771 km². Against the Copernicus Emergency Management Service map (EMSR692), precision is 0.93 and recall 0.47: nearly everything mapped as flood is flood in the Copernicus map too, but about half of the Copernicus flood is missed. That map is from 10 September, three days later, and flooded crops can look brighter rather than darker to the radar.
+
+### Landslide: Portuguese Bend, Palos Verdes
 
 **Notebook, figures and results:** [github.com/appiahkubis14/palos-verdes-landslide-cs](https://github.com/appiahkubis14/palos-verdes-landslide-cs)
 
-The Portuguese Bend landslide complex in Rancho Palos Verdes, California, moved more than a metre a year in 2026. One notebook follows it from search to a check against GPS, using pygeofetch alone.
+The Portuguese Bend landslide complex in Rancho Palos Verdes, California, moved more than a metre a year in 2026. The notebook follows it from search to a check against GPS, using pygeofetch alone.
 
-<p align="center"><img src="https://raw.githubusercontent.com/appiahkubis14/palos-verdes-landslide-cs/main/figures/share_four_views.png" width="85%" alt="One interferogram per geometry: Sentinel-1 ascending and descending, NISAR ascending and descending"></p>
-<p align="center"><em>One interferogram per geometry from the same weeks. Sentinel-1 formed by pygeofetch from SLCs; NISAR GUNW products found and fetched at ASF.</em></p>
+<p align="center"><img src="https://raw.githubusercontent.com/appiahkubis14/palos-verdes-landslide-cs/main/figures/share_rate_map.png" width="60%" alt="NISAR ascending line-of-sight rate over the Portuguese Bend landslide, with the moving area outlined and the city's GPS points"></p>
+<p align="center"><em>NISAR ascending line-of-sight rate, 16 June to 19 November 2026. Red: away from the satellite. Outline: the moving area found in the data.</em></p>
 
-**What pygeofetch did:**
+<p align="center"><img src="https://raw.githubusercontent.com/appiahkubis14/palos-verdes-landslide-cs/main/figures/share_displacement.png" width="75%" alt="NISAR ascending displacement over time for the moving area and stable ground"></p>
+<p align="center"><em>The fastest 5% of the slide moved 48 cm away from the satellite in five months. Stable ground stayed near zero.</em></p>
 
-1. **Search.** It found 63 NISAR L2 GUNW products at ASF in 0.9 s and 83 Sentinel-1 SLC products at the Copernicus Data Space in 2.4 s, matched them with the 31 scenes already on disk, and downloaded none of them again.
-2. **Inputs.** It fetched precise orbits for all 31 dates and the Copernicus 30 m DEM.
-3. **Interferograms.** It formed 34 ascending and 26 descending Sentinel-1 interferograms natively and put all four geometries on one map grid.
-4. **Time series.** The slide moves faster than a 12-day C-band pair can follow (about 0.4 m/yr in the line of sight), but within NISAR's L-band limit (about 1.8 m/yr), so displacement was built from NISAR's unwrapped phase with pygeofetch's SBAS solver.
+**Result.** A moving area of 2.44 km² was found from the data, with typical line-of-sight rates of −0.46 m/yr (ascending) and −0.27 m/yr (descending). The slide moves too fast for a 12-day Sentinel-1 pair to follow, so displacement was built from NISAR's unwrapped phase with pygeofetch's SBAS solver. Against the city's monthly GPS surveys, projected into each line of sight:
 
-**Result.** A moving area of 2.44 km² was found from the data, with typical line-of-sight rates of −0.46 m/yr (ascending) and −0.27 m/yr (descending). Against the city's monthly GPS surveys, projected into each line of sight:
+| GPS motion used | | GPS points | correlation r | RMS difference | slope NISAR / GPS |
+|---|---|---|---|---|---|
+| With vertical | NISAR ascending | 72 | 0.92 | 0.13 m/yr | 0.76 |
+| With vertical | NISAR descending | 72 | 0.90 | 0.08 m/yr | 0.82 |
+| Horizontal only | NISAR ascending | 101 | 0.92 | 0.12 m/yr | 1.00 |
+| Horizontal only | NISAR descending | 101 | 0.79 | 0.17 m/yr | 1.12 |
 
-| | GPS points | correlation r | RMS difference | slope NISAR / GPS |
-|---|---|---|---|---|
-| NISAR ascending | 101 | 0.92 | 0.12 m/yr | 1.00 |
-| NISAR descending | 101 | 0.79 | 0.17 m/yr | 1.12 |
-
-<p align="center"><img src="https://raw.githubusercontent.com/appiahkubis14/palos-verdes-landslide-cs/main/figures/share_gps_scatter.png" width="55%" alt="NISAR line-of-sight rate against GPS projected into the line of sight"></p>
-
-Rates are along each radar's line of sight, relative to a stable ridge. The notebook lists its limits: NISAR products before 21 October 2026 are provisional, and the GPS predictions use horizontal motion where the workbook gives no vertical.
+Rates are along each radar's line of sight, relative to a stable ridge. NISAR products before 21 October 2026 are provisional.
 
 ---
 
