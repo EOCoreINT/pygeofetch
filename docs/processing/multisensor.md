@@ -16,6 +16,7 @@ whether you're fusing InSAR and optical, or computing DEM volumes.
 ```{contents}
 :local:
 :depth: 1
+:class: this-will-duplicate-information-and-it-is-still-useful-here
 ```
 
 ## Choosing a pipeline

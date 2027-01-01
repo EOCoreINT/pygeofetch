@@ -7,6 +7,7 @@ Every command and option in the installed CLI. For worked examples see [Command-
 ```{contents}
 :local:
 :depth: 1
+:class: this-will-duplicate-information-and-it-is-still-useful-here
 ```
 
 ## `auth`

@@ -8,6 +8,7 @@ The main entry point is the `PyGeoFetch` class. Data models live in `pygeofetch.
 ```{contents}
 :local:
 :depth: 2
+:class: this-will-duplicate-information-and-it-is-still-useful-here
 ```
 
 ## Overview

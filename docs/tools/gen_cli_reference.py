@@ -104,7 +104,9 @@ def main() -> None:
         "# Command reference\n",
         "Every command and option in the installed CLI. For worked examples see "
         "[Command-line guide](cli.md).\n",
-        "```{contents}\n:local:\n:depth: 1\n```\n",
+        # Furo draws a red error box around a contents list without this class
+        "```{contents}\n:local:\n:depth: 1\n"
+        ":class: this-will-duplicate-information-and-it-is-still-useful-here\n```\n",
     ]
     for name, blurb in GROUPS:
         group = cli.commands[name]
