@@ -6,6 +6,72 @@ These case studies show how pygeofetch is used on real questions, from the first
 The search and download calls in the code samples were not executed against live providers while this documentation was written. Check provider names, collection identifiers and credentials against your own account before relying on them. The processing steps were verified on the figures' underlying data or on synthetic scenes, as stated in each section.
 :::
 
+## Storm Daniel flood, Thessaly (Greece, September 2023)
+
+**The question.** Which parts of the eastern Thessaly plain were under water after Storm Daniel? Clouds hide the ground from optical satellites after a storm, so the map is made from Sentinel-1 radar alone.
+
+**What pygeofetch did.** It found 56 Sentinel-1 images and downloaded two slices for each of five dates from the Alaska Satellite Facility. Each image was calibrated, terrain corrected, joined with the other slice of its date and speckle filtered. Flood is ground that became at least 3 dB darker in VV and fell below an automatic water threshold. Steep slopes, layover and shadow, permanent water, built-up land and sea were masked out.
+
+:::{figure} /_static/img/thessaly_before_after.jpg
+:alt: Sentinel-1 backscatter over Thessaly before and after Storm Daniel, and a colour composite of both dates with new water in red
+
+<span class="gf-tag real">Real</span> Top: Sentinel-1 VV backscatter before (26 August) and after (7 September 2023) the storm; calm water looks dark. Bottom: both dates together. Red is new water, black is water on both dates, and the yellow line is the Pineios river.
+:::
+
+**What it found.**
+
+- **386.7 km²** of flood water on 7 September 2023, in a study area of 4,771 km². Another 1,315 km², almost all of it steep hills, could not be observed.
+- Flood water on later dates: 144 km² (19 September), 173 km² (1 October, after Storm Elias) and 124 km² (13 October).
+- Against the Copernicus Emergency Management Service map (EMSR692): precision **0.93**, recall **0.47**, F1 0.62 and overall accuracy 0.79.
+
+**What it shows, and what it does not.** Nearly everything mapped as flood is flood in the Copernicus map too, but about half of the Copernicus flood is missed. That map is from 10 September, three days later, and flooded crops and towns can look brighter rather than darker to the radar, so a darkening rule cannot find them. The area also depends on the threshold: common methods give 322 to 415 km². One image on 7 September may miss the flood peak.
+
+The notebook, with every output, is on GitHub: [storm-daniel-thessaly-flood](https://github.com/EOCoreINT/storm-daniel-thessaly-flood).
+
+*Source: the numbers above are from the project's own run, saved in the repository's `results.json`.*
+
+## Portuguese Bend landslide: Sentinel-1 and NISAR (Palos Verdes, 2026)
+
+**The question.** How fast is the Portuguese Bend landslide complex in Rancho Palos Verdes, California, moving, and which radar can follow it? The complex reactivated after the wet winters of 2022 to 2024; in May 2026 the city reported about 1.2 inches per week (roughly 1.6 m per year) for Portuguese Bend. That is beyond what a 12-day Sentinel-1 pair can show without ambiguity (about 0.42 m per year along the line of sight) but within the 12-day limit of NISAR's L-band (about 1.8 m per year), and the slide moves mostly south, which near-polar orbits see poorly. So the case needs both sensors and both passes.
+
+:::{figure} /_static/img/palos_rate_map.png
+:alt: NISAR ascending line-of-sight rate over the Portuguese Bend landslide complex, with the moving area outlined and the city's GPS points
+
+<span class="gf-tag real">Real</span> NISAR ascending line-of-sight rate, 16 June to 19 November 2026, relative to a stable ridge (▲). Red is motion away from the satellite. The black outline is the moving area found in the data; the dots are the city's GPS points.
+:::
+
+**What pygeofetch did.** It found 63 NISAR GUNW products at ASF in under a second and 83 Sentinel-1 SLC products at the Copernicus Data Space in 2.4 seconds, used the 31 Sentinel-1 archives already on the drive in place, kept one track per pass and one product per date, and fetched precise orbits and the Copernicus 30 m DEM. It formed the Sentinel-1 interferograms of both passes in batches with streaming clean-up, put all four geometries (Sentinel-1 and NISAR, ascending and descending) on one map grid, and built a line-of-sight time series from NISAR's own unwrapped phase. Re-running finds every finished pair and file and forms or downloads only what is missing.
+
+:::{figure} /_static/img/palos_phase_coherence.jpg
+:alt: Top row, one interferogram for each of Sentinel-1 ascending, Sentinel-1 descending, NISAR ascending and NISAR descending; bottom row, the mean coherence of each
+
+<span class="gf-tag real">Real</span> Top: one interferogram per geometry from the same weeks; one colour cycle is 2.8 cm of line-of-sight motion for Sentinel-1 and 12.1 cm for NISAR. Bottom: mean coherence over all pairs of each geometry; brighter means a steadier signal. The outline is the moving area. Inside it NISAR shows a clean patch, while the Sentinel-1 phase is broken up. In the Sentinel-1 ascending pair shown, the phase is also noise across the whole southern part of the scene, not only on the slide.
+:::
+
+**What it found.**
+
+- One moving area of **2.44 km²** between Abalone Cove and Portuguese Bend, found from the data: cells whose total displacement exceeds four times the scatter of stable ground.
+- Along NISAR's ascending line of sight (looking west), the moving area recedes at about **0.46 m per year**, its fastest 5% at about **1.08 m per year**: up to 48 cm in five months, with about 1 cm of scatter on stable ground.
+- Checked against the GPS points of the City of Rancho Palos Verdes, projected into each line of sight. With vertical motion included (72 points), the correlation is **0.92** (ascending) and **0.90** (descending). With horizontal motion only (101 points), it is 0.92 and 0.79.
+
+:::{figure} /_static/img/palos_displacement.png
+:alt: NISAR ascending displacement over time for the moving area, its fastest 5 percent, and the stable reference
+
+<span class="gf-tag real">Real</span> NISAR ascending, June to November 2026: the typical moving cell, the fastest 5%, and the stable reference. The grey band is ±2σ of the scatter on stable ground, so anything outside it is motion, not noise.
+:::
+
+:::{figure} /_static/img/palos_gps_vertical.png
+:alt: NISAR line-of-sight rate against the GPS prediction including vertical motion, for 72 points, ascending and descending
+
+<span class="gf-tag real">Real</span> NISAR against GPS with vertical motion included, for the 72 points that have it: ascending (left) and descending (right). On the dashed line they agree exactly. Colours show each point's horizontal speed.
+:::
+
+**What it shows, and what it does not.** The rates are line-of-sight rates relative to one stable point: they are part of the slide's motion, not its full downhill speed. Troposphere is removed only on request (from the products' own screen), tides are not, and NISAR products before 21 October 2026 are provisional. The main notebook reads only horizontal motion from the city's workbook; a second notebook adds the vertical, which is available for 72 of the 101 points. With it, NISAR reads about 17% less than GPS at the fastest points in the ascending pass.
+
+The full chain, stage by stage with code, figures and checks, is in the [Portuguese Bend worked example](../processing/sar-insar/insar-palos-verdes-tutorial.md). The notebook, with every output, is on GitHub: [palos-verdes-landslide-cs](https://github.com/appiahkubis14/palos-verdes-landslide-cs).
+
+*Source: the counts, rates and checks above are from the project's own run; the notebook writes them to `results/case_palos_verdes_pygeofetch.json` and its reading of them to `results/case_palos_verdes_pygeofetch.md`.*
+
 ## Vegetation trend in the Obuasi Municipal District, Ghana (2018 to 2024)
 
 **The question.** Is vegetation in the district recovering, holding steady or declining, and where? Obuasi sits in a gold-mining belt in the Ashanti Region, so land cover is changing for several reasons at once: mining, settlement, farming and regrowth.
@@ -64,42 +130,6 @@ slope[~valid] = np.nan                                 # NDVI per year
 **What to take from it, and what not to.** A trend map tells you where vegetation greenness changed, not why. A decline can be clearing for mining or farming, a change in crop type, drought stress or a change in the composite dates, and only field knowledge or higher-resolution imagery can separate them. Treat the classes as a screening layer that shows where to look next.
 
 *Source: the Obuasi trend maps and the percentages above are taken from the project's own analysis, as published in the repository README.*
-
-## Portuguese Bend landslide: Sentinel-1 and NISAR (Palos Verdes, 2026)
-
-**The question.** How fast is the Portuguese Bend landslide complex in Rancho Palos Verdes, California, moving, and which radar can follow it? The complex reactivated after the wet winters of 2022 to 2024; in May 2026 the city reported about 1.2 inches per week (roughly 1.6 m per year) for Portuguese Bend. That is beyond what a 12-day Sentinel-1 pair can show without ambiguity (about 0.42 m per year along the line of sight) but within the 12-day limit of NISAR's L-band (about 1.8 m per year), and the slide moves mostly south, which near-polar orbits see poorly. So the case needs both sensors and both passes.
-
-:::{figure} /_static/img/palos_rate_map.png
-:alt: NISAR ascending line-of-sight rate over the Portuguese Bend landslide complex, with the moving area outlined and the city's GPS points
-
-<span class="gf-tag real">Real</span> NISAR ascending line-of-sight rate, 16 June to 19 November 2026, relative to a stable ridge (▲). Red is motion away from the satellite. The black outline is the moving area found in the data; the dots are the city's GPS points.
-:::
-
-**What pygeofetch did.** It found 63 NISAR GUNW products at ASF in under a second and 83 Sentinel-1 SLC products at the Copernicus Data Space in 2.4 seconds, used the 31 Sentinel-1 archives already on the drive in place, kept one track per pass and one product per date, and fetched precise orbits and the Copernicus 30 m DEM. It formed the Sentinel-1 interferograms of both passes in batches with streaming clean-up, put all four geometries (Sentinel-1 and NISAR, ascending and descending) on one map grid, and built a line-of-sight time series from NISAR's own unwrapped phase. Re-running finds every finished pair and file and forms or downloads only what is missing.
-
-**What it found.**
-
-- One moving area of **2.44 km²** between Abalone Cove and Portuguese Bend, found from the data: cells whose total displacement exceeds four times the scatter of stable ground.
-- Along NISAR's ascending line of sight (looking west), the moving area recedes at about **0.46 m per year**, its fastest 5% at about **1.08 m per year**: up to 48 cm in five months, with about 1 cm of scatter on stable ground.
-- Checked against **101 GPS points** of the City of Rancho Palos Verdes, projected into each line of sight: correlation **0.92** (ascending) and **0.79** (descending).
-
-:::{figure} /_static/img/palos_four_views.png
-:alt: One interferogram per geometry: Sentinel-1 ascending and descending, NISAR ascending and descending, with the moving area outlined
-
-<span class="gf-tag real">Real</span> One interferogram per geometry from the same weeks; one colour cycle is 2.8 cm of line-of-sight motion for Sentinel-1 and 12 cm for NISAR. Inside the outline the Sentinel-1 phase breaks up; NISAR shows a clean patch.
-:::
-
-:::{figure} /_static/img/palos_gps_scatter.png
-:alt: NISAR line-of-sight rate against GPS projected into the line of sight, for 101 points and both passes
-
-<span class="gf-tag real">Real</span> Every GPS point and both passes: the rate the GPS predicts for the radar's line of sight against the rate NISAR measured. On the dashed line they agree exactly.
-:::
-
-**What it shows, and what it does not.** The rates are line-of-sight rates relative to one stable point: they are part of the slide's motion, not its full downhill speed. Troposphere is removed only on request (from the products' own screen), tides are not, and NISAR products before 21 October 2026 are provisional. In the run shown, the GPS predictions use horizontal motion only, because the workbook's vertical movement was not read.
-
-The full chain, stage by stage with code, figures and checks, is in the [Portuguese Bend worked example](../processing/sar-insar/insar-palos-verdes-tutorial.md). The notebook, with every output, is on GitHub: [palos-verdes-landslide-cs](https://github.com/appiahkubis14/palos-verdes-landslide-cs).
-
-*Source: the counts, rates and checks above are from the project's own run; the notebook writes them to `results/case_palos_verdes_pygeofetch.json` and its reading of them to `results/case_palos_verdes_pygeofetch.md`.*
 
 ## Bu'ertai Mine, China: when conventional InSAR fails
 

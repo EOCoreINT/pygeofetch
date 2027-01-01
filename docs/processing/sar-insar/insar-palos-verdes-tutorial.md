@@ -30,7 +30,8 @@ The Portuguese Bend complex reactivated after the wet winters of 2022 to 2024 an
 | NISAR ascending (looks west), line of sight | typical **−0.46 m/yr**, fastest 5% **−1.08 m/yr**; −20.7 cm typical and −47.5 cm fastest in five months |
 | NISAR descending (looks east), line of sight | typical −0.27 m/yr, fastest 5% −0.72 m/yr |
 | Noise on stable ground | 1.2 cm (ascending) and 1.0 cm (descending), 1σ at the end of the series |
-| Against 101 city GPS points | correlation **r = 0.92** (ascending) and **0.79** (descending); RMS difference 0.12 and 0.17 m/yr |
+| Against city GPS, with vertical motion (72 points) | correlation **r = 0.92** (ascending) and **0.90** (descending); RMS difference 0.13 and 0.08 m/yr |
+| Against city GPS, horizontal motion only (101 points) | correlation r = 0.92 (ascending) and 0.79 (descending); RMS difference 0.12 and 0.17 m/yr |
 
 Rates are along each radar's line of sight, relative to stable ground; negative means away from the satellite.
 
@@ -198,10 +199,10 @@ aliasing_limit_m_per_yr(0.0555, 12)     # 0.42 m/yr for a 12-day Sentinel-1 pair
 aliasing_limit_m_per_yr(0.2413, 12)     # 1.84 m/yr for NISAR
 ```
 
-:::{figure} /_static/img/palos_four_views.png
-:alt: One interferogram per geometry: Sentinel-1 ascending and descending, NISAR ascending and descending, with the moving area outlined
+:::{figure} /_static/img/palos_phase_coherence.jpg
+:alt: Top row, one interferogram for each of Sentinel-1 ascending, Sentinel-1 descending, NISAR ascending and NISAR descending; bottom row, the mean coherence of each
 
-<span class="gf-tag real">Real</span> One interferogram per geometry from the same weeks. One colour cycle is 2.8 cm of line-of-sight motion for Sentinel-1 and 12 cm for NISAR. Inside the outline, the Sentinel-1 phase breaks up while NISAR shows a clean patch.
+<span class="gf-tag real">Real</span> Top: one interferogram per geometry from the same weeks; one colour cycle is 2.8 cm of line-of-sight motion for Sentinel-1 and 12.1 cm for NISAR. Bottom: mean coherence over all pairs of each geometry; brighter means a steadier signal. The outline is the moving area. Inside it NISAR shows a clean patch, while the Sentinel-1 phase is broken up. In the Sentinel-1 ascending pair shown, the phase is also noise across the whole southern part of the scene, not only on the slide.
 :::
 
 | Geometry | Dates | Pairs | Median coherence on land | 12-day aliasing limit (line of sight) |
@@ -294,7 +295,24 @@ The notebook downloads the city's workbook, reads it whatever its layout (coordi
 | NISAR ascending | 101 | 0.92 | −0.03 m/yr | 0.12 m/yr | 1.00 |
 | NISAR descending | 101 | 0.79 | −0.09 m/yr | 0.17 m/yr | 1.12 |
 
-A GPS point is a monument; a radar cell is 80 m of ground, so points on block edges and scarps agree less. In the run shown, the workbook's vertical movement was not read, so the predictions use horizontal motion only; the descending pass, where downward motion matters most, is affected most.
+A GPS point is a monument; a radar cell is 80 m of ground, so points on block edges and scarps agree less. In this table and figure the predictions use horizontal motion only, because the notebook did not read the workbook's vertical movement.
+
+**Adding the vertical.** A second notebook, [`gps_vertical_test.ipynb`](https://github.com/appiahkubis14/palos-verdes-landslide-cs/blob/main/gps_vertical_test.ipynb), adds each point's vertical rate, which is available for 72 of the 101 points:
+
+| Same 72 points | | Correlation r | RMS difference | Slope NISAR / GPS |
+|---|---|---|---|---|
+| Horizontal only | NISAR ascending | 0.91 | 0.11 m/yr | 0.99 |
+| Horizontal only | NISAR descending | 0.70 | 0.14 m/yr | 0.99 |
+| With vertical | NISAR ascending | 0.92 | 0.13 m/yr | 0.76 |
+| With vertical | NISAR descending | **0.90** | 0.08 m/yr | 0.82 |
+
+:::{figure} /_static/img/palos_gps_vertical.png
+:alt: NISAR line-of-sight rate against the GPS prediction including vertical motion, for 72 points, ascending and descending
+
+<span class="gf-tag real">Real</span> NISAR against GPS with vertical motion included, for the 72 points that have it: ascending (left) and descending (right). On the dashed line they agree exactly. Colours show each point's horizontal speed.
+:::
+
+The descending correlation rises from 0.70 to 0.90 on the same points, and its RMS difference falls by almost half. The ascending pass hardly changes in correlation, and both slopes drop below 1: in the ascending pass NISAR reads about 17% less than GPS at the fastest points.
 
 ## Outputs
 
