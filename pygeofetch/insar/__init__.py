@@ -284,6 +284,12 @@ from pygeofetch.insar.preflight import (
     PreflightIssue,
     PreflightReport,
 )
+from pygeofetch.insar.pretrained_unwrap import (
+    PretrainedConfig,
+    PretrainedUnwrapper,
+    PretrainedUnwrapResult,
+    load_pretrained_model,
+)
 from pygeofetch.insar.provenance import (
     write_provenance_manifest,
 )
@@ -447,6 +453,10 @@ __all__ = [
     "load_unwrap_model",
     "unwrap_diagnostics",
     "unwrap_interferograms",
+    "PretrainedConfig",
+    "PretrainedUnwrapper",
+    "PretrainedUnwrapResult",
+    "load_pretrained_model",
     "HybridConfig",
     "HybridUnwrapper",
     "HybridUnwrapResult",

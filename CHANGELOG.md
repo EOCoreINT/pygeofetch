@@ -22,6 +22,16 @@ bullet points.
 
 ## [Unreleased]
 
+### Added
+- `LearnedUnwrapper.from_pretrained()` downloads the released pyunwrap network
+  from Hugging Face and runs it with its published settings: 16 views per tile,
+  coherence measured from the phase, votes and trust levels. Install with
+  `pip install "pygeofetch[learned-unwrap]"`. The model repository is private
+  while the research is under review.
+- `amplitude_db` in the learned and hybrid unwrappers, for the decibel amplitude
+  that `InterferogramResult` holds.
+- `load_unwrap_model` reads `.safetensors` weights with any PyTorch version.
+
 ### Fixed
 - Element84 downloads now respect the requested `bands`. Before, asking for one
   band downloaded every band of the scene.

@@ -48,7 +48,18 @@ import logging
 import time
 from dataclasses import asdict, dataclass, field
 from pathlib import Path
-from typing import Any, Callable, Dict, List, Mapping, Optional, Sequence, Tuple, Union
+from typing import (
+    TYPE_CHECKING,
+    Any,
+    Callable,
+    Dict,
+    List,
+    Mapping,
+    Optional,
+    Sequence,
+    Tuple,
+    Union,
+)
 
 import numpy as np
 
@@ -60,6 +71,9 @@ from .errors import (
     UnwrapError,
 )
 from .unwrap import UnwrapResult, multilook
+
+if TYPE_CHECKING:
+    from .pretrained_unwrap import PretrainedUnwrapper
 
 logger = logging.getLogger("pygeofetch.insar.learned_unwrap")
 
@@ -449,8 +463,23 @@ def load_unwrap_model(
 
     # -- read -------------------------------------------------------------------------------------------
     try:
-        blob = torch.load(ckpt, map_location="cpu", weights_only=True)
+        if ckpt.suffix == ".safetensors":  # holds tensors only, never code
+            try:
+                from safetensors.torch import load_file
+            except ImportError as exc:
+                raise UnwrapDependencyError(
+                    "model_load",
+                    "safetensors is not installed; it reads this file "
+                    '(pip install "pygeofetch[learned-unwrap]")',
+                ) from exc
+            blob = load_file(str(ckpt), device="cpu")
+        else:
+            blob = torch.load(ckpt, map_location="cpu", weights_only=True)
+    except UnwrapDependencyError:
+        raise
     except Exception as exc:
+        if ckpt.suffix == ".safetensors":
+            raise ModelLoadError("model_load", f"cannot read {ckpt}: {exc}") from exc
         if not allow_unsafe_pickle:
             raise ModelLoadError(
                 "model_load",
@@ -726,6 +755,15 @@ class LearnedUnwrapResult(UnwrapResult):
 # ---------------------------------------------------------------------------------------------------------
 
 
+def _amplitude_from_db(amplitude: Any, amplitude_db: Any) -> Any:
+    """Linear amplitude from whichever of the two was given; None if neither was."""
+    if amplitude_db is None:
+        return amplitude
+    if amplitude is not None:
+        raise InputError("unwrap_inputs", "give amplitude or amplitude_db, not both")
+    return 10.0 ** (np.asarray(amplitude_db, dtype=np.float64) / 20.0)
+
+
 def _as_wrapped_phase(interferogram: Any) -> np.ndarray:
     arr = np.asarray(interferogram)
     if arr.ndim != 2:
@@ -772,9 +810,39 @@ class LearnedUnwrapper:
         """
         return cls(load_unwrap_model(checkpoint, **kwargs))
 
+    @classmethod
+    def from_pretrained(
+        cls, source: Optional[Union[str, Path]] = None, **kwargs: Any
+    ) -> "PretrainedUnwrapper":
+        """Download the released pyunwrap network from Hugging Face and run it with its published recipe.
+
+        Needs ``pip install "pygeofetch[learned-unwrap]"``. Files are downloaded once and then read from the cache.
+        Other keywords go to :func:`~pygeofetch.insar.pretrained_unwrap.load_pretrained_model`.
+
+        Args:
+            source: Hugging Face name ("owner/model") or a folder with the released files. None uses the default model.
+        """
+        from .pretrained_unwrap import (
+            PRETRAINED_REPO,
+            PretrainedUnwrapper,
+            load_pretrained_model,
+        )
+
+        return PretrainedUnwrapper(
+            load_pretrained_model(
+                PRETRAINED_REPO if source is None else source, **kwargs
+            )
+        )
+
     # -- core -------------------------------------------------------------------------------------------
-    def _predict_batches(self, x: np.ndarray, tiles: List[Tile]) -> Any:
+    def _predict_batches(
+        self,
+        x: np.ndarray,
+        tiles: List[Tile],
+        predictor: Optional[Predictor] = None,
+    ) -> Any:
         """Yield ``(tile, k, residue)`` for every tile, shrinking the batch if the device runs out of memory."""
+        predict = predictor or self.model.predictor
         bs = self.config.batch_size
         t = self.config.tile
         i = 0
@@ -784,7 +852,7 @@ class LearnedUnwrapper:
                 [x[:, s.row : s.row + t, s.col : s.col + t] for s in chunk]
             )
             try:
-                k, r = self.model.predictor(batch)
+                k, r = predict(batch)
             except RuntimeError as exc:
                 if "out of memory" in str(exc).lower() and bs > 1:
                     bs = max(1, bs // 2)
@@ -897,6 +965,7 @@ class LearnedUnwrapper:
         mask: Optional[Any] = None,
         pixel_size_m: Optional[Tuple[float, float]] = None,
         min_region_size: int = 100,
+        amplitude_db: Optional[Any] = None,
     ) -> LearnedUnwrapResult:
         """Unwrap one pair.
 
@@ -916,7 +985,9 @@ class LearnedUnwrapper:
             looks_range: Looks already applied in range; scales the transform.
             mask: True where a pixel may be used. Optional.
             min_region_size: Smallest connected region kept, pixels.
+            amplitude_db: Amplitude in decibels, as ``InterferogramResult.amplitude`` holds it, instead of ``amplitude``.
         """
+        amplitude = _amplitude_from_db(amplitude, amplitude_db)
         cfg = self.config
         q = QualityRecord(on_error="raise")
         for f in self.model.flags:
@@ -1038,9 +1109,15 @@ class LearnedUnwrapper:
             )
 
         # -- trust --------------------------------------------------------------------------------------
-        good = valid & (coh >= cfg.min_coherence) & (out["spread"] <= cfg.max_k_spread)
-        if cfg.max_residue_prob is not None:
-            good &= out["residue"] <= cfg.max_residue_prob
+        if "good" in out:  # the recipe has its own rule
+            good, rule = valid & out["good"], out["good_rule"]
+        else:
+            good = (
+                valid & (coh >= cfg.min_coherence) & (out["spread"] <= cfg.max_k_spread)
+            )
+            if cfg.max_residue_prob is not None:
+                good &= out["residue"] <= cfg.max_residue_prob
+            rule = f"coherence >= {cfg.min_coherence:g}, tile spread <= {cfg.max_k_spread:g} cycles"
         conncomp = self._components(good, min_region_size)
         reliable_fraction = float(np.mean(conncomp > 0))
         if (1.0 - reliable_fraction) > cfg.unreliable_warn_fraction:
@@ -1050,8 +1127,7 @@ class LearnedUnwrapper:
             )
         q.ok(
             "reliability",
-            f"{100 * reliable_fraction:.1f}% of pixels reliable "
-            f"(coherence >= {cfg.min_coherence:g}, tile spread <= {cfg.max_k_spread:g} cycles)",
+            f"{100 * reliable_fraction:.1f}% of pixels reliable ({rule})",
         )
         diag = unwrap_diagnostics(unwrapped, psi, conncomp > 0)
         if diag.get("wrap_error_max", 0.0) > 1e-6:
@@ -1090,6 +1166,8 @@ class LearnedUnwrapper:
             "k_offset_removed": offset,
             "median_coherence": med_coh,
         }
+        if "votes" in out:
+            meta["maps"] = {name: out[name] for name in ("votes", "trust")}
         return LearnedUnwrapResult(
             unwrapped_phase=unwrapped.astype(np.float32),
             conncomp=conncomp,
@@ -1104,7 +1182,9 @@ class LearnedUnwrapper:
             metadata=meta,
             ambiguity_map=k.astype(np.int16),
             residue_prob=out["residue"].astype(np.float32),
-            k_spread=out["spread"].astype(np.float32),
+            k_spread=(
+                None if out["spread"] is None else out["spread"].astype(np.float32)
+            ),
         )
 
     def unwrap(

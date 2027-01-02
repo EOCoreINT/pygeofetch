@@ -50,6 +50,7 @@ from .learned_unwrap import (
     TWO_PI,
     LearnedUnwrapper,
     LearnedUnwrapResult,
+    _amplitude_from_db,
     _as_wrapped_phase,
     unwrap_diagnostics,
 )
@@ -243,6 +244,7 @@ class HybridUnwrapper:
         pixel_size_m: Optional[Tuple[float, float]] = None,
         min_region_size: int = 100,
         min_conncomp_frac: float = 0.001,
+        amplitude_db: Optional[Any] = None,
     ) -> HybridUnwrapResult:
         """Unwrap one pair with SNAPHU and the network, and combine the two.
 
@@ -261,7 +263,9 @@ class HybridUnwrapper:
             min_region_size: Smallest connected region kept, pixels.
             min_conncomp_frac: Smallest connected component of SNAPHU, as a fraction of
                 the image.
+            amplitude_db: Amplitude in decibels, as ``InterferogramResult.amplitude`` holds it, instead of ``amplitude``.
         """
+        amplitude = _amplitude_from_db(amplitude, amplitude_db)
         cfg = self.config
         t0 = time.time()
         psi = _as_wrapped_phase(interferogram)

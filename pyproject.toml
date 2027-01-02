@@ -104,6 +104,18 @@ egms = [
     "cryptography>=42",
 ]
 
+# The released pyunwrap network (pygeofetch.insar.pretrained_unwrap): the
+# download, the weights reader and the package with the network class.
+# Installs PyTorch. pyunwrap-insar needs Python 3.10 or newer.
+learned-unwrap = [
+    "scipy>=1.12",
+    "shapely>=2.0",
+    "xarray>=2024.1",
+    "huggingface_hub>=0.20",
+    "safetensors>=0.4",
+    "pyunwrap-insar>=0.1.4; python_version >= '3.10'",
+]
+
 # Tier 4c: SAR processing (heavy — requires SNAP)
 ost = [
     # REAL BUG FIXED: this was pinned ">=3.0", a version that has never
