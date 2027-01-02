@@ -247,12 +247,6 @@ The velocity is the slope of a straight line through the dates. With {math}`r` t
 **Limits.** This error assumes that dates are independent and motion is steady. It does not see a shared error, such as an
 unstable reference pixel, and is usually too small.
 
-:::{warning}
-In the current version, a network of **more than 64 pairs** can give wrong values at pixels where some pairs are below the
-coherence limit. Pixels that are good in every pair are not affected. Use at most 64 pairs in one inversion until this is
-fixed.
-:::
-
 ## What the result means
 
 - **It is relative.** All motion is measured against the reference pixel. If that moves, the whole map shifts.

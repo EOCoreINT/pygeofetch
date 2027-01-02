@@ -29,6 +29,13 @@ bullet points.
 - Search now honours `--on-provider-failure` (#59). `abort` reports the failed
   provider and stops the search. `retry` gives it up to two more attempts
   before skipping it. The default is still `skip`.
+- **SBAS networks of more than 64 pairs.** `SBASTimeSeries.invert()` and
+  `invert_weighted()` could give wrong or missing displacement and velocity at
+  pixels where some pairs had to be left out (low coherence or no data). Re-run
+  an inversion made with more than 64 pairs. Smaller networks were not affected.
+- `client.search(query)` without `providers` returned an empty list. It now
+  searches `query.providers`, or every free provider and those with stored
+  credentials. The command line does the same without `--providers`.
 
 ## [2.7.4.5] — 2026-12-29
 

@@ -57,6 +57,16 @@ logger = get_logger(__name__)
 _RETRY_ATTEMPTS = 3
 _RETRY_BACKOFF_SECONDS = 3.0
 
+# Providers searched only when named: esa_scihub was closed by ESA in 2023,
+# google_earth_engine is not implemented, geoserver_generic needs a server
+# address, and digitalglobe walks a whole catalogue (about 50 s per search).
+_NOT_SEARCHED_BY_DEFAULT = (
+    "esa_scihub",
+    "google_earth_engine",
+    "geoserver_generic",
+    "digitalglobe",
+)
+
 
 class SearchCache:
     """Simple in-memory search result cache with TTL."""
@@ -157,6 +167,9 @@ class FederatedSearcher:
 
         Args:
             query: What to search for.
+            providers: Provider IDs to search. None uses ``query.providers``, or
+                every provider that is free or has stored credentials. An empty
+                list searches nothing.
             use_cache: Reuse saved results of the same search. None follows the
                 settings.
         """
@@ -295,14 +308,23 @@ class FederatedSearcher:
         return prov
 
     def _get_available_providers(self) -> list[str]:
-        """Return providers that have stored credentials or require no auth."""
+        """
+        Return the providers searched when none are named: those that need no
+        login, and those with stored credentials.
+
+        Providers in ``_NOT_SEARCHED_BY_DEFAULT`` are left out. They are still
+        searched when named.
+        """
         from pygeofetch.providers import get_free_providers
 
-        available = list(get_free_providers())
+        available = [
+            p for p in get_free_providers() if p not in _NOT_SEARCHED_BY_DEFAULT
+        ]
         if self.auth_manager:
             for item in self.auth_manager.list():
-                if item["provider"] not in available:
-                    available.append(item["provider"])
+                provider = item["provider"]
+                if provider not in available + list(_NOT_SEARCHED_BY_DEFAULT):
+                    available.append(provider)
         return available
 
     def _deduplicate(self, results: list[SatelliteData]) -> list[SatelliteData]:

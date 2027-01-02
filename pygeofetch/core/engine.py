@@ -209,8 +209,11 @@ class PyGeoFetch:
 
         Args:
             query: Search parameters (bbox, dates, cloud cover, etc.).
-            providers: Provider IDs to query. Queries all authenticated/free
-                providers when omitted.
+            providers: Provider IDs to query. When omitted, ``query.providers``
+                is used, or else every provider that is free or has stored
+                credentials (for SLC products, those that hold SLC). A few that
+                are closed, slow or need setting up are only searched when
+                named. An empty list searches nothing.
             use_cache: Use in-memory result cache (default True).
             validate_optical: Run optical preflight validation
                 (:class:`~pygeofetch.validation.optical_validator.OpticalPreflightValidator`)
@@ -252,9 +255,16 @@ class PyGeoFetch:
             use_cache = self._cache_enabled
         # Route SLC products away from GRD-only providers
         _product = getattr(query, "product_type", None) or ""
-        _effective = list(providers) if providers else []
-        if _product.upper() == "SLC" and _effective:
-            _effective = self._route_slc_providers(_effective)
+        _is_slc = _product.upper() == "SLC"
+        _named = query.providers or None if providers is None else providers
+        if _named is None:
+            _effective = self.searcher._get_available_providers()
+            if _is_slc:
+                _effective = [p for p in _effective if p in self._SLC_CAPABLE]
+        else:
+            _effective = list(_named)
+            if _is_slc:
+                _effective = self._route_slc_providers(_effective)
         results = self.searcher.search(query, providers=_effective, use_cache=use_cache)
         self._warn_if_outdated_constellation(results, query)
 

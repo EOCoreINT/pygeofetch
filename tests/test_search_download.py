@@ -14,7 +14,7 @@ from click.testing import CliRunner
 
 from pygeofetch.cli.main import cli
 from pygeofetch.core.engine import PyGeoFetch
-from pygeofetch.core.searcher import FederatedSearcher
+from pygeofetch.core.searcher import _NOT_SEARCHED_BY_DEFAULT, FederatedSearcher
 from pygeofetch.models.download_task import DownloadOptions
 from pygeofetch.models.search_query import BoundingBox, SearchQuery
 from pygeofetch.providers.base import SearchError
@@ -149,6 +149,52 @@ class TestFederatedSearch:
         query.providers = []
         results = engine.search(query, providers=[])
         assert results == []
+
+    @staticmethod
+    def _searched(engine, query, stored=(), **kwargs):
+        """The providers a search would contact, without contacting them."""
+        seen = []
+
+        def record(provider_id, query, use_cache):
+            seen.append(provider_id)
+            return []
+
+        logins = [{"provider": p} for p in stored]
+        with (
+            patch.object(engine.searcher, "_search_provider", side_effect=record),
+            patch.object(engine.searcher.auth_manager, "list", return_value=logins),
+        ):
+            engine.search(query, **kwargs)
+        return sorted(seen)
+
+    def test_search_without_names_uses_free_and_stored_providers(self, engine, query):
+        seen = self._searched(engine, query, stored=["usgs", "google_earth_engine"])
+        assert {"planetary_computer", "element84", "aws_earth", "usgs"} <= set(seen)
+        assert "copernicus" not in seen  # needs a login, none stored
+        assert not set(seen) & set(_NOT_SEARCHED_BY_DEFAULT)
+
+    def test_search_uses_the_providers_of_the_query(self, engine, query):
+        query.providers = ["element84"]
+        assert self._searched(engine, query) == ["element84"]
+        # the argument wins over the query
+        assert self._searched(engine, query, providers=["usgs"]) == ["usgs"]
+        assert self._searched(engine, query, providers=[]) == []
+
+    def test_providers_left_out_by_default_can_be_named(self, engine, query):
+        assert self._searched(engine, query, providers=["digitalglobe"]) == [
+            "digitalglobe"
+        ]
+
+    def test_slc_search_without_names_asks_only_slc_providers(self, engine, query):
+        query.product_type = "SLC"
+        assert self._searched(engine, query) == ["alaska_satellite_facility"]
+        assert self._searched(engine, query, stored=["copernicus", "usgs"]) == [
+            "alaska_satellite_facility",
+            "copernicus",
+        ]
+        # names on the query are routed like names in the call
+        query.providers = ["planetary_computer"]
+        assert self._searched(engine, query) == ["copernicus"]
 
     def test_search_result_cache(self, engine, query, sample_results):
         """Second identical search should hit the cache."""

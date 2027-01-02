@@ -121,6 +121,31 @@ def _pattern_groups(pattern):
         yield value, idx // w, idx % w
 
 
+def _valid_pair_groups(usable):
+    """Yield (indices of the usable pairs, rows, cols) for each group of pixels with the same usable pairs.
+
+    ``usable`` is a boolean (n_pairs, h, w) array. The pairs are packed into an integer key a block at a time, and
+    the keys of the blocks are combined through their ranks, so the number of pairs is not limited by the width of
+    an integer (a single int64 key silently lost every pair after the 64th).
+    """
+    n_pairs, h, w = usable.shape
+    block = 62
+    key = np.zeros((h, w), dtype=np.int64)
+    for start in range(0, n_pairs, block):
+        word = np.zeros((h, w), dtype=np.int64)
+        for bit, mask in enumerate(usable[start : start + block]):
+            word += mask.astype(np.int64) << bit
+        if start == 0:
+            key = word
+            continue
+        _, key_rank = np.unique(key.ravel(), return_inverse=True)
+        words, word_rank = np.unique(word.ravel(), return_inverse=True)
+        # ranks are below h*w, so the combined key always fits an int64
+        key = (key_rank.ravel() * words.size + word_rank.ravel()).reshape(h, w)
+    for _, rows, cols in _pattern_groups(key):
+        yield np.flatnonzero(usable[:, rows[0], cols[0]]).tolist(), rows, cols
+
+
 def _network_connected(ends: np.ndarray, n_dates: int) -> bool:
     """True when the pairs ``ends`` (k x 2 date indices) link all ``n_dates`` dates into one network.
 
@@ -1834,10 +1859,6 @@ class SBASTimeSeries:
         )
         if keep is not None:
             usable_mask &= keep[None, :, :]
-        pattern = np.zeros((h, w), dtype=np.int64)
-        for i in range(n_pairs):
-            pattern += usable_mask[i].astype(np.int64) << i
-
         displacement = np.full((n_dates, h, w), np.nan, dtype=np.float32)
         residual_rms = np.full((h, w), np.nan, dtype=np.float32)
         n_underdetermined = 0
@@ -1846,8 +1867,7 @@ class SBASTimeSeries:
             [[date_idx[p.reference_date], date_idx[p.secondary_date]] for p in pairs]
         )
 
-        for p, rows, cols in _pattern_groups(pattern):
-            valid_pair_idx = [i for i in range(n_pairs) if (int(p) >> i) & 1]
+        for valid_pair_idx, rows, cols in _valid_pair_groups(usable_mask):
             n_valid = len(valid_pair_idx)
             if n_valid < n_keep:
                 n_underdetermined += len(rows)
@@ -1995,10 +2015,6 @@ class SBASTimeSeries:
         usable_mask = np.isfinite(coh_stack) & (coh_stack >= coherence_threshold)
         if keep is not None:
             usable_mask &= keep[None, :, :]
-        pattern = np.zeros((h, w), dtype=np.int64)
-        for i in range(n_pairs):
-            pattern += usable_mask[i].astype(np.int64) << i
-
         displacement = np.full((n_dates, h, w), np.nan, dtype=np.float32)
         residual_rms = np.full((h, w), np.nan, dtype=np.float32)
         n_underdetermined = 0
@@ -2007,8 +2023,7 @@ class SBASTimeSeries:
             [[date_idx[p.reference_date], date_idx[p.secondary_date]] for p in pairs]
         )
 
-        for p_val, rows, cols in _pattern_groups(pattern):
-            valid_pair_idx = [i for i in range(n_pairs) if (int(p_val) >> i) & 1]
+        for valid_pair_idx, rows, cols in _valid_pair_groups(usable_mask):
             n_valid = len(valid_pair_idx)
 
             if n_valid < n_keep:

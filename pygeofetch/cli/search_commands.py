@@ -46,7 +46,8 @@ def search() -> None:
     "--providers",
     "-p",
     default=None,
-    help="Comma-separated provider IDs e.g. usgs,copernicus,planetary_computer.",
+    help="Comma-separated provider IDs e.g. usgs,copernicus,planetary_computer. "
+    "Default: every free provider and those you have a login for.",
 )
 @click.option(
     "--satellites",
@@ -330,7 +331,8 @@ def search_run(
         sb.optical_validation_config = optical_config
 
     with console.status(
-        f"[cyan]Searching {len(provider_list or [])} provider(s)...[/]"
+        f"[cyan]Searching {len(provider_list) if provider_list else 'all available'} "
+        "provider(s)...[/]"
     ):
         try:
             results = sb.search(

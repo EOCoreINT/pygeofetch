@@ -262,7 +262,7 @@ pygeofetch search run [OPTIONS]
 | `--cloud-cover`, `-c` | text | `0-100` | Cloud cover range "min-max" e.g. 0-20. |
 | `--resolution` | text |  | Resolution range in metres "min-max" e.g. 10-30. |
 | `--processing-level` | text |  | Processing level e.g. L2A. |
-| `--providers`, `-p` | text |  | Comma-separated provider IDs e.g. usgs,copernicus,planetary_computer. |
+| `--providers`, `-p` | text |  | Comma-separated provider IDs e.g. usgs,copernicus,planetary_computer. Default: every free provider and those you have a login for. |
 | `--satellites` | text |  | Comma-separated satellite names e.g. Sentinel-2,Landsat-8. |
 | `--product-type` | text |  | SAR product type e.g. GRD, SLC, GRD-COG. Currently only meaningfully filters Copernicus (OData-based, not STAC) — STAC providers like planetary_computer/element84 offer only pre-processed Sentinel-1 RTC via their collection mapping, not raw GRD/SLC, so this has no effect there regardless of value. |
 | `--polarisation` | text |  | SAR polarisation e.g. VV, VH, HH, HV. Same Copernicus-only caveat as --product-type. |

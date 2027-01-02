@@ -100,7 +100,7 @@ pygeofetch search run \
 | `--start-date` / `--end-date` | date | `YYYY-MM-DD`. `--end-date` defaults to today if omitted. |
 | `--cloud-cover` | range | `min-max` percent, e.g. `0-20`. |
 | `--resolution` | range | `min-max` metres, e.g. `10-30`. |
-| `--providers` | list | Comma-separated provider IDs. |
+| `--providers` | list | Comma-separated provider IDs. Default: every free provider and those you have a login for. |
 | `--satellites` | list | Comma-separated satellite names, e.g. `Sentinel-2,Landsat-8`. |
 | `--processing-level` | string | e.g. `L2A`, `L2SP`. |
 | `--max-results` | int | Default 100. |

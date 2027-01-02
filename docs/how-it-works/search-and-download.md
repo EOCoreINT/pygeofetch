@@ -15,10 +15,16 @@ This page follows one request from the query to the files on disk.
 </ol>
 ```
 
-:::{important}
-Name the providers: `client.search(query, providers=["planetary_computer"])`. In the current version
-`client.search(query)` without `providers` returns an empty list, and so does setting `providers` only on the query.
-:::
+### Which providers are asked
+
+1. The names in the call: `client.search(query, providers=["planetary_computer"])`.
+2. If there are none, the names in `query.providers`.
+3. If there are none there either, every free provider and every one you have a login for. For SLC products, only those
+   that hold SLC.
+
+Four providers are only asked when you name them: `esa_scihub` (closed), `google_earth_engine` (not implemented),
+`geoserver_generic` (needs a server address) and `digitalglobe` (slow). Naming one or two providers is faster than asking
+all of them.
 
 ### The cache key
 
