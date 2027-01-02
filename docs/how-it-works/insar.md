@@ -22,7 +22,8 @@ assumes. To run the chain, see [InSAR](../processing/sar-insar/insar.md).
 ```
 
 {py:meth}`InterferogramGenerator.process_pair <pygeofetch.insar.interferogram.InterferogramGenerator.process_pair>` runs
-steps 1 to 7 for one pair. The others are separate calls, so you can look at each result before going on.
+everything from preparing to coherence for one pair. Unwrapping and the steps after it are separate calls, so you can look
+at each result before going on.
 
 ## What the phase contains
 
