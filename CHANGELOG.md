@@ -23,6 +23,12 @@ bullet points.
 ## [Unreleased]
 
 ### Fixed
+- Element84 downloads now respect the requested `bands`. Before, asking for one
+  band downloaded every band of the scene.
+- Index methods accept a band as `(file, band number)`, as documented. Before,
+  the call failed.
+- `Plotter.plot_terrain_summary` computes slope and hillshade from the true
+  pixel size. Before, slopes were far too steep unless a slope file was given.
 - Search and download now use explicit YAML and environment settings as
   defaults (#57). Python arguments and CLI flags take priority. `cache ttl show`
   now reports the disk cache setting.

@@ -25,6 +25,11 @@ from pygeofetch.processing.base import (
 logger = logging.getLogger(__name__)
 
 
+def _file_of(band: str | Path | tuple) -> Path:
+    """Path of a band given as a file, or as ``(file, band number)``."""
+    return Path(band[0] if isinstance(band, tuple) else band)
+
+
 class SpectralIndices:
     """
     Spectral index computation engine.
@@ -61,7 +66,7 @@ class SpectralIndices:
         Optionally resamples to ref_shape (h, w).
         Returns (data_float32, profile, nodata).
         """
-        return _safe_read_band(path, band=band, out_shape=ref_shape)
+        return _safe_read_band(_file_of(path), band=band, out_shape=ref_shape)
 
     @staticmethod
     def _norm_diff(a, b):
@@ -116,7 +121,7 @@ class SpectralIndices:
             resolved = resolve_shared_bands(red, ["red", "nir"])
             red_ref, nir_ref = resolved["red"], resolved["nir"]
 
-        out_path = _resolve_output(Path(red), output, "ndvi")
+        out_path = _resolve_output(_file_of(red), output, "ndvi")
         if chunked == "auto":
             chunked = should_chunk([red_ref, nir_ref])
         if chunked:
@@ -138,7 +143,10 @@ class SpectralIndices:
         )
         logger.info("NDVI → %s", out_path.name)
         return ProcessingResult(
-            success=True, operation="ndvi", output_path=out_path, input_path=Path(red)
+            success=True,
+            operation="ndvi",
+            output_path=out_path,
+            input_path=_file_of(red),
         )
 
     # ── E1b: NDRE ────────────────────────────────────────────────────────
@@ -183,7 +191,7 @@ class SpectralIndices:
             resolved = resolve_shared_bands(rededge, ["rededge", "nir"])
             rededge_ref, nir_ref = resolved["rededge"], resolved["nir"]
 
-        out_path = _resolve_output(Path(rededge), output, "ndre")
+        out_path = _resolve_output(_file_of(rededge), output, "ndre")
         if chunked == "auto":
             chunked = should_chunk([rededge_ref, nir_ref])
         if chunked:
@@ -208,7 +216,7 @@ class SpectralIndices:
             success=True,
             operation="ndre",
             output_path=out_path,
-            input_path=Path(rededge),
+            input_path=_file_of(rededge),
         )
 
     # ── E2: EVI ──────────────────────────────────────────────────────────
@@ -251,7 +259,7 @@ class SpectralIndices:
                 resolved["nir"],
             )
 
-        out_path = _resolve_output(Path(red), output, "evi")
+        out_path = _resolve_output(_file_of(red), output, "evi")
 
         def _evi_formula(B):
             blue_d, red_d, nir_d = B
@@ -282,7 +290,10 @@ class SpectralIndices:
             out_path, bbox=bbox, geometry=geometry, geometry_crs=geometry_crs
         )
         return ProcessingResult(
-            success=True, operation="evi", output_path=out_path, input_path=Path(red)
+            success=True,
+            operation="evi",
+            output_path=out_path,
+            input_path=_file_of(red),
         )
 
     # ── E3: SAVI ─────────────────────────────────────────────────────────
@@ -316,7 +327,7 @@ class SpectralIndices:
             resolved = resolve_shared_bands(red, ["red", "nir"])
             red_ref, nir_ref = resolved["red"], resolved["nir"]
 
-        out_path = _resolve_output(Path(red), output, "savi")
+        out_path = _resolve_output(_file_of(red), output, "savi")
 
         def _savi_formula(B):
             red_d, nir_d = B
@@ -346,7 +357,10 @@ class SpectralIndices:
             out_path, bbox=bbox, geometry=geometry, geometry_crs=geometry_crs
         )
         return ProcessingResult(
-            success=True, operation="savi", output_path=out_path, input_path=Path(red)
+            success=True,
+            operation="savi",
+            output_path=out_path,
+            input_path=_file_of(red),
         )
 
     # ── E4: NDWI ─────────────────────────────────────────────────────────
@@ -378,7 +392,7 @@ class SpectralIndices:
             resolved = resolve_shared_bands(green, ["green", "nir"])
             green_ref, nir_ref = resolved["green"], resolved["nir"]
 
-        out_path = _resolve_output(Path(green), output, "ndwi")
+        out_path = _resolve_output(_file_of(green), output, "ndwi")
         if chunked == "auto":
             chunked = should_chunk([green_ref, nir_ref])
         if chunked:
@@ -399,7 +413,10 @@ class SpectralIndices:
             out_path, bbox=bbox, geometry=geometry, geometry_crs=geometry_crs
         )
         return ProcessingResult(
-            success=True, operation="ndwi", output_path=out_path, input_path=Path(green)
+            success=True,
+            operation="ndwi",
+            output_path=out_path,
+            input_path=_file_of(green),
         )
 
     # ── E5: MNDWI ────────────────────────────────────────────────────────
@@ -432,7 +449,7 @@ class SpectralIndices:
             resolved = resolve_shared_bands(green, ["green", "swir1"])
             green_ref, swir_ref = resolved["green"], resolved["swir1"]
 
-        out_path = _resolve_output(Path(green), output, "mndwi")
+        out_path = _resolve_output(_file_of(green), output, "mndwi")
         if chunked == "auto":
             chunked = should_chunk([green_ref, swir_ref])
         if chunked:
@@ -456,7 +473,7 @@ class SpectralIndices:
             success=True,
             operation="mndwi",
             output_path=out_path,
-            input_path=Path(green),
+            input_path=_file_of(green),
         )
 
     # ── E6: NDBI ─────────────────────────────────────────────────────────
@@ -488,7 +505,7 @@ class SpectralIndices:
             resolved = resolve_shared_bands(nir, ["nir", "swir1"])
             nir_ref, swir_ref = resolved["nir"], resolved["swir1"]
 
-        out_path = _resolve_output(Path(nir), output, "ndbi")
+        out_path = _resolve_output(_file_of(nir), output, "ndbi")
         if chunked == "auto":
             chunked = should_chunk([nir_ref, swir_ref])
         if chunked:
@@ -509,7 +526,10 @@ class SpectralIndices:
             out_path, bbox=bbox, geometry=geometry, geometry_crs=geometry_crs
         )
         return ProcessingResult(
-            success=True, operation="ndbi", output_path=out_path, input_path=Path(nir)
+            success=True,
+            operation="ndbi",
+            output_path=out_path,
+            input_path=_file_of(nir),
         )
 
     # ── E7: NDSI ─────────────────────────────────────────────────────────
@@ -541,7 +561,7 @@ class SpectralIndices:
             resolved = resolve_shared_bands(green, ["green", "swir1"])
             green_ref, swir_ref = resolved["green"], resolved["swir1"]
 
-        out_path = _resolve_output(Path(green), output, "ndsi")
+        out_path = _resolve_output(_file_of(green), output, "ndsi")
         if chunked == "auto":
             chunked = should_chunk([green_ref, swir_ref])
         if chunked:
@@ -562,7 +582,10 @@ class SpectralIndices:
             out_path, bbox=bbox, geometry=geometry, geometry_crs=geometry_crs
         )
         return ProcessingResult(
-            success=True, operation="ndsi", output_path=out_path, input_path=Path(green)
+            success=True,
+            operation="ndsi",
+            output_path=out_path,
+            input_path=_file_of(green),
         )
 
     # ── E8: NDMI ─────────────────────────────────────────────────────────
@@ -595,7 +618,7 @@ class SpectralIndices:
             resolved = resolve_shared_bands(nir, ["nir", "swir1"])
             nir_ref, swir_ref = resolved["nir"], resolved["swir1"]
 
-        out_path = _resolve_output(Path(nir), output, "ndmi")
+        out_path = _resolve_output(_file_of(nir), output, "ndmi")
         if chunked == "auto":
             chunked = should_chunk([nir_ref, swir_ref])
         if chunked:
@@ -616,7 +639,10 @@ class SpectralIndices:
             out_path, bbox=bbox, geometry=geometry, geometry_crs=geometry_crs
         )
         return ProcessingResult(
-            success=True, operation="ndmi", output_path=out_path, input_path=Path(nir)
+            success=True,
+            operation="ndmi",
+            output_path=out_path,
+            input_path=_file_of(nir),
         )
 
     # ── E9: NBR ──────────────────────────────────────────────────────────
@@ -649,7 +675,7 @@ class SpectralIndices:
             resolved = resolve_shared_bands(nir, ["nir", "swir2"])
             nir_ref, swir_ref = resolved["nir"], resolved["swir2"]
 
-        out_path = _resolve_output(Path(nir), output, "nbr")
+        out_path = _resolve_output(_file_of(nir), output, "nbr")
         if chunked == "auto":
             chunked = should_chunk([nir_ref, swir_ref])
         if chunked:
@@ -670,7 +696,10 @@ class SpectralIndices:
             out_path, bbox=bbox, geometry=geometry, geometry_crs=geometry_crs
         )
         return ProcessingResult(
-            success=True, operation="nbr", output_path=out_path, input_path=Path(nir)
+            success=True,
+            operation="nbr",
+            output_path=out_path,
+            input_path=_file_of(nir),
         )
 
     # ── E10: dNBR ────────────────────────────────────────────────────────

@@ -456,6 +456,13 @@ class Plotter:
                 "DEM extent could not be determined. Provide a GeoTIFF for the DEM."
             )
 
+        # Pixel size in metres, for the slope and the hillshade made here
+        with rasterio.open(dem) as _s:
+            dx, dy = abs(_s.transform.a), abs(_s.transform.e)
+            if _s.crs is not None and _s.crs.is_geographic:
+                latitude = np.radians((_s.bounds.top + _s.bounds.bottom) / 2)
+                dx, dy = dx * 111_320 * np.cos(latitude), dy * 110_574
+
         # ─── Hillshade ─────────────────────────────────────────────────────────
         if hillshade is not None:
             hillshade_arr, _ = _load_raster(hillshade)
@@ -463,7 +470,7 @@ class Plotter:
             # Auto-generate hillshade
             dem_filled = np.where(np.isfinite(dem_arr), dem_arr, np.nanmin(dem_arr))
             ls = LightSource(azdeg=315, altdeg=45)
-            hillshade_arr = ls.hillshade(dem_filled, vert_exag=1.5)
+            hillshade_arr = ls.hillshade(dem_filled, vert_exag=1.5, dx=dx, dy=dy)
 
         # ─── Slope ─────────────────────────────────────────────────────────────
         if slope is not None:
@@ -471,7 +478,7 @@ class Plotter:
         else:
             # Auto-generate slope
             dem_filled = np.where(np.isfinite(dem_arr), dem_arr, np.nanmin(dem_arr))
-            grad_y, grad_x = np.gradient(dem_filled)
+            grad_y, grad_x = np.gradient(dem_filled, dy, dx)
             slope_arr = np.degrees(np.arctan(np.sqrt(grad_x**2 + grad_y**2)))
 
         # ─── Steep percentage ──────────────────────────────────────────────────
@@ -622,6 +629,7 @@ class Plotter:
             cbar.set_label(colorbar_label)
         ax.set_title(title or default_title, fontsize=13)
         if plot_extent is not None:
+            ax.locator_params(axis="x", nbins=5)
             ax.set_xlabel("Longitude" if plot_extent[0] < 360 else "Easting")
             ax.set_ylabel("Latitude" if plot_extent[2] < 90 else "Northing")
         plt.tight_layout()
@@ -1011,6 +1019,7 @@ class Plotter:
         )
         ax.set_title(title, fontsize=13)
         if extent is not None:
+            ax.locator_params(axis="x", nbins=5)
             ax.set_xlabel("Longitude" if extent[0] < 360 else "Easting")
             ax.set_ylabel("Latitude" if extent[2] < 90 else "Northing")
 

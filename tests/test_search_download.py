@@ -265,6 +265,45 @@ class TestDownloadFlow:
     #         assert len(data_arg) == 1
 
 
+class TestElement84Bands:
+    def test_only_the_requested_bands_are_downloaded(self, tmp_path):
+        """``bands`` was ignored: one requested band downloaded the whole scene."""
+        from pygeofetch.models.satellite_data import SatelliteData
+        from pygeofetch.providers.element84 import Element84Provider
+
+        names = ["red", "nir", "scl", "blue"]
+        item = {
+            "id": "S2X_TEST",
+            "bbox": [0, 0, 1, 1],
+            "properties": {"datetime": "2024-05-24T00:00:00Z"},
+            "assets": {
+                n: {"href": f"https://example.com/{n}.tif", "roles": ["data"]}
+                for n in names
+            },
+        }
+        scene = SatelliteData.from_stac_item(item, "element84")
+        asked = []
+
+        def fake_stream(method, url, **kwargs):
+            asked.append(url.rsplit("/", 1)[-1])
+            response = MagicMock(status_code=200)
+            response.iter_bytes.return_value = [b"data"]
+            context = MagicMock()
+            context.__enter__.return_value = response
+            return context
+
+        provider = Element84Provider({})
+        with patch("httpx.stream", fake_stream):
+            some = provider.download(
+                scene, tmp_path / "some", DownloadOptions(bands=["scl", "B04"])
+            )
+            assert asked == ["scl.tif", "red.tif"]
+            assert len(some.output_paths) == 2
+            asked.clear()
+            provider.download(scene, tmp_path / "all", DownloadOptions())
+            assert sorted(asked) == sorted(f"{n}.tif" for n in names)
+
+
 class TestEngineStatus:
     def test_status_keys(self, engine):
         status = engine.status()

@@ -36,6 +36,7 @@ from pygeofetch.models.satellite_data import (
     ProviderCapabilities,
     QuotaInfo,
     SatelliteData,
+    resolve_band_keys,
 )
 from pygeofetch.models.user_auth import AuthSession, Credentials
 from pygeofetch.providers.base import AbstractBaseProvider, SearchError
@@ -185,6 +186,9 @@ class Element84Provider(AbstractBaseProvider):
         total_bytes = 0
 
         assets = data.data_assets or data.assets
+        if options.bands:
+            keys = resolve_band_keys(options.bands, list(assets))
+            assets = {key: assets[key] for key in keys}
         for key, asset in assets.items():
             if not asset.href or not asset.href.startswith("http"):
                 continue
