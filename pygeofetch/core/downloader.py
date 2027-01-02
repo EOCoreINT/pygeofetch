@@ -244,6 +244,23 @@ class AdaptiveDownloader:
                 # misreporting a detected truncated download as if it had
                 # worked.
                 if result.success:
+                    if options.extract_archives:
+                        try:
+                            result = self._extract_result_archives(result)
+                        except ValueError as exc:
+                            logger.error(
+                                f"Archive extraction failed for {data.id!r}: {exc}"
+                            )
+                            return result.model_copy(
+                                update={
+                                    "status": DownloadStatus.FAILED,
+                                    "error": str(exc),
+                                    "error_type": "ValueError",
+                                    "output_path": None,
+                                    "output_paths": [],
+                                    "retries_used": attempt,
+                                }
+                            )
                     if options.post_process:
                         result = self._run_post_process(result, options)
                     size_bytes = result.bytes_downloaded or 0
@@ -562,6 +579,41 @@ class AdaptiveDownloader:
         result.post_process_completed.append("completed")
         return result
 
+    @staticmethod
+    def _is_archive_path(path: Path) -> bool:
+        name_lower = path.name.lower()
+        return path.suffix.lower() in (
+            ".zip",
+            ".tar",
+            ".tgz",
+            ".tbz2",
+            ".txz",
+            ".gz",
+            ".bz2",
+            ".xz",
+        ) or name_lower.endswith((".tar.gz", ".tar.bz2", ".tar.xz"))
+
+    def _extract_result_archives(self, result: DownloadResult) -> DownloadResult:
+        """Extract downloaded archives in place while keeping the original files."""
+        from pygeofetch.utils.file_utils import safe_extract
+
+        paths = result.output_paths or (
+            [result.output_path] if result.output_path else []
+        )
+        new_paths: list[Path] = []
+        for path in paths:
+            if path and path.exists() and self._is_archive_path(path):
+                extracted = safe_extract(path, path.parent)
+                new_paths.extend(extracted)
+            elif path is not None:
+                new_paths.append(path)
+        return result.model_copy(
+            update={
+                "output_paths": new_paths,
+                "output_path": new_paths[0] if new_paths else result.output_path,
+            }
+        )
+
     def _apply_action(self, result: DownloadResult, action: Any) -> DownloadResult:
         """Apply a single post-process action to download results."""
         if action.action == "unzip":
@@ -569,7 +621,7 @@ class AdaptiveDownloader:
 
             new_paths = []
             for path in result.output_paths:
-                if path.suffix in (".zip", ".tar", ".gz"):
+                if self._is_archive_path(path):
                     extracted = safe_extract(path, path.parent)
                     new_paths.extend(extracted)
                 else:
@@ -1185,7 +1237,7 @@ class AdaptiveDownloader:
                 # Unsupported compression method or an encrypted member: the archive cannot be checked here.
                 return True, ""
 
-        if suffix in (".gz", ".tgz") or path_str.endswith(".tar.gz"):
+        if suffix in (".tar", ".gz", ".tgz") or path_str.endswith(".tar.gz"):
             try:
                 import tarfile
 

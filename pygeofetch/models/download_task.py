@@ -116,7 +116,7 @@ class DownloadOptions(BaseModel):
         default_factory=setting_default("download", "overwrite", False),
         validate_default=True,
     )
-    extract_archives: bool = True
+    extract_archives: bool = False
     flatten_directory: bool = False
 
 
