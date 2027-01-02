@@ -16,6 +16,12 @@ res = unwrapper.unwrap_pair(
 Use it where coherence is low and SNAPHU struggles. Where coherence is good, SNAPHU is already reliable and remains the
 default in pygeofetch.
 
+:::{tip}
+**Want more detail?** This page shows how to use the model in pygeofetch. The
+[pyunwrap documentation](https://pyunwrap.readthedocs.io/en/latest/) explains [how the method works](https://pyunwrap.readthedocs.io/en/latest/how-it-works/index.html),
+[how well it was tested](https://pyunwrap.readthedocs.io/en/latest/results/index.html) and [how to train your own](https://pyunwrap.readthedocs.io/en/latest/guides/training.html).
+:::
+
 :::{important}
 **Access.** The model repository
 [`Yamforo/pyunwrap-ambiguitynet`](https://huggingface.co/Yamforo/pyunwrap-ambiguitynet) is private while the research is under
@@ -148,7 +154,8 @@ phase, as in training, and the two will differ.
 | Not trusted | Fewer than 12 of the 16 views agree | 39.5 % |
 
 With three or more connected pairs, also test triplet closure. A pixel whose three interferograms do not add up to zero has a
-wrong cycle in at least one of them.
+wrong cycle in at least one of them. The pyunwrap page [Stacks and closure](https://pyunwrap.readthedocs.io/en/latest/guides/stacks.html) shows how to test it and how to
+correct the cycles it proves wrong.
 
 Every result carries the flag `model_not_validated_on_real_data` until you pass `real_data_validated=True` to
 `from_pretrained`. Do that only after you have checked the model on your own area.
@@ -194,7 +201,7 @@ coherence of 0.15 and SNAPHU elsewhere:
 | Mexico City, windows held out of training | Closure failures, lower is better | 0.81 % | 0.13 % | 0.13 % |
 | Upper Silesia, a site never seen in training | Closure failures, lower is better | 21.36 % | 9.16 % | 9.29 % |
 
-Read these with care:
+The data, the baselines and the figures are on the [pyunwrap results pages](https://pyunwrap.readthedocs.io/en/latest/results/index.html). Read these with care:
 
 - **Closure shows consistency, not truth.** At Upper Silesia, adding no cycles at all fails closure on only 5.54 %, fewer than
   any method, and that does not make it right.
@@ -256,4 +263,6 @@ mine = LearnedUnwrapper.from_checkpoint("best.pt", config=LearnedUnwrapConfig(ti
 
 - [InSAR](insar.md): how to make the interferogram and the time series
 - [The InSAR chain](../../how-it-works/insar.md): what unwrapping does and what it assumes
-- [pyunwrap on GitHub](https://github.com/EOCoreINT/pyunwrap): training, evaluation and the trust levels
+- [pyunwrap documentation](https://pyunwrap.readthedocs.io/en/latest/): the method, the results, the simulator and every function
+- [Trust levels](https://pyunwrap.readthedocs.io/en/latest/guides/trust-levels.html): the rules, and how they were tested
+- [pyunwrap on GitHub](https://github.com/EOCoreINT/pyunwrap): the source code and the notebooks
