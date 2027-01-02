@@ -2,12 +2,77 @@
 
 Turn a raster analysis result into GIS-ready vectors and statistics.
 
-```python
-vectors = client.post.vectorize("ndvi.tif", threshold=0.3)
-smoothed = client.post.smooth(vectors, tolerance=0.5)
-regular = client.post.regularize(smoothed)
-stats = client.post.zonal_stats("ndvi.tif", "parcels.geojson", output="stats.csv")
-cog = client.post.cog("scene.tif", compress="deflate")
+The examples on this page start from a small Sentinel-2 scene of New York, which needs no account.
+
+```{code-block} python
+:class: gf-in
+
+from pygeofetch import PyGeoFetch
+from pygeofetch.models import SearchQuery
+from pygeofetch.viz import Plotter
+
+client = PyGeoFetch(log_level="WARNING")
+plot = Plotter(figsize=(6, 6))
+area = (-73.985, 40.760, -73.945, 40.805)   # Central Park, New York
+
+scenes = client.search(
+    SearchQuery(
+        bbox=area,
+        start_date="2024-05-01",
+        end_date="2024-06-30",
+        cloud_cover_max=10,
+        satellites=["Sentinel-2"],
+    ),
+    providers=["element84"],
+)
+```
+
+```{code-block} text
+:class: gf-print
+
+┌ SEARCH PARAMETERS ───────────────────────────────────────────────────────┐
+│ Providers  : element84                                                   │
+│ BBox       : [-73.985, 40.760, -73.945, 40.805]                          │
+│ Date range : 2024-05-01  →  2024-06-30                                   │
+│ Cloud max  : 10.0%                                                       │
+│ Product    : any                                                         │
+└──────────────────────────────────────────────────────────────────────────┘
+  ✓  element84                       24 scenes   1.4s
+┌────────────────────────────────────────────┬────────────┬────────────────┬────────┬─────────┬──────────────┬─────────────┬───────┬───────┬──────────────────────┐
+│                  SCENE ID                  │    DATE    │   SATELLITE    │ CLOUD  │ PRODUCT │ POLARISATION │    PASS     │ ORBIT │ SCORE │       PROVIDER       │
+├────────────────────────────────────────────┼────────────┼────────────────┼────────┼─────────┼──────────────┼─────────────┼───────┼───────┼──────────────────────┤
+│ S2B_18TWL_20240524_0_L2A                   │ 2024-05-24 │ sentinel-2b    │ 0%     │ —       │ —            │ —           │ —     │ 0.80  │ element84            │
+│ S2A_18TWL_20240628_0_L2A                   │ 2024-06-28 │ sentinel-2a    │ 3%     │ —       │ —            │ —           │ —     │ 0.79  │ element84            │
+│ S2A_18TWL_20240618_0_L2A                   │ 2024-06-18 │ sentinel-2a    │ 5%     │ —       │ —            │ —           │ —     │ 0.78  │ element84            │
+└────────────────────────────────────────────┴────────────┴────────────────┴────────┴─────────┴──────────────┴─────────────┴───────┴───────┴──────────────────────┘
+  3 scenes found  ·  1.4s
+```
+
+```{code-block} python
+:class: gf-in
+
+files = client.stream(scenes[0], bbox=area, destination="data", bands=["green", "red", "nir"])[0]
+green, red, nir = files.output_paths
+
+client.indices.ndvi(red=red, nir=nir, output="ndvi.tif")
+client.indices.ndwi(green=green, nir=nir, output="ndwi.tif");
+```
+
+And two zones, drawn by hand:
+
+```{code-block} python
+:class: gf-in
+
+import geopandas as gpd
+from shapely.geometry import Polygon, box
+
+park = Polygon([(-73.9819, 40.7681), (-73.9581, 40.8006), (-73.9493, 40.7969), (-73.9731, 40.7644)])
+houses = box(-73.962, 40.768, -73.955, 40.775)
+zones = gpd.GeoDataFrame(
+    {"name": ["Central Park", "Upper East Side"], "land_use": ["park", "housing"]},
+    geometry=[park, houses], crs="EPSG:4326",
+)
+zones.to_file("zones.geojson")
 ```
 
 ## Overview
@@ -18,11 +83,32 @@ A typical sequence starts from an index or class map, vectorises the cells that 
 
 ## Raster → vector
 
-```python
+```{code-block} python
+:class: gf-in
+
 result = client.post.vectorize(
-    "classification.tif", band=1, threshold=0.5,
-    format="geojson", min_area=100.0,
+    "ndvi.tif", band=1, threshold=0.5, output="green.geojson",
+    format="geojson", min_area=5000.0,
 )
+green_areas = gpd.read_file("green.geojson")
+len(green_areas), "areas of dense vegetation"
+```
+
+```{code-block} text
+:class: gf-out
+
+(33, 'areas of dense vegetation')
+```
+
+```{code-block} python
+:class: gf-in
+
+green_areas.plot(figsize=(6, 6), color="#27ae60");
+```
+
+```{image} /_static/img/examples/postprocessing-5.webp
+:class: gf-shot
+:alt: Figure drawn by example 5
 ```
 
 Converts a raster (e.g. a classification or binary mask) to vector
@@ -43,12 +129,30 @@ noisy classification.
 | `centroids(input)` | Extract centroid points from polygon/line geometries |
 | `add_geometry_metrics(input)` | Adds `area_m2`, `perimeter_m`, and `compactness` (Polsby-Popper — 1.0 = a perfect circle) columns |
 
+```{code-block} python
+:class: gf-in
+
+smoothed = client.post.smooth("green.geojson", tolerance=10.0, output="green_smooth.geojson")
+with_metrics = client.post.add_geometry_metrics("green_smooth.geojson", output="green_metrics.geojson")
+table = gpd.read_file("green_metrics.geojson").sort_values("area_m2", ascending=False)
+print(table[["area_m2", "perimeter_m", "compactness"]].head(3).round(2).to_string(index=False))
+```
+
+```{code-block} text
+:class: gf-print
+
+  area_m2  perimeter_m  compactness
+2901000.0     44289.52         0.02
+ 477850.0     13032.68         0.04
+  71250.0      1857.97         0.26
+```
+
+For buildings, `regularize` also squares the corners:
+
 ```python
-# A realistic building-extraction cleanup chain
 buildings = client.post.vectorize("building_mask.tif", threshold=0.5, min_area=20.0)
 smoothed = client.post.smooth(buildings, tolerance=0.5)
 regular = client.post.regularize(smoothed, corner_threshold_deg=25.0)
-with_metrics = client.post.add_geometry_metrics(regular)
 ```
 
 ## Raster mask cleanup
@@ -56,10 +160,30 @@ with_metrics = client.post.add_geometry_metrics(regular)
 `client.post.clean_mask` cleans a binary class mask (1 class, 0 background, 255 no data), such as
 a flood map. It applies morphology first, then the minimum mapping unit:
 
-```python
-client.post.clean_mask("flood.tif", "flood_clean.tif",
-                       morphology="open", radius=1,      # drop specks and one-pixel spurs
-                       min_area_m2=1000, fill_holes=True)  # no patches or holes under 0.1 ha
+```{code-block} python
+:class: gf-in
+
+import numpy as np
+import rasterio
+
+# A water mask: 1 water, 0 land
+with rasterio.open("ndwi.tif") as src:
+    water, profile = (src.read(1) > 0.0).astype("uint8"), src.profile
+profile.update(dtype="uint8", nodata=255)
+with rasterio.open("water.tif", "w", **profile) as dst:
+    dst.write(water, 1)
+
+r = client.post.clean_mask("water.tif", "water_clean.tif",
+                           morphology="open", radius=1,        # drop specks and one-pixel spurs
+                           min_area_m2=1000, fill_holes=True)  # no patches or holes under 0.1 ha
+with rasterio.open("water_clean.tif") as src:
+    print("water pixels before:", int((water == 1).sum()), " after:", int((src.read(1) == 1).sum()))
+```
+
+```{code-block} text
+:class: gf-print
+
+water pixels before: 22501  after: 20835
 ```
 
 | Option | Effect |
@@ -75,11 +199,22 @@ Command line: `pygeofetch post clean-mask flood.tif --min-area 1000 --fill-holes
 
 ## Zonal statistics
 
-```python
+```{code-block} python
+:class: gf-in
+
 result = client.post.zonal_stats(
-    "ndvi.tif", "parcels.geojson", output="stats.csv",
+    "ndvi.tif", "zones.geojson", output="stats.csv",
     stats=["mean", "median", "std"], band=1, all_touched=False,
 )
+print(open("stats.csv").read())
+```
+
+```{code-block} text
+:class: gf-print
+
+zone_id,name,land_use,mean,median,std
+0,Central Park,park,0.6756903529167175,0.8308457732200623,0.3133973181247711
+1,Upper East Side,housing,0.2025023251771927,0.15983381867408752,0.1562291830778122
 ```
 
 Computes `mean`, `median`, `min`, `max`, `std`, `count` per zone by
@@ -120,16 +255,29 @@ Pick an optical scene close in time to the SAR acquisition; flood water recedes 
 
 ### Accuracy
 
-```python
+Here the water mask from above is checked against the free ESA WorldCover map:
+
+```{code-block} python
+:class: gf-in
+
+client.ancillary.get("worldcover", "water_clean.tif", "worldcover.tif")
+
 r = client.post.accuracy(
-    "flood_classes.tif", "reference.tif",
-    prediction_classes={"dry": [0, 3], "water": [1, 2]},   # map values per class
-    reference_classes={"dry": [0], "water": [1]},
-    exclude="permanent_water.tif",          # optional: score only new flooding
+    "water_clean.tif", "worldcover.tif",
+    prediction_classes={"land": [0], "water": [1]},                  # map values per class
+    reference_classes={"land": [10, 20, 30, 40, 50, 60, 90], "water": [80]},
     output="accuracy.json",
 )
-r.metadata["overall_accuracy"], r.metadata["kappa"], r.metadata["classes"]["water"]["iou"]
+r.metadata["overall_accuracy"], r.metadata["kappa"]
 ```
+
+```{code-block} text
+:class: gf-out
+
+(0.989070006016977, 0.9498290291553717)
+```
+
+Use `exclude="permanent_water.tif"` to score only new flooding.
 
 - **The matrix** has rows for the map and columns for the reference, as in Olofsson et al. 2014.
   It is given in km² and in pixels. The measures come from the km² matrix, so on a geographic grid
@@ -242,11 +390,33 @@ the positive class:
 
 ## Compression & Cloud Optimized GeoTIFF
 
-```python
-compressed = client.post.compress("scene.tif", method="lzw", zlevel=6)
-print(compressed.metadata["ratio"])   # real measured compression ratio, e.g. 2.4
+```{code-block} python
+:class: gf-in
 
-cog_result = client.post.cog("scene.tif", compress="deflate")
+# An uncompressed copy to start from
+with rasterio.open("ndvi.tif") as src:
+    values, profile = src.read(), src.profile
+profile.pop("compress", None)
+with rasterio.open("plain.tif", "w", **profile) as dst:
+    dst.write(values)
+
+compressed = client.post.compress("plain.tif", method="deflate", zlevel=6, output="small.tif")
+print("ratio:", compressed.metadata["ratio"])   # measured compression ratio
+
+cog_result = client.post.cog("plain.tif", compress="deflate", output="cog.tif")
+cog_result.success
+```
+
+```{code-block} text
+:class: gf-print
+
+ratio: 1.66
+```
+
+```{code-block} text
+:class: gf-out
+
+True
 ```
 
 `compress()` applies lossless GeoTIFF compression (`"lzw"`,
@@ -265,17 +435,43 @@ different from `zonal_stats` above, which relates a
 GeoPandas's own overlay engine, so behavior matches
 `geopandas.overlay`/`dissolve`/`sjoin` if you already know them.
 
-```python
-# Which parcels does the flood extent actually touch?
-flooded = client.post.overlay("flood_extent.geojson", "parcels.geojson",
-                               output="flooded_parcels.geojson", how="intersection")
+```{code-block} python
+:class: gf-in
 
-# Merge individual parcels into zones by land use
-zones = client.post.dissolve("parcels.geojson", output="zones.geojson", by="land_use")
+# The green areas inside each zone
+client.post.overlay("green_smooth.geojson", "zones.geojson",
+                    output="green_in_zones.geojson", how="intersection")
 
-# Which zone does each sample point fall inside?
-joined = client.post.spatial_join("sample_points.geojson", "zones.geojson",
-                                   output="points_with_zone.geojson", predicate="within")
+# Merge the pieces by land use
+client.post.dissolve("green_in_zones.geojson", output="by_use.geojson", by="land_use")
+merged = gpd.read_file("by_use.geojson").to_crs("EPSG:32618")
+print((merged.set_index("land_use").area / 1e6).round(2).to_string())   # km²
+```
+
+```{code-block} text
+:class: gf-print
+
+land_use
+park    2.76
+```
+
+```{code-block} python
+:class: gf-in
+
+# Which zone does each point fall inside?
+points = gpd.GeoDataFrame({"id": [1, 2]}, geometry=gpd.points_from_xy([-73.966, -73.958], [40.782, 40.771]), crs="EPSG:4326")
+points.to_file("points.geojson")
+client.post.spatial_join("points.geojson", "zones.geojson",
+                         output="points_with_zone.geojson", predicate="within")
+print(gpd.read_file("points_with_zone.geojson")[["id", "name"]].to_string(index=False))
+```
+
+```{code-block} text
+:class: gf-print
+
+ id            name
+  1    Central Park
+  2 Upper East Side
 ```
 
 | Method | What it does |

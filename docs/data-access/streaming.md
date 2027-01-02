@@ -37,12 +37,13 @@ When an asset is an archive, streaming returns a failed result with
 
 ## Stream a scene
 
-```python
-from pathlib import Path
+```{code-block} python
+:class: gf-in
+
 from pygeofetch import PyGeoFetch
 from pygeofetch.models import SearchQuery
 
-client = PyGeoFetch()
+client = PyGeoFetch(log_level="WARNING")
 bbox = (-1.80, 6.10, -1.70, 6.20)  # min_lon, min_lat, max_lon, max_lat
 
 scenes = client.search(
@@ -55,6 +56,29 @@ scenes = client.search(
     ),
     providers=["planetary_computer"],
 )
+```
+
+```{code-block} text
+:class: gf-print
+
+┌ SEARCH PARAMETERS ───────────────────────────────────────────────────────┐
+│ Providers  : planetary_computer                                          │
+│ BBox       : [-1.800, 6.100, -1.700, 6.200]                              │
+│ Date range : 2024-01-01  →  2024-03-01                                   │
+│ Cloud max  : 20.0%                                                       │
+│ Product    : any                                                         │
+└──────────────────────────────────────────────────────────────────────────┘
+  ✓  planetary_computer               1 scenes   0.7s
+┌────────────────────────────────────────────┬────────────┬────────────────┬────────┬─────────┬──────────────┬─────────────┬───────┬───────┬──────────────────────┐
+│                  SCENE ID                  │    DATE    │   SATELLITE    │ CLOUD  │ PRODUCT │ POLARISATION │    PASS     │ ORBIT │ SCORE │       PROVIDER       │
+├────────────────────────────────────────────┼────────────┼────────────────┼────────┼─────────┼──────────────┼─────────────┼───────┼───────┼──────────────────────┤
+│ S2A_MSIL2A_20240131T102251_R065_T30NXM_20… │ 2024-01-31 │ Sentinel-2A    │ 16%    │ —       │ —            │ descending  │ 65    │ 0.73  │ planetary_computer   │
+└────────────────────────────────────────────┴────────────┴────────────────┴────────┴─────────┴──────────────┴─────────────┴───────┴───────┴──────────────────────┘
+  1 scene found  ·  0.7s
+```
+
+```{code-block} python
+:class: gf-in
 
 # Rank by cloud cover yourself: STAC providers ignore sort_by.
 scenes = sorted(scenes, key=lambda s: s.cloud_cover if s.cloud_cover is not None else 100)
@@ -62,14 +86,20 @@ scenes = sorted(scenes, key=lambda s: s.cloud_cover if s.cloud_cover is not None
 results = client.stream(
     scenes[:3],
     bbox=bbox,
-    destination=Path("./aoi_data"),
+    destination="aoi_data",
     bands=["B02", "B03", "B04", "B08"],
     parallel=4,
 )
 
 for r in results:
     coverage = f"{r.aoi_coverage:.0%}" if r.aoi_coverage is not None else "n/a"
-    print(r.data_id, r.status, f"AOI coverage: {coverage}")
+    print(r.data_id, r.status.value, "AOI coverage:", coverage)
+```
+
+```{code-block} text
+:class: gf-print
+
+S2A_MSIL2A_20240131T102251_R065_T30NXM_20240131T162200 completed AOI coverage: 100%
 ```
 
 Each band is written to `<destination>/<provider>/<scene-id>_<band>.tif`, the same
@@ -86,8 +116,17 @@ returns a **partial** raster that is mostly empty. Every streamed result carries
 `aoi_coverage`, the fraction (0-1) of your AOI the streamed raster covers. Reject scenes
 below your threshold:
 
-```python
+```{code-block} python
+:class: gf-in
+
 good = [r for r in results if r.status == "completed" and (r.aoi_coverage or 0) >= 0.99]
+len(good), "of", len(results)
+```
+
+```{code-block} text
+:class: gf-out
+
+(1, 'of', 1)
 ```
 
 ### Parameters of `client.stream()`
@@ -111,7 +150,9 @@ network traffic.
 For interactive analysis, `read_scene_bands()` returns the AOI window of each band as a
 NumPy array:
 
-```python
+```{code-block} python
+:class: gf-in
+
 from pygeofetch.streaming import read_scene_bands
 
 bands = read_scene_bands(
@@ -121,8 +162,13 @@ bands = read_scene_bands(
 )
 
 red, nir = bands["B04"], bands["B08"]
-print(red.data.shape, red.transform, red.aoi_coverage)
-ndvi = (nir.data[0] - red.data[0]) / (nir.data[0] + red.data[0] + 1e-6)
+red.data.shape, red.data.dtype, red.aoi_coverage
+```
+
+```{code-block} text
+:class: gf-out
+
+((1, 1109, 1110), dtype('uint16'), 1.0)
 ```
 
 `read_scene_bands()` is the one to use when you only need the numbers. `client.stream()`

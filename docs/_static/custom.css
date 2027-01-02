@@ -92,6 +92,10 @@ article.bd-article dl.py, article.bd-article dl.py dd, article.bd-article dl.fie
 article.bd-article dt.sig :is(span, em, .pre) { white-space: normal; overflow-wrap: anywhere; }
 article.bd-article { overflow-x: clip; }
 
+/* Python without outputs: the same box, without a number */
+article.bd-article div.highlight-python:not(.gf-in) div.highlight pre { border: 1px solid var(--pst-color-text-muted); border-radius: 2px;
+  padding: .55rem .7rem; }
+
 /* ---- Notebook-style examples: numbered input, real output underneath -------- */
 article.bd-article { counter-reset: gf-cell; }
 .gf-in, .gf-out, .gf-print, img.gf-shot { margin-left: 3.6rem !important; }

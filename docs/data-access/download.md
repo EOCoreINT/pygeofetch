@@ -79,7 +79,9 @@ extracts `.zip` and `.tar` archives next to the archive file and replaces the en
 pygeofetch download run --from-search results.geojson --output ./data/ --post-process unzip
 ```
 
-```python
+```{code-block} python
+:class: gf-in
+
 from pygeofetch.models import DownloadOptions
 from pygeofetch.models.download_task import PostProcessAction
 
@@ -156,37 +158,83 @@ single-scene action.
 
 ## Python
 
-```python
-from pathlib import Path
+```{code-block} python
+:class: gf-in
+
 from pygeofetch import PyGeoFetch
-from pygeofetch.models import DownloadOptions
+from pygeofetch.models import DownloadOptions, SearchQuery
 from pygeofetch.models.download_task import PostProcessAction
 
-client = PyGeoFetch()
-results = client.search(...)
+client = PyGeoFetch(log_level="WARNING")
+scenes = client.search(
+    SearchQuery(
+        bbox=(-73.985, 40.760, -73.945, 40.805),
+        start_date="2024-05-01",
+        end_date="2024-06-30",
+        cloud_cover_max=10,
+        satellites=["Sentinel-2"],
+    ),
+    providers=["element84"],
+)
+```
+
+```{code-block} text
+:class: gf-print
+
+┌ SEARCH PARAMETERS ───────────────────────────────────────────────────────┐
+│ Providers  : element84                                                   │
+│ BBox       : [-73.985, 40.760, -73.945, 40.805]                          │
+│ Date range : 2024-05-01  →  2024-06-30                                   │
+│ Cloud max  : 10.0%                                                       │
+│ Product    : any                                                         │
+└──────────────────────────────────────────────────────────────────────────┘
+  ✓  element84                       24 scenes   1.0s
+┌────────────────────────────────────────────┬────────────┬────────────────┬────────┬─────────┬──────────────┬─────────────┬───────┬───────┬──────────────────────┐
+│                  SCENE ID                  │    DATE    │   SATELLITE    │ CLOUD  │ PRODUCT │ POLARISATION │    PASS     │ ORBIT │ SCORE │       PROVIDER       │
+├────────────────────────────────────────────┼────────────┼────────────────┼────────┼─────────┼──────────────┼─────────────┼───────┼───────┼──────────────────────┤
+│ S2B_18TWL_20240524_0_L2A                   │ 2024-05-24 │ sentinel-2b    │ 0%     │ —       │ —            │ —           │ —     │ 0.80  │ element84            │
+│ S2A_18TWL_20240628_0_L2A                   │ 2024-06-28 │ sentinel-2a    │ 3%     │ —       │ —            │ —           │ —     │ 0.79  │ element84            │
+│ S2A_18TWL_20240618_0_L2A                   │ 2024-06-18 │ sentinel-2a    │ 5%     │ —       │ —            │ —           │ —     │ 0.78  │ element84            │
+└────────────────────────────────────────────┴────────────┴────────────────┴────────┴─────────┴──────────────┴─────────────┴───────┴───────┴──────────────────────┘
+  3 scenes found  ·  1.0s
+```
+
+Download one small band (the scene classification, `scl`) of two scenes, and turn each file into a Cloud Optimized
+GeoTIFF in latitude and longitude:
+
+```{code-block} python
+:class: gf-in
 
 downloads = client.download(
-    results[:5],
-    destination=Path("./data/"),
+    scenes[:2],
+    destination="data",
     options=DownloadOptions(
         parallel=4,
         retry_attempts=5,
-        verify_checksum=True,
-        resume=True,
-        bands=["B02", "B03", "B04"],
-        bandwidth_limit_mbps=10.0,
+        bands=["scl"],
         post_process=[
             PostProcessAction(action="reproject", params={"value": "EPSG:4326"}),
             PostProcessAction(action="cog"),
         ],
     ),
 )
+```
+
+```{code-block} python
+:class: gf-in
 
 for r in downloads:
     if r.status == "completed":
-        print(r.data_id, r.output_paths)
+        print(r.data_id, [str(path) for path in r.output_paths])
     else:
         print(r.data_id, "failed:", r.error)
+```
+
+```{code-block} text
+:class: gf-print
+
+S2B_18TWL_20240524_0_L2A ['data/element84/S2B_18TWL_20240524_0_L2A_SCL_EPSG_4326_cog.tif']
+S2A_18TWL_20240628_0_L2A ['data/element84/S2A_18TWL_20240628_0_L2A_SCL_EPSG_4326_cog.tif']
 ```
 
 The CLI converts its string syntax (`--retry`, `--bandwidth-limit 10MB`,

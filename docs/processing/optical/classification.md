@@ -24,35 +24,109 @@ For a first pass, run K-means with a small number of clusters and look at the re
 
 ## Quick start
 
-```python
+Get four bands of a clear Sentinel-2 scene over New York. No account is needed.
+
+```{code-block} python
+:class: gf-in
+
 from pygeofetch import PyGeoFetch
-client = PyGeoFetch()
+from pygeofetch.models import SearchQuery
+from pygeofetch.viz import Plotter
+
+client = PyGeoFetch(log_level="WARNING")
+plot = Plotter(figsize=(6, 6))
+area = (-73.985, 40.760, -73.945, 40.805)   # Central Park, New York
+
+scenes = client.search(
+    SearchQuery(
+        bbox=area,
+        start_date="2024-05-01",
+        end_date="2024-06-30",
+        cloud_cover_max=10,
+        satellites=["Sentinel-2"],
+    ),
+    providers=["element84"],
+)
+```
+
+```{code-block} text
+:class: gf-print
+
+┌ SEARCH PARAMETERS ───────────────────────────────────────────────────────┐
+│ Providers  : element84                                                   │
+│ BBox       : [-73.985, 40.760, -73.945, 40.805]                          │
+│ Date range : 2024-05-01  →  2024-06-30                                   │
+│ Cloud max  : 10.0%                                                       │
+│ Product    : any                                                         │
+└──────────────────────────────────────────────────────────────────────────┘
+  ✓  element84                       24 scenes   0.8s
+┌────────────────────────────────────────────┬────────────┬────────────────┬────────┬─────────┬──────────────┬─────────────┬───────┬───────┬──────────────────────┐
+│                  SCENE ID                  │    DATE    │   SATELLITE    │ CLOUD  │ PRODUCT │ POLARISATION │    PASS     │ ORBIT │ SCORE │       PROVIDER       │
+├────────────────────────────────────────────┼────────────┼────────────────┼────────┼─────────┼──────────────┼─────────────┼───────┼───────┼──────────────────────┤
+│ S2B_18TWL_20240524_0_L2A                   │ 2024-05-24 │ sentinel-2b    │ 0%     │ —       │ —            │ —           │ —     │ 0.80  │ element84            │
+│ S2A_18TWL_20240628_0_L2A                   │ 2024-06-28 │ sentinel-2a    │ 3%     │ —       │ —            │ —           │ —     │ 0.79  │ element84            │
+│ S2A_18TWL_20240618_0_L2A                   │ 2024-06-18 │ sentinel-2a    │ 5%     │ —       │ —            │ —           │ —     │ 0.78  │ element84            │
+└────────────────────────────────────────────┴────────────┴────────────────┴────────┴─────────┴──────────────┴─────────────┴───────┴───────┴──────────────────────┘
+  3 scenes found  ·  0.8s
+```
+
+```{code-block} python
+:class: gf-in
+
+bands = ["blue", "green", "red", "nir"]
+files = client.stream(scenes[0], bbox=area, destination="data", bands=bands)[0]
+
+# One path per band name: b["red"], b["nir"], ...
+b = {path.stem.rsplit("_", 1)[-1]: path for path in files.output_paths}
+list(b)
+```
+
+```{code-block} text
+:class: gf-out
+
+['blue', 'green', 'red', 'nir']
+```
+
+```{code-block} python
+:class: gf-in
+
+inputs = [b["blue"], b["green"], b["red"], b["nir"]]
 
 # No training data needed -- groups pixels by spectral similarity
-clusters = client.classify.kmeans(
-    inputs=["B02.tif", "B03.tif", "B04.tif", "B08.tif"], n_clusters=5,
-)
+clusters = client.classify.kmeans(inputs=inputs, n_clusters=5, output="clusters.tif")
+clusters.success
+```
 
-# With labelled training samples
-client.classify.train(
-    inputs=["B02.tif", "B03.tif", "B04.tif", "B08.tif"],
-    training_data="training_samples.geojson", class_field="land_cover",
-    output_model="model.joblib",
-)
-land_cover = client.classify.predict(
-    inputs=["B02.tif", "B03.tif", "B04.tif", "B08.tif"], model="model.joblib",
-)
+```{code-block} text
+:class: gf-out
+
+True
 ```
 
 ## Unsupervised: K-means
 
-```python
-result = client.classify.kmeans(
-    inputs=["B02.tif", "B03.tif", "B04.tif", "B08.tif"],
-    n_clusters=5, output="clusters.tif",
-)
-print(result.metadata)
-# {'n_clusters': 5, 'valid_pixel_fraction': 0.94}
+```{code-block} python
+:class: gf-in
+
+result = client.classify.kmeans(inputs=inputs, n_clusters=5, output="clusters.tif")
+result.metadata
+```
+
+```{code-block} text
+:class: gf-out
+
+{'n_clusters': 5, 'valid_pixel_fraction': 1.0}
+```
+
+```{code-block} python
+:class: gf-in
+
+plot.quicklook("clusters.tif", mode="categorical");
+```
+
+```{image} /_static/img/examples/classification-5.webp
+:class: gf-shot
+:alt: Figure drawn by example 5
 ```
 
 Every input band is read fully and stacked into one array; each pixel
@@ -88,18 +162,60 @@ things for how many pixels each label actually contributes:
  labeled — a single polygon over a large, homogeneous field can
  contribute thousands of training pixels from one drawn shape.
 
-```python
+Training samples are points or polygons with a class name. Here the names come from the free ESA WorldCover map, read at
+600 random points:
+
+```{code-block} python
+:class: gf-in
+
+import geopandas as gpd
+import numpy as np
+import rasterio
+
+client.ancillary.get("worldcover", b["red"], "worldcover.tif")
+names = {10: "trees", 30: "grass", 50: "built-up", 80: "water"}
+
+with rasterio.open("worldcover.tif") as src:
+    classes, rng = src.read(1), np.random.default_rng(0)
+    rows, cols = rng.integers(0, src.height, 600), rng.integers(0, src.width, 600)
+    xs, ys = src.xy(rows, cols)
+    points = gpd.GeoDataFrame({"code": classes[rows, cols]}, geometry=gpd.points_from_xy(xs, ys), crs=src.crs)
+
+points["land_cover"] = points["code"].map(names)
+points = points.dropna()
+points.to_file("training_samples.geojson")
+print(points["land_cover"].value_counts().to_string())
+```
+
+```{code-block} text
+:class: gf-print
+
+land_cover
+built-up    349
+trees       158
+water        85
+grass         7
+```
+
+```{code-block} python
+:class: gf-in
+
 result = client.classify.train(
-    inputs=["B02.tif", "B03.tif", "B04.tif", "B08.tif"],
+    inputs=inputs,
     training_data="training_samples.geojson",
-    class_field="land_cover",       # the column holding real class labels
+    class_field="land_cover",       # the column holding the class labels
     output_model="model.joblib",
     model_type="random_forest",     # or "svm"
     n_estimators=100,               # Random Forest only
-    test_size=0.2,                  # fraction held out for accuracy assessment
+    test_size=0.2,                  # share held back for the accuracy check
 )
-print(result.metadata["test_accuracy"])
-print(result.metadata["n_train_samples"], result.metadata["n_test_samples"])
+result.metadata
+```
+
+```{code-block} text
+:class: gf-out
+
+{'model_type': 'random_forest', 'n_train_samples': 479, 'n_test_samples': 120, 'test_accuracy': 0.8833333333333333, 'classification_report': {'built-up': {'precision': 0.8904109589041096, 'recall': 0.9285714285714286, 'f1-score': 0.9090909090909091, 'support': 70.0}, 'grass': {'precision': 0.0, 'recall': 0.0, 'f1-score': 0.0, 'support': 1.0}, 'trees': {'precision': 0.8666666666666667, 'recall': 0.8125, 'f1-score': 0.8387096774193549, 'support': 32.0}, 'water': {'precision': 1.0, 'recall': 0.8823529411764706, 'f1-score': 0.9375, 'support': 17.0}, 'accuracy': 0.8833333333333333, 'macro avg': {'precision': 0.6892694063926941, 'recall': 0.6558560924369747, 'f1-score': 0.671325146627566, 'support': 120.0}, 'weighted avg': {'precision': 0.8921841704718417, 'recall': 0.8833333333333333, 'f1-score': 0.8867714442815249, 'support': 120.0}}}
 ```
 
 **Accuracy is always computed on a held-out test split** that is never used for training.
@@ -114,11 +230,37 @@ extent or CRS, not a subtle statistical warning to ignore.
 
 ### Applying the trained model
 
-```python
-result = client.classify.predict(
-    inputs=["B02.tif", "B03.tif", "B04.tif", "B08.tif"],
-    model="model.joblib", output="land_cover_map.tif",
-)
+```{code-block} python
+:class: gf-in
+
+result = client.classify.predict(inputs=inputs, model="model.joblib", output="land_cover_map.tif")
+result.metadata
+```
+
+```{code-block} text
+:class: gf-out
+
+{'valid_pixel_fraction': 1.0}
+```
+
+```{code-block} python
+:class: gf-in
+
+with rasterio.open("land_cover_map.tif") as src:
+    land = src.read(1)
+
+# Classes are numbered in alphabetical order
+plot.plot_classification(
+    land,
+    class_labels={0: "Built-up", 1: "Grass", 2: "Trees", 3: "Water"},
+    class_colors={0: "#b0b7bf", 1: "#a3d977", 2: "#1e8449", 3: "#3498db"},
+    title="Land cover",
+);
+```
+
+```{image} /_static/img/examples/classification-9.webp
+:class: gf-shot
+:alt: Figure drawn by example 9
 ```
 
 `inputs` must be the same bands, in the same order, used for
@@ -134,11 +276,29 @@ Both `kmeans` and `predict` accept `bbox`, `geometry`, and
 [Spectral Indices](spectral-indices.md#clipping-the-result-to-an-aoi)
 and `Preprocessor.clip()`:
 
-```python
+```{code-block} python
+:class: gf-in
+
+import geopandas as gpd
+from shapely.geometry import Polygon
+
+park = Polygon([(-73.9819, 40.7681), (-73.9581, 40.8006), (-73.9493, 40.7969), (-73.9731, 40.7644)])
+gpd.GeoDataFrame({"name": ["Central Park"]}, geometry=[park], crs="EPSG:4326").to_file("park.geojson")
+```
+
+```{code-block} python
+:class: gf-in
+
 land_cover = client.classify.predict(
-    inputs=[...], model="model.joblib",
-    geometry="farm_boundary.geojson",
+    inputs=inputs, model="model.joblib", geometry="park.geojson", output="park_cover.tif",
 )
+land_cover.success
+```
+
+```{code-block} text
+:class: gf-out
+
+True
 ```
 
 `train()` doesn't take a clip option — clip your training data's

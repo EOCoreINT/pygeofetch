@@ -19,48 +19,80 @@ Because the models are Pydantic classes, they validate their inputs and can be c
 
 ## Full workflow example
 
-```python
-from pathlib import Path
+```{code-block} python
+:class: gf-in
+
 from pygeofetch import PyGeoFetch
 from pygeofetch.models import SearchQuery, DownloadOptions
 
-client = PyGeoFetch()
+client = PyGeoFetch(log_level="WARNING")
 
-client.add_credentials("usgs", username="user", api_key="your_m2m_application_token")
-client.add_credentials("planet", api_key="PL_KEY")
+# Only for providers that need a login:
+# client.add_credentials("usgs", username="user", api_key="your_m2m_application_token")
+```
+
+```{code-block} python
+:class: gf-in
 
 results = client.search(
     SearchQuery(
-        bbox=(-74.1, 40.6, -73.7, 40.9),
-        start_date="2024-01-01",
-        end_date="2024-06-01",
-        cloud_cover_max=20,
+        bbox=(-73.985, 40.760, -73.945, 40.805),
+        start_date="2024-05-01",
+        end_date="2024-06-30",
+        cloud_cover_max=10,
+        satellites=["Sentinel-2"],
         max_results=50,
-        sort_by="cloud_cover",
     ),
-    providers=["usgs", "copernicus", "planetary_computer", "aws_earth"],
+    providers=["element84"],
 )
+```
 
-print(f"Found {len(results)} scenes")
-for r in results[:3]:
-    print(f"  {r.id} | {r.datetime} | {r.cloud_cover:.1f}% cloud")
+```{code-block} text
+:class: gf-print
+
+┌ SEARCH PARAMETERS ───────────────────────────────────────────────────────┐
+│ Providers  : element84                                                   │
+│ BBox       : [-73.985, 40.760, -73.945, 40.805]                          │
+│ Date range : 2024-05-01  →  2024-06-30                                   │
+│ Cloud max  : 10.0%                                                       │
+│ Product    : any                                                         │
+└──────────────────────────────────────────────────────────────────────────┘
+  ✓  element84                       24 scenes   0.7s
+┌────────────────────────────────────────────┬────────────┬────────────────┬────────┬─────────┬──────────────┬─────────────┬───────┬───────┬──────────────────────┐
+│                  SCENE ID                  │    DATE    │   SATELLITE    │ CLOUD  │ PRODUCT │ POLARISATION │    PASS     │ ORBIT │ SCORE │       PROVIDER       │
+├────────────────────────────────────────────┼────────────┼────────────────┼────────┼─────────┼──────────────┼─────────────┼───────┼───────┼──────────────────────┤
+│ S2B_18TWL_20240524_0_L2A                   │ 2024-05-24 │ sentinel-2b    │ 0%     │ —       │ —            │ —           │ —     │ 0.80  │ element84            │
+│ S2A_18TWL_20240628_0_L2A                   │ 2024-06-28 │ sentinel-2a    │ 3%     │ —       │ —            │ —           │ —     │ 0.79  │ element84            │
+│ S2A_18TWL_20240618_0_L2A                   │ 2024-06-18 │ sentinel-2a    │ 5%     │ —       │ —            │ —           │ —     │ 0.78  │ element84            │
+└────────────────────────────────────────────┴────────────┴────────────────┴────────┴─────────┴──────────────┴─────────────┴───────┴───────┴──────────────────────┘
+  3 scenes found  ·  0.7s
+```
+
+```{code-block} python
+:class: gf-in
 
 download_results = client.download(
-    results[:5],
-    destination=Path("./data/"),
+    results[:2],
+    destination="data",
     options=DownloadOptions(
         parallel=4,
-        verify_checksum=True,
         resume=True,
-        bands=["B02", "B03", "B04"],
+        bands=["scl"],
     ),
 )
 
 for dr in download_results:
     if dr.status == "completed":
-        print(f"  ✓ {dr.data_id} ({dr.bytes_downloaded // 1024 // 1024:.1f} MB)")
+        print(f"{dr.data_id}: {dr.bytes_downloaded / 1024 / 1024:.1f} MB")
     else:
-        print(f"  ✗ {dr.data_id}: {dr.error}")
+        print(f"{dr.data_id} failed: {dr.error}")
+```
+
+```{code-block} text
+:class: gf-print
+
+S2B_18TWL_20240524_0_L2A: 2.2 MB
+S2A_18TWL_20240628_0_L2A: 2.3 MB
 ```
 
 ## `SearchQuery`
@@ -122,15 +154,24 @@ Describes what to search for. Every field is optional. Without an area (`bbox`, 
 
 ### Constructing `post_process` correctly
 
-```python
+```{code-block} python
+:class: gf-in
+
 from pygeofetch.models.download_task import PostProcessAction
 
-DownloadOptions(
+options = DownloadOptions(
     post_process=[
         PostProcessAction(action="reproject", params={"value": "EPSG:4326"}),
         PostProcessAction(action="cog"),
     ]
 )
+[action.action for action in options.post_process]
+```
+
+```{code-block} text
+:class: gf-out
+
+['reproject', 'cog']
 ```
 
 The CLI's `--post-process "reproject:EPSG:4326,cog"` string form is
@@ -324,16 +365,55 @@ modules are standalone imports, not attributes of the client.
 
 See [Optical Data Validation & Preflight](../data-access/optical-validation.md) for the full guide.
 
-```python
-from pygeofetch import PyGeoFetch
+```{code-block} python
+:class: gf-in
+
 from pygeofetch.validation import OpticalValidationConfig
 
 pf = PyGeoFetch(
+    log_level="ERROR",
     validate_optical=True,
-    optical_validation_config=OpticalValidationConfig(max_cloud_cover_pct=10.0),
+    optical_validation_config=OpticalValidationConfig(
+        max_cloud_cover_pct=10.0, cloud_cover_is_hard_failure=True,
+    ),
 )
-results = pf.search(query)          # already filtered
-downloads = pf.download(results, "./data")  # validated again as a final gate if you pass validate_optical=True here too
+query = SearchQuery(
+    bbox=(-73.985, 40.760, -73.945, 40.805),
+    start_date="2024-06-01",
+    end_date="2024-06-20",
+    cloud_cover_max=20,
+    satellites=["Sentinel-2"],
+)
+results = pf.search(query, providers=["element84"])   # already filtered
+[(r.id, r.cloud_cover) for r in results]
+```
+
+```{code-block} text
+:class: gf-print
+
+┌ SEARCH PARAMETERS ───────────────────────────────────────────────────────┐
+│ Providers  : element84                                                   │
+│ BBox       : [-73.985, 40.760, -73.945, 40.805]                          │
+│ Date range : 2024-06-01  →  2024-06-20                                   │
+│ Cloud max  : 20.0%                                                       │
+│ Product    : any                                                         │
+└──────────────────────────────────────────────────────────────────────────┘
+  ✓  element84                        7 scenes   0.6s
+┌────────────────────────────────────────────┬────────────┬────────────────┬────────┬─────────┬──────────────┬─────────────┬───────┬───────┬──────────────────────┐
+│                  SCENE ID                  │    DATE    │   SATELLITE    │ CLOUD  │ PRODUCT │ POLARISATION │    PASS     │ ORBIT │ SCORE │       PROVIDER       │
+├────────────────────────────────────────────┼────────────┼────────────────┼────────┼─────────┼──────────────┼─────────────┼───────┼───────┼──────────────────────┤
+│ S2A_18TWL_20240618_0_L2A                   │ 2024-06-18 │ sentinel-2a    │ 5%     │ —       │ —            │ —           │ —     │ 0.78  │ element84            │
+│ S2A_18TWL_20240615_0_L2A                   │ 2024-06-15 │ sentinel-2a    │ 16%    │ —       │ —            │ —           │ —     │ 0.73  │ element84            │
+└────────────────────────────────────────────┴────────────┴────────────────┴────────┴─────────┴──────────────┴─────────────┴───────┴───────┴──────────────────────┘
+  2 scenes found  ·  0.6s
+04:49:44 ERRR [optical_validator] Scene S2A_18TWL_20240615_0_L2A [CLOUD_COVER_EXCEEDED]: cloud cover 16.4% exceeds threshold 10.0%
+04:49:44 ERRR [optical_validator] Scene S2A_18TWL_20240615_0_L2A rejected [CLOUD_COVER_EXCEEDED]: cloud cover 16.4% exceeds threshold 10.0%
+```
+
+```{code-block} text
+:class: gf-out
+
+[('S2A_18TWL_20240618_0_L2A', 4.699549)]
 ```
 
 ## InSAR campaign tools quick reference

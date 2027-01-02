@@ -14,21 +14,85 @@ You use it after downloading. Give it the list of scenes together with their res
 
 ## Basic usage
 
-```python
+```{code-block} python
+:class: gf-in
+
 from pygeofetch import PyGeoFetch
 from pygeofetch.core.data_organizer import DataOrganizer, OrganizerConfig
+from pygeofetch.models import DownloadOptions, SearchQuery
 
-client = PyGeoFetch()
-scenes = client.search(query)
-downloads = client.download(scenes, destination="./raw")
+client = PyGeoFetch(log_level="WARNING")
+scenes = client.search(
+    SearchQuery(
+        bbox=(-73.985, 40.760, -73.945, 40.805),
+        start_date="2024-05-01",
+        end_date="2024-06-30",
+        cloud_cover_max=10,
+        satellites=["Sentinel-2"],
+    ),
+    providers=["element84"],
+)
+downloads = client.download(scenes, destination="raw", options=DownloadOptions(bands=["scl"]))
+```
+
+```{code-block} text
+:class: gf-print
+
+┌ SEARCH PARAMETERS ───────────────────────────────────────────────────────┐
+│ Providers  : element84                                                   │
+│ BBox       : [-73.985, 40.760, -73.945, 40.805]                          │
+│ Date range : 2024-05-01  →  2024-06-30                                   │
+│ Cloud max  : 10.0%                                                       │
+│ Product    : any                                                         │
+└──────────────────────────────────────────────────────────────────────────┘
+  ✓  element84                       24 scenes   1.1s
+┌────────────────────────────────────────────┬────────────┬────────────────┬────────┬─────────┬──────────────┬─────────────┬───────┬───────┬──────────────────────┐
+│                  SCENE ID                  │    DATE    │   SATELLITE    │ CLOUD  │ PRODUCT │ POLARISATION │    PASS     │ ORBIT │ SCORE │       PROVIDER       │
+├────────────────────────────────────────────┼────────────┼────────────────┼────────┼─────────┼──────────────┼─────────────┼───────┼───────┼──────────────────────┤
+│ S2B_18TWL_20240524_0_L2A                   │ 2024-05-24 │ sentinel-2b    │ 0%     │ —       │ —            │ —           │ —     │ 0.80  │ element84            │
+│ S2A_18TWL_20240628_0_L2A                   │ 2024-06-28 │ sentinel-2a    │ 3%     │ —       │ —            │ —           │ —     │ 0.79  │ element84            │
+│ S2A_18TWL_20240618_0_L2A                   │ 2024-06-18 │ sentinel-2a    │ 5%     │ —       │ —            │ —           │ —     │ 0.78  │ element84            │
+└────────────────────────────────────────────┴────────────┴────────────────┴────────┴─────────┴──────────────┴─────────────┴───────┴───────┴──────────────────────┘
+  3 scenes found  ·  1.2s
+```
+
+```{code-block} python
+:class: gf-in
 
 organizer = DataOrganizer(OrganizerConfig(group_by=["satellite", "date"]))
-report = organizer.organize(list(zip(scenes, downloads)), output_dir="./organized")
+report = organizer.organize(list(zip(scenes, downloads)), output_dir="organized")
 
 print(f"{report.grouped} scenes organized -> {report.manifest_path}")
 ```
 
-With `group_by=["satellite", "date"]`, this produces:
+```{code-block} text
+:class: gf-print
+
+3 scenes organized -> organized/manifest.json
+```
+
+List what was written:
+
+```{code-block} python
+:class: gf-in
+
+from pathlib import Path
+
+for path in sorted(Path("organized").rglob("*")):
+    if path.is_file():
+        print(path)
+```
+
+```{code-block} text
+:class: gf-print
+
+organized/manifest.json
+organized/sentinel-2a/2024-06-18/S2A_18TWL_20240618_0_L2A_SCL.tif
+organized/sentinel-2a/2024-06-28/S2A_18TWL_20240628_0_L2A_SCL.tif
+organized/sentinel-2b/2024-05-24/S2B_18TWL_20240524_0_L2A_SCL.tif
+```
+
+With `group_by=["satellite", "date"]`, a folder with several satellites looks like this:
 
 ```
 organized/

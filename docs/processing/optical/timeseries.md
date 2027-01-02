@@ -1,6 +1,8 @@
 # Time Series Analysis
 
-```python
+```{code-block} python
+:class: gf-in
+
 from pygeofetch.processor import TimeSeriesAnalyzer
 ```
 
@@ -9,19 +11,157 @@ and actual time-series analysis: automated per-date index computation,
 per-pixel trend fitting, zonal time series extraction, and anomaly
 detection. Not wired into `PyGeoFetch` — always a standalone import.
 
-```python
-ts = TimeSeriesAnalyzer(index="NDVI")
+First, one clear scene per year, always in May or June, over Central Park in New York:
 
-stack = ts.build_index_stack({
-    "2022-01-15": {"RED": "jan22_B04.tif", "NIR": "jan22_B08.tif"},
-    "2023-01-15": {"RED": "jan23_B04.tif", "NIR": "jan23_B08.tif"},
-    "2024-01-15": {"RED": "jan24_B04.tif", "NIR": "jan24_B08.tif"},
-})
+```{code-block} python
+:class: gf-in
+
+from pygeofetch import PyGeoFetch
+from pygeofetch.models import SearchQuery
+
+client = PyGeoFetch(log_level="WARNING")
+area = (-73.985, 40.760, -73.945, 40.805)
+date_bands = {}
+
+for year in range(2021, 2025):
+    found = client.search(
+        SearchQuery(bbox=area, start_date=f"{year}-05-01", end_date=f"{year}-06-30",
+                    cloud_cover_max=10, satellites=["Sentinel-2"]),
+        providers=["element84"],
+    )
+    red, nir = client.stream(found[0], bbox=area, destination="data", bands=["red", "nir"])[0].output_paths
+    date_bands[str(found[0].datetime.date())] = {"RED": red, "NIR": nir}
+```
+
+```{code-block} text
+:class: gf-print
+
+┌ SEARCH PARAMETERS ───────────────────────────────────────────────────────┐
+│ Providers  : element84                                                   │
+│ BBox       : [-73.985, 40.760, -73.945, 40.805]                          │
+│ Date range : 2021-05-01  →  2021-06-30                                   │
+│ Cloud max  : 10.0%                                                       │
+│ Product    : any                                                         │
+└──────────────────────────────────────────────────────────────────────────┘
+  ✓  element84                       48 scenes   1.0s
+┌────────────────────────────────────────────┬────────────┬────────────────┬────────┬─────────┬──────────────┬─────────────┬───────┬───────┬──────────────────────┐
+│                  SCENE ID                  │    DATE    │   SATELLITE    │ CLOUD  │ PRODUCT │ POLARISATION │    PASS     │ ORBIT │ SCORE │       PROVIDER       │
+├────────────────────────────────────────────┼────────────┼────────────────┼────────┼─────────┼──────────────┼─────────────┼───────┼───────┼──────────────────────┤
+│ S2B_18TWL_20210606_1_L2A                   │ 2021-06-06 │ sentinel-2b    │ 0%     │ —       │ —            │ —           │ —     │ 0.80  │ element84            │
+│ S2B_18TWL_20210606_0_L2A                   │ 2021-06-06 │ sentinel-2b    │ 1%     │ —       │ —            │ —           │ —     │ 0.80  │ element84            │
+│ S2A_18TWL_20210512_1_L2A                   │ 2021-05-12 │ sentinel-2a    │ 1%     │ —       │ —            │ —           │ —     │ 0.79  │ element84            │
+│ S2A_18TWL_20210512_0_L2A                   │ 2021-05-12 │ sentinel-2a    │ 2%     │ —       │ —            │ —           │ —     │ 0.79  │ element84            │
+│ S2B_18TWL_20210616_1_L2A                   │ 2021-06-16 │ sentinel-2b    │ 5%     │ —       │ —            │ —           │ —     │ 0.78  │ element84            │
+│ S2B_18TWL_20210616_0_L2A                   │ 2021-06-16 │ sentinel-2b    │ 5%     │ —       │ —            │ —           │ —     │ 0.78  │ element84            │
+│ S2B_18TWL_20210517_0_L2A                   │ 2021-05-17 │ sentinel-2b    │ 5%     │ —       │ —            │ —           │ —     │ 0.78  │ element84            │
+│ S2B_18TWL_20210629_1_L2A                   │ 2021-06-29 │ sentinel-2b    │ 6%     │ —       │ —            │ —           │ —     │ 0.78  │ element84            │
+│ S2B_18TWL_20210629_0_L2A                   │ 2021-06-29 │ sentinel-2b    │ 6%     │ —       │ —            │ —           │ —     │ 0.78  │ element84            │
+│ S2B_18TWL_20210517_1_L2A                   │ 2021-05-17 │ sentinel-2b    │ 7%     │ —       │ —            │ —           │ —     │ 0.77  │ element84            │
+└────────────────────────────────────────────┴────────────┴────────────────┴────────┴─────────┴──────────────┴─────────────┴───────┴───────┴──────────────────────┘
+  10 scenes found  ·  1.0s
+┌ SEARCH PARAMETERS ───────────────────────────────────────────────────────┐
+│ Providers  : element84                                                   │
+│ BBox       : [-73.985, 40.760, -73.945, 40.805]                          │
+│ Date range : 2022-05-01  →  2022-06-30                                   │
+│ Cloud max  : 10.0%                                                       │
+│ Product    : any                                                         │
+└──────────────────────────────────────────────────────────────────────────┘
+  ✓  element84                       24 scenes   0.5s
+┌────────────────────────────────────────────┬────────────┬────────────────┬────────┬─────────┬──────────────┬─────────────┬───────┬───────┬──────────────────────┐
+│                  SCENE ID                  │    DATE    │   SATELLITE    │ CLOUD  │ PRODUCT │ POLARISATION │    PASS     │ ORBIT │ SCORE │       PROVIDER       │
+├────────────────────────────────────────────┼────────────┼────────────────┼────────┼─────────┼──────────────┼─────────────┼───────┼───────┼──────────────────────┤
+│ S2A_18TWL_20220606_0_L2A                   │ 2022-06-06 │ sentinel-2a    │ 1%     │ —       │ —            │ —           │ —     │ 0.80  │ element84            │
+│ S2A_18TWL_20220619_0_L2A                   │ 2022-06-19 │ sentinel-2a    │ 2%     │ —       │ —            │ —           │ —     │ 0.79  │ element84            │
+│ S2A_18TWL_20220510_0_L2A                   │ 2022-05-10 │ sentinel-2a    │ 2%     │ —       │ —            │ —           │ —     │ 0.79  │ element84            │
+│ S2B_18TWL_20220604_0_L2A                   │ 2022-06-04 │ sentinel-2b    │ 3%     │ —       │ —            │ —           │ —     │ 0.79  │ element84            │
+└────────────────────────────────────────────┴────────────┴────────────────┴────────┴─────────┴──────────────┴─────────────┴───────┴───────┴──────────────────────┘
+  4 scenes found  ·  0.5s
+┌ SEARCH PARAMETERS ───────────────────────────────────────────────────────┐
+│ Providers  : element84                                                   │
+│ BBox       : [-73.985, 40.760, -73.945, 40.805]                          │
+│ Date range : 2023-05-01  →  2023-06-30                                   │
+│ Cloud max  : 10.0%                                                       │
+│ Product    : any                                                         │
+└──────────────────────────────────────────────────────────────────────────┘
+  ✓  element84                       24 scenes   0.9s
+┌────────────────────────────────────────────┬────────────┬────────────────┬────────┬─────────┬──────────────┬─────────────┬───────┬───────┬──────────────────────┐
+│                  SCENE ID                  │    DATE    │   SATELLITE    │ CLOUD  │ PRODUCT │ POLARISATION │    PASS     │ ORBIT │ SCORE │       PROVIDER       │
+├────────────────────────────────────────────┼────────────┼────────────────┼────────┼─────────┼──────────────┼─────────────┼───────┼───────┼──────────────────────┤
+│ S2A_18TWL_20230601_0_L2A                   │ 2023-06-01 │ sentinel-2a    │ 0%     │ —       │ —            │ —           │ —     │ 0.80  │ element84            │
+│ S2A_18TWL_20230525_0_L2A                   │ 2023-05-25 │ sentinel-2a    │ 1%     │ —       │ —            │ —           │ —     │ 0.80  │ element84            │
+│ S2B_18TWL_20230510_0_L2A                   │ 2023-05-10 │ sentinel-2b    │ 2%     │ —       │ —            │ —           │ —     │ 0.79  │ element84            │
+│ S2A_18TWL_20230522_0_L2A                   │ 2023-05-22 │ sentinel-2a    │ 2%     │ —       │ —            │ —           │ —     │ 0.79  │ element84            │
+│ S2B_18TWL_20230517_0_L2A                   │ 2023-05-17 │ sentinel-2b    │ 3%     │ —       │ —            │ —           │ —     │ 0.79  │ element84            │
+│ S2B_18TWL_20230530_0_L2A                   │ 2023-05-30 │ sentinel-2b    │ 10%    │ —       │ —            │ —           │ —     │ 0.76  │ element84            │
+└────────────────────────────────────────────┴────────────┴────────────────┴────────┴─────────┴──────────────┴─────────────┴───────┴───────┴──────────────────────┘
+  6 scenes found  ·  0.9s
+┌ SEARCH PARAMETERS ───────────────────────────────────────────────────────┐
+│ Providers  : element84                                                   │
+│ BBox       : [-73.985, 40.760, -73.945, 40.805]                          │
+│ Date range : 2024-05-01  →  2024-06-30                                   │
+│ Cloud max  : 10.0%                                                       │
+│ Product    : any                                                         │
+└──────────────────────────────────────────────────────────────────────────┘
+  ✓  element84                       24 scenes   0.8s
+┌────────────────────────────────────────────┬────────────┬────────────────┬────────┬─────────┬──────────────┬─────────────┬───────┬───────┬──────────────────────┐
+│                  SCENE ID                  │    DATE    │   SATELLITE    │ CLOUD  │ PRODUCT │ POLARISATION │    PASS     │ ORBIT │ SCORE │       PROVIDER       │
+├────────────────────────────────────────────┼────────────┼────────────────┼────────┼─────────┼──────────────┼─────────────┼───────┼───────┼──────────────────────┤
+│ S2B_18TWL_20240524_0_L2A                   │ 2024-05-24 │ sentinel-2b    │ 0%     │ —       │ —            │ —           │ —     │ 0.80  │ element84            │
+│ S2A_18TWL_20240628_0_L2A                   │ 2024-06-28 │ sentinel-2a    │ 3%     │ —       │ —            │ —           │ —     │ 0.79  │ element84            │
+│ S2A_18TWL_20240618_0_L2A                   │ 2024-06-18 │ sentinel-2a    │ 5%     │ —       │ —            │ —           │ —     │ 0.78  │ element84            │
+└────────────────────────────────────────────┴────────────┴────────────────┴────────┴─────────┴──────────────┴─────────────┴───────┴───────┴──────────────────────┘
+  3 scenes found  ·  0.8s
+```
+
+```{code-block} python
+:class: gf-in
+
+list(date_bands)
+```
+
+```{code-block} text
+:class: gf-out
+
+['2021-06-06', '2022-06-06', '2023-06-01', '2024-05-24']
+```
+
+Then the zones to follow: two areas drawn by hand.
+
+```{code-block} python
+:class: gf-in
+
+import geopandas as gpd
+from shapely.geometry import Polygon, box
+
+park = Polygon([(-73.9819, 40.7681), (-73.9581, 40.8006), (-73.9493, 40.7969), (-73.9731, 40.7644)])
+houses = box(-73.962, 40.768, -73.955, 40.775)
+zones = gpd.GeoDataFrame({"name": ["Central Park", "Upper East Side"]}, geometry=[park, houses], crs="EPSG:4326")
+zones.to_file("zones.geojson")
+```
+
+```{code-block} python
+:class: gf-in
+
+ts = TimeSeriesAnalyzer(index="NDVI")
+stack = ts.build_index_stack(date_bands)
 
 trend = ts.trend(stack)
-df = ts.zonal_timeseries(stack, "parcels.geojson")
-anom = ts.anomaly(stack, baseline=["2022-01-15"])
-series = ts.zone_series(stack, "parcels.geojson", zone_id=3)
+anom = ts.anomaly(stack, baseline=stack.dates[:3])
+print(ts.zonal_timeseries(stack, "zones.geojson", zone_id_field="name").to_string())
+```
+
+```{code-block} text
+:class: gf-print
+
+           zone_id        date     value
+0     Central Park  2021-06-06  0.581604
+1     Central Park  2022-06-06  0.650172
+2     Central Park  2023-06-01  0.618324
+3     Central Park  2024-05-24  0.675690
+4  Upper East Side  2021-06-06  0.168549
+5  Upper East Side  2022-06-06  0.178923
+6  Upper East Side  2023-06-01  0.190790
+7  Upper East Side  2024-05-24  0.202502
 ```
 
 ## Overview
@@ -60,13 +200,22 @@ blocks the rest of this page's methods operate on.
 
 ### `IndexTimeStack`
 
-```python
-stack.values       # (n_times, H, W) numpy array
-stack.dates         # sorted list of ISO date strings, same order as .values
-stack.profile       # rasterio profile of the common grid
-stack.index_name    # e.g. "NDVI"
+```{code-block} python
+:class: gf-in
 
-xarr = stack.as_xarray()   # xr.DataArray with a real time coordinate, CRS/transform as attrs
+stack.values.shape, stack.dates, stack.index_name, str(stack.profile["crs"])
+```
+
+```{code-block} text
+:class: gf-out
+
+((4, 504, 344), ['2021-06-06', '2022-06-06', '2023-06-01', '2024-05-24'], 'NDVI', 'EPSG:32618')
+```
+
+With `xarray` installed, the stack converts to an array with a time coordinate:
+
+```python
+xarr = stack.as_xarray()   # xr.DataArray, CRS and transform as attrs
 ```
 
 `as_xarray()` preserves CRS and transform as attrs (and a
@@ -86,12 +235,19 @@ substitute when you need the CRS/transform downstream (e.g. for
 | `zone_series(stack, zones_path, zone_id)` | Single-zone convenience wrapper, shaped exactly for `Plotter.plot_timeseries()` |
 | `anomaly(stack, baseline)` | Per-pixel z-score of a target date vs. a baseline period's mean/std |
 
-```python
+```{code-block} python
+:class: gf-in
+
 # Feed a single zone's series straight into a plot
 from pygeofetch.viz import Plotter
 
-series = ts.zone_series(stack, "parcels.geojson", zone_id=3)
-Plotter().plot_timeseries(series)
+series = ts.zone_series(stack, "zones.geojson", zone_id="Central Park", zone_id_field="name")
+Plotter(figsize=(8, 4)).plot_timeseries(series, title="Central Park", ylabel="Mean NDVI");
+```
+
+```{image} /_static/img/examples/timeseries-7.webp
+:class: gf-shot
+:alt: Figure drawn by example 7
 ```
 
 ## Verification basis

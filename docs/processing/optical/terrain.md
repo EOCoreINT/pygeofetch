@@ -7,14 +7,25 @@ on `client.preprocess` (the same `Preprocessor` class as
 [Preprocessing Engine](preprocessing.md), just documented separately since
 terrain analysis is a coherent topic of its own).
 
-```python
+```{code-block} python
+:class: gf-in
+
+from pygeofetch import PyGeoFetch
+from pygeofetch.viz import Plotter
+
+client = PyGeoFetch(log_level="WARNING")
 pp = client.preprocess
-terrain = pp.terrain_derivatives("dem.tif")            # slope, aspect, hillshade
-twi = pp.topographic_wetness_index("dem.tif")            # flood-susceptibility screening
-curv = pp.curvature("dem.tif")                            # concave/convex -- water convergence vs. dispersion
-tri = pp.terrain_ruggedness_index("dem.tif")              # Riley et al. 1999
-sinks = pp.identify_depressions("dem.tif")                # enclosed basins with no downhill outlet
-network = pp.extract_drainage_network("dem.tif")          # real channels from D8 flow accumulation
+plot = Plotter(figsize=(7, 6))
+
+# Free 30 m elevation data of the hills around Mount Afadjato, Ghana
+client.dem.get((0.50, 7.05, 0.66, 7.25), "dem_latlon.tif", height="orthometric")
+pp.reproject("dem_latlon.tif", crs="EPSG:32631", output="dem.tif", resolution=30)
+plot.plot_raster("dem.tif", title="Elevation (m)", colormap="terrain");
+```
+
+```{image} /_static/img/examples/terrain-1.webp
+:class: gf-shot
+:alt: Figure drawn by example 1
 ```
 
 ## Overview
@@ -25,8 +36,42 @@ The methods share a pattern. Provide a DEM, optionally clip it to your area, and
 
 ## `terrain_derivatives()` — slope, aspect, hillshade
 
-```python
-pp.terrain_derivatives(input, azimuth=315.0, altitude=45.0, output_dir=None)
+```{code-block} python
+:class: gf-in
+
+terrain = pp.terrain_derivatives("dem.tif", azimuth=315.0, altitude=45.0, output_dir="terrain")
+terrain.metadata
+```
+
+```{code-block} text
+:class: gf-out
+
+{'slope_path': 'terrain/dem_slope.tif', 'aspect_path': 'terrain/dem_aspect.tif', 'hillshade_path': 'terrain/dem_hillshade.tif', 'mean_slope_deg': 8.67054557800293, 'max_slope_deg': 68.4671630859375, 'steep_pct': 3.3447535074266455, 'pixel_size_m': 30.0}
+```
+
+```{code-block} python
+:class: gf-in
+
+from pathlib import Path
+
+shade, slope = next(Path("terrain").glob("*hillshade*")), next(Path("terrain").glob("*slope*"))
+plot.plot_raster(shade, title="Hillshade", colormap="gray");
+```
+
+```{image} /_static/img/examples/terrain-3.webp
+:class: gf-shot
+:alt: Figure drawn by example 3
+```
+
+```{code-block} python
+:class: gf-in
+
+plot.plot_raster(slope, title="Slope (degrees)", colormap="YlOrRd");
+```
+
+```{image} /_static/img/examples/terrain-4.webp
+:class: gf-shot
+:alt: Figure drawn by example 4
 ```
 
 Standard Horn-method gradient-based terrain analysis, computing all
@@ -40,8 +85,16 @@ altitude — the standard cartographic convention).
 
 ## `topographic_wetness_index()` — flood susceptibility
 
-```python
-pp.topographic_wetness_index(input, output=None)
+```{code-block} python
+:class: gf-in
+
+twi = pp.topographic_wetness_index("dem.tif", output="twi.tif")
+plot.plot_raster("twi.tif", title="Wetness index: blue is wetter", colormap="YlGnBu");
+```
+
+```{image} /_static/img/examples/terrain-5.webp
+:class: gf-shot
+:alt: Figure drawn by example 5
 ```
 
 `TWI = ln(specific catchment area / tan(slope))` — a standard, real
@@ -59,8 +112,16 @@ directly rather than depending on an external hydrology library.
 
 ## `curvature()` — convergence vs. divergence
 
-```python
-pp.curvature(input, output=None)
+```{code-block} python
+:class: gf-in
+
+curv = pp.curvature("dem.tif", output="curvature.tif")
+plot.plot_raster("curvature.tif", title="Curvature", colormap="RdBu", vmin=-0.01, vmax=0.01);
+```
+
+```{image} /_static/img/examples/terrain-6.webp
+:class: gf-shot
+:alt: Figure drawn by example 6
 ```
 
 General (Laplacian) surface curvature: `∇²z = d²z/dx² + d²z/dy²`.
@@ -78,8 +139,16 @@ needs profile vs. plan curvature separated.
 :::
 ## `terrain_ruggedness_index()` — micro-topographic complexity
 
-```python
-pp.terrain_ruggedness_index(input, output=None)
+```{code-block} python
+:class: gf-in
+
+tri = pp.terrain_ruggedness_index("dem.tif", output="tri.tif")
+plot.plot_raster("tri.tif", title="Ruggedness (m)", colormap="magma");
+```
+
+```{image} /_static/img/examples/terrain-7.webp
+:class: gf-shot
+:alt: Figure drawn by example 7
 ```
 
 Riley et al. (1999)'s TRI: the root-sum-of-squares elevation
@@ -90,7 +159,8 @@ terrain.
 ## `identify_depressions()` — physically enclosed basins
 
 ```python
-pp.identify_depressions(input, min_depth_m=0.1, output=None)
+# Needs scikit-image: pip install scikit-image
+holes = pp.identify_depressions("dem.tif", min_depth_m=0.1, output="depressions.tif")
 ```
 
 Identifies enclosed depressions (local basins with no downhill outlet)
@@ -103,9 +173,20 @@ is depression depth in metres, `0` where there's no depression.
 
 ## `extract_drainage_network()` — stream channels
 
-```python
-pp.extract_drainage_network(input, accumulation_threshold=None, output=None)
+```{code-block} python
+:class: gf-in
+
+streams = pp.extract_drainage_network("dem.tif", output="streams.tif")
+streams.success
 ```
+
+```{code-block} text
+:class: gf-out
+
+True
+```
+
+The elevation model is used as it is: small pits in it can break a channel into pieces.
 
 Extracts a drainage/stream network by thresholding D8 flow
 accumulation (the same algorithm `topographic_wetness_index()` uses)

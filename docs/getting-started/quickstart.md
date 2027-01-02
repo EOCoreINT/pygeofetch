@@ -97,7 +97,7 @@ scenes = client.search(
 │ Cloud max  : 10.0%                                                       │
 │ Product    : any                                                         │
 └──────────────────────────────────────────────────────────────────────────┘
-  ✓  element84                       24 scenes   1.1s
+  ✓  element84                       24 scenes   1.3s
 ┌────────────────────────────────────────────┬────────────┬────────────────┬────────┬─────────┬──────────────┬─────────────┬───────┬───────┬──────────────────────┐
 │                  SCENE ID                  │    DATE    │   SATELLITE    │ CLOUD  │ PRODUCT │ POLARISATION │    PASS     │ ORBIT │ SCORE │       PROVIDER       │
 ├────────────────────────────────────────────┼────────────┼────────────────┼────────┼─────────┼──────────────┼─────────────┼───────┼───────┼──────────────────────┤
@@ -105,7 +105,7 @@ scenes = client.search(
 │ S2A_18TWL_20240628_0_L2A                   │ 2024-06-28 │ sentinel-2a    │ 3%     │ —       │ —            │ —           │ —     │ 0.79  │ element84            │
 │ S2A_18TWL_20240618_0_L2A                   │ 2024-06-18 │ sentinel-2a    │ 5%     │ —       │ —            │ —           │ —     │ 0.78  │ element84            │
 └────────────────────────────────────────────┴────────────┴────────────────┴────────┴─────────┴──────────────┴─────────────┴───────┴───────┴──────────────────────┘
-  3 scenes found  ·  1.1s
+  3 scenes found  ·  1.3s
 ```
 
 The archive returned 24 scenes, and 3 of them are under the 10 % cloud limit. The result is a normal Python list. Look at
@@ -174,7 +174,7 @@ plt.colorbar(label="NDVI", shrink=0.8)
 plt.axis("off");
 ```
 
-```{image} /_static/img/examples/quickstart-6.png
+```{image} /_static/img/examples/quickstart-6.webp
 :class: gf-shot
 :alt: Figure drawn by example 6
 ```

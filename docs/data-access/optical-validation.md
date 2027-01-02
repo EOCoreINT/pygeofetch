@@ -26,31 +26,82 @@ The simplest way to use it is to switch it on when you create the client. From t
 The simplest way to use this is the built-in toggle on `PyGeoFetch`
 itself — no manual wiring needed:
 
-```python
+```{code-block} python
+:class: gf-in
+
 from pygeofetch import PyGeoFetch
 from pygeofetch.models import SearchQuery
 
-pf = PyGeoFetch(validate_optical=True)   # every search()/download() call validates automatically
+# Every search() and download() call now validates automatically
+pf = PyGeoFetch(log_level="WARNING", validate_optical=True)
 
-results = pf.search(SearchQuery(
-    bbox=(-74.1, 40.6, -73.7, 40.9),
+query = SearchQuery(
+    bbox=(-74.02, 40.70, -73.93, 40.82),
     start_date="2024-06-01",
-    end_date="2024-08-01",
-))
-# `results` already excludes anything with 0% AOI coverage, missing
-# bands, the wrong processing level, or an out-of-range date --
-# the AOI is derived automatically from the query's own bbox/geometry.
-
-downloads = pf.download(results, destination="./data")
+    end_date="2024-06-20",
+    satellites=["Sentinel-2"],
+    cloud_cover_max=40,
+)
+results = pf.search(query, providers=["element84"])
 ```
+
+```{code-block} text
+:class: gf-print
+
+┌ SEARCH PARAMETERS ───────────────────────────────────────────────────────┐
+│ Providers  : element84                                                   │
+│ BBox       : [-74.020, 40.700, -73.930, 40.820]                          │
+│ Date range : 2024-06-01  →  2024-06-20                                   │
+│ Cloud max  : 40.0%                                                       │
+│ Product    : any                                                         │
+└──────────────────────────────────────────────────────────────────────────┘
+  ✓  element84                        7 scenes   0.8s
+┌────────────────────────────────────────────┬────────────┬────────────────┬────────┬─────────┬──────────────┬─────────────┬───────┬───────┬──────────────────────┐
+│                  SCENE ID                  │    DATE    │   SATELLITE    │ CLOUD  │ PRODUCT │ POLARISATION │    PASS     │ ORBIT │ SCORE │       PROVIDER       │
+├────────────────────────────────────────────┼────────────┼────────────────┼────────┼─────────┼──────────────┼─────────────┼───────┼───────┼──────────────────────┤
+│ S2A_18TWL_20240618_0_L2A                   │ 2024-06-18 │ sentinel-2a    │ 5%     │ —       │ —            │ —           │ —     │ 0.78  │ element84            │
+│ S2A_18TWL_20240615_0_L2A                   │ 2024-06-15 │ sentinel-2a    │ 16%    │ —       │ —            │ —           │ —     │ 0.73  │ element84            │
+│ S2B_18TWL_20240603_0_L2A                   │ 2024-06-03 │ sentinel-2b    │ 35%    │ —       │ —            │ —           │ —     │ 0.66  │ element84            │
+└────────────────────────────────────────────┴────────────┴────────────────┴────────┴─────────┴──────────────┴─────────────┴───────┴───────┴──────────────────────┘
+  3 scenes found  ·  0.8s
+04:36:14 WARN [optical_validator] Scene S2B_18TWL_20240603_0_L2A [CLOUD_COVER_EXCEEDED]: cloud cover 34.6% exceeds threshold 20.0%
+```
+
+`results` already excludes anything with too little AOI coverage, missing bands, the wrong processing level, or an
+out-of-range date. The area is derived automatically from the query's own bbox or geometry. Scenes over the cloud
+threshold are kept, with a warning.
 
 Toggle per call instead of (or in addition to) at construction time:
 
-```python
-pf = PyGeoFetch()  # validation off by default
+```{code-block} python
+:class: gf-in
 
-results = pf.search(query, validate_optical=True)     # on for just this call
-downloads = pf.download(results, "./data", validate_optical=True)  # a final gate before spending bandwidth
+pf = PyGeoFetch(log_level="WARNING")  # validation off by default
+
+results = pf.search(query, providers=["element84"], validate_optical=True)  # on for just this call
+# pf.download(results, "data", validate_optical=True) checks once more before spending bandwidth
+```
+
+```{code-block} text
+:class: gf-print
+
+┌ SEARCH PARAMETERS ───────────────────────────────────────────────────────┐
+│ Providers  : element84                                                   │
+│ BBox       : [-74.020, 40.700, -73.930, 40.820]                          │
+│ Date range : 2024-06-01  →  2024-06-20                                   │
+│ Cloud max  : 40.0%                                                       │
+│ Product    : any                                                         │
+└──────────────────────────────────────────────────────────────────────────┘
+  ✓  element84                        7 scenes   0.3s
+┌────────────────────────────────────────────┬────────────┬────────────────┬────────┬─────────┬──────────────┬─────────────┬───────┬───────┬──────────────────────┐
+│                  SCENE ID                  │    DATE    │   SATELLITE    │ CLOUD  │ PRODUCT │ POLARISATION │    PASS     │ ORBIT │ SCORE │       PROVIDER       │
+├────────────────────────────────────────────┼────────────┼────────────────┼────────┼─────────┼──────────────┼─────────────┼───────┼───────┼──────────────────────┤
+│ S2A_18TWL_20240618_0_L2A                   │ 2024-06-18 │ sentinel-2a    │ 5%     │ —       │ —            │ —           │ —     │ 0.78  │ element84            │
+│ S2A_18TWL_20240615_0_L2A                   │ 2024-06-15 │ sentinel-2a    │ 16%    │ —       │ —            │ —           │ —     │ 0.73  │ element84            │
+│ S2B_18TWL_20240603_0_L2A                   │ 2024-06-03 │ sentinel-2b    │ 35%    │ —       │ —            │ —           │ —     │ 0.66  │ element84            │
+└────────────────────────────────────────────┴────────────┴────────────────┴────────┴─────────┴──────────────┴─────────────┴───────┴───────┴──────────────────────┘
+  3 scenes found  ·  0.3s
+04:36:14 WARN [optical_validator] Scene S2B_18TWL_20240603_0_L2A [CLOUD_COVER_EXCEEDED]: cloud cover 34.6% exceeds threshold 20.0%
 ```
 
 :::{warning}
@@ -66,14 +117,33 @@ For more control (custom configs per AOI, validating scenes from a
 saved GeoJSON file that never went through `search()`, or just
 wanting the full per-scene report rather than a filtered list):
 
-```python
+```{code-block} python
+:class: gf-in
+
+from datetime import date
+
 from shapely.geometry import box
 from pygeofetch.validation import OpticalPreflightValidator, OpticalValidationConfig
 
 validator = OpticalPreflightValidator(OpticalValidationConfig())
-aoi = box(-74.1, 40.6, -73.7, 40.9)
+aoi = box(-74.02, 40.70, -73.93, 40.82)
 
-safe_results = validator.run_preflight(results, aoi, start_date="2024-06-01", end_date="2024-08-01")
+safe_results = validator.run_preflight(
+    results, aoi, start_date=date(2024, 6, 1), end_date=date(2024, 6, 20)
+)
+len(safe_results), "of", len(results)
+```
+
+```{code-block} text
+:class: gf-print
+
+04:36:14 WARN [optical_validator] Scene S2B_18TWL_20240603_0_L2A [CLOUD_COVER_EXCEEDED]: cloud cover 34.6% exceeds threshold 20.0%
+```
+
+```{code-block} text
+:class: gf-out
+
+(3, 'of', 3)
 ```
 
 `run_preflight()` accepts `SatelliteData` objects (what
@@ -84,14 +154,33 @@ and `download()`.
 
 ## Configuration — every check independently toggleable
 
-```python
+```{code-block} python
+:class: gf-in
+
 from pygeofetch.validation import OpticalValidationConfig
 
 cfg = OpticalValidationConfig(
     max_cloud_cover_pct=10.0,
-    check_snow_ice_cover=True,
+    cloud_cover_is_hard_failure=True,
     min_coverage_ratio=0.95,
 )
+strict = OpticalPreflightValidator(cfg).run_preflight(results, aoi)
+[scene.id for scene in strict]
+```
+
+```{code-block} text
+:class: gf-print
+
+04:36:14 ERRR [optical_validator] Scene S2A_18TWL_20240615_0_L2A [CLOUD_COVER_EXCEEDED]: cloud cover 16.4% exceeds threshold 10.0%
+04:36:14 ERRR [optical_validator] Scene S2A_18TWL_20240615_0_L2A rejected [CLOUD_COVER_EXCEEDED]: cloud cover 16.4% exceeds threshold 10.0%
+04:36:14 ERRR [optical_validator] Scene S2B_18TWL_20240603_0_L2A [CLOUD_COVER_EXCEEDED]: cloud cover 34.6% exceeds threshold 10.0%
+04:36:14 ERRR [optical_validator] Scene S2B_18TWL_20240603_0_L2A rejected [CLOUD_COVER_EXCEEDED]: cloud cover 34.6% exceeds threshold 10.0%
+```
+
+```{code-block} text
+:class: gf-out
+
+['S2A_18TWL_20240618_0_L2A']
 ```
 
 | Field | Default | Description |
@@ -179,25 +268,43 @@ For AOIs that legitimately span multiple tiles:
 | **Hard failure** (`ERROR`) | Scene excluded from `run_preflight()`'s returned list; logged as an error | Missing required band, 0% AOI coverage, wrong processing level, out-of-range date |
 | **Warning** (`WARNING`) | Scene kept; logged as a warning | Cloud cover above threshold (unless `cloud_cover_is_hard_failure=True`), snow/ice above threshold, nodata-margin risk |
 
-```python
-report = validator.validate_scene(scene, aoi)
+```{code-block} python
+:class: gf-in
 
-report.passed      # bool
-report.errors      # list[ValidationIssue] -- ERROR severity only
-report.warnings     # list[ValidationIssue] -- WARNING severity only
-report.metrics      # {"aoi_coverage": 0.94, "cloud_cover_pct": 12.5, ...}
+report = validator.validate_scene(results[-1], aoi)
+
+print("passed:  ", report.passed)     # bool
+print("errors:  ", report.errors)     # list[ValidationIssue], ERROR severity only
+print("warnings:", report.warnings)   # list[ValidationIssue], WARNING severity only
+print("metrics: ", report.metrics)
+```
+
+```{code-block} text
+:class: gf-print
+
+passed:   True
+errors:   []
+warnings: [ValidationIssue(code='CLOUD_COVER_EXCEEDED', severity='WARNING', message='cloud cover 34.6% exceeds threshold 20.0%')]
+metrics:  {'aoi_coverage': 1.0, 'cloud_cover_pct': 34.609976}
 ```
 
 ## Custom exception
 
-```python
+```{code-block} python
+:class: gf-in
+
 from pygeofetch.validation import OpticalValidationError
 
 try:
     validator.validate_bands(["B02", "B03"])  # missing B04, B08, SCL
 except OpticalValidationError as exc:
     print(f"Scene {exc.scene_id} rejected [{exc.code}]: {exc.reason}")
-    # Scene <pending> rejected [MISSING_BANDS]: missing required band(s): B04, B08, SCL
+```
+
+```{code-block} text
+:class: gf-print
+
+Scene <pending> rejected [MISSING_BANDS]: missing required band(s): B04, B08, SCL
 ```
 
 `OpticalValidationError` is a `ValueError` subclass, so existing

@@ -39,14 +39,113 @@ A typical flood workflow shows how the pieces fit. Despeckle the image with a fi
 
 ## `client.sar`: the built-in processor
 
-```python
+The examples on this page use the flood of September 2023 in Thessaly, Greece. The images are terrain-corrected
+Sentinel-1 scenes from the Planetary Computer, which need no account. Only a small area is read.
+
+```{code-block} python
+:class: gf-in
+
 from pygeofetch import PyGeoFetch
+from pygeofetch.models import SearchQuery
+from pygeofetch.viz import Plotter
 
-client = PyGeoFetch()
+client = PyGeoFetch(log_level="WARNING")
+plot = Plotter(figsize=(7, 6))
+area = (22.00, 39.45, 22.15, 39.57)
 
-despeckled = client.sar.despeckle("sentinel1_vv.tif", filter="enhanced_lee")
+scenes = client.search(
+    SearchQuery(bbox=area, start_date="2023-08-20", end_date="2023-09-22", satellites=["Sentinel-1"]),
+    providers=["planetary_computer"],
+)
+```
+
+```{code-block} text
+:class: gf-print
+
+┌ SEARCH PARAMETERS ───────────────────────────────────────────────────────┐
+│ Providers  : planetary_computer                                          │
+│ BBox       : [22.000, 39.450, 22.150, 39.570]                            │
+│ Date range : 2023-08-20  →  2023-09-22                                   │
+│ Cloud max  : 100%                                                        │
+│ Product    : any                                                         │
+└──────────────────────────────────────────────────────────────────────────┘
+  ✓  planetary_computer              16 scenes   0.7s
+┌────────────────────────────────────────────┬────────────┬────────────────┬────────┬─────────┬──────────────┬─────────────┬───────┬───────┬──────────────────────┐
+│                  SCENE ID                  │    DATE    │   SATELLITE    │ CLOUD  │ PRODUCT │ POLARISATION │    PASS     │ ORBIT │ SCORE │       PROVIDER       │
+├────────────────────────────────────────────┼────────────┼────────────────┼────────┼─────────┼──────────────┼─────────────┼───────┼───────┼──────────────────────┤
+│ S1A_IW_GRDH_1SDV_20230919T162437_20230919… │ 2023-09-19 │ SENTINEL-1A    │ —      │ GRD     │ VV+VH        │ ascending   │ 102   │ 0.50  │ planetary_computer   │
+│ S1A_IW_GRDH_1SDV_20230919T162412_20230919… │ 2023-09-19 │ SENTINEL-1A    │ —      │ GRD     │ VV+VH        │ ascending   │ 102   │ 0.50  │ planetary_computer   │
+│ S1A_IW_GRDH_1SDV_20230918T044012_20230918… │ 2023-09-18 │ SENTINEL-1A    │ —      │ GRD     │ VV+VH        │ descending  │ 80    │ 0.50  │ planetary_computer   │
+│ S1A_IW_GRDH_1SDV_20230918T043947_20230918… │ 2023-09-18 │ SENTINEL-1A    │ —      │ GRD     │ VV+VH        │ descending  │ 80    │ 0.50  │ planetary_computer   │
+│ S1A_IW_GRDH_1SDV_20230913T043157_20230913… │ 2023-09-13 │ SENTINEL-1A    │ —      │ GRD     │ VV+VH        │ descending  │ 7     │ 0.50  │ planetary_computer   │
+│ S1A_IW_GRDH_1SDV_20230912T163224_20230912… │ 2023-09-12 │ SENTINEL-1A    │ —      │ GRD     │ VV+VH        │ ascending   │ 175   │ 0.50  │ planetary_computer   │
+│ S1A_IW_GRDH_1SDV_20230907T162437_20230907… │ 2023-09-07 │ SENTINEL-1A    │ —      │ GRD     │ VV+VH        │ ascending   │ 102   │ 0.50  │ planetary_computer   │
+│ S1A_IW_GRDH_1SDV_20230907T162412_20230907… │ 2023-09-07 │ SENTINEL-1A    │ —      │ GRD     │ VV+VH        │ ascending   │ 102   │ 0.50  │ planetary_computer   │
+│ S1A_IW_GRDH_1SDV_20230906T044012_20230906… │ 2023-09-06 │ SENTINEL-1A    │ —      │ GRD     │ VV+VH        │ descending  │ 80    │ 0.50  │ planetary_computer   │
+│ S1A_IW_GRDH_1SDV_20230906T043947_20230906… │ 2023-09-06 │ SENTINEL-1A    │ —      │ GRD     │ VV+VH        │ descending  │ 80    │ 0.50  │ planetary_computer   │
+│ S1A_IW_GRDH_1SDV_20230901T043157_20230901… │ 2023-09-01 │ SENTINEL-1A    │ —      │ GRD     │ VV+VH        │ descending  │ 7     │ 0.50  │ planetary_computer   │
+│ S1A_IW_GRDH_1SDV_20230826T162436_20230826… │ 2023-08-26 │ SENTINEL-1A    │ —      │ GRD     │ VV+VH        │ ascending   │ 102   │ 0.50  │ planetary_computer   │
+│ S1A_IW_GRDH_1SDV_20230826T162411_20230826… │ 2023-08-26 │ SENTINEL-1A    │ —      │ GRD     │ VV+VH        │ ascending   │ 102   │ 0.50  │ planetary_computer   │
+│ S1A_IW_GRDH_1SDV_20230825T044011_20230825… │ 2023-08-25 │ SENTINEL-1A    │ —      │ GRD     │ VV+VH        │ descending  │ 80    │ 0.50  │ planetary_computer   │
+│ S1A_IW_GRDH_1SDV_20230825T043946_20230825… │ 2023-08-25 │ SENTINEL-1A    │ —      │ GRD     │ VV+VH        │ descending  │ 80    │ 0.50  │ planetary_computer   │
+│ S1A_IW_GRDH_1SDV_20230820T043156_20230820… │ 2023-08-20 │ SENTINEL-1A    │ —      │ GRD     │ VV+VH        │ descending  │ 7     │ 0.50  │ planetary_computer   │
+└────────────────────────────────────────────┴────────────┴────────────────┴────────┴─────────┴──────────────┴─────────────┴───────┴───────┴──────────────────────┘
+  16 scenes found  ·  0.7s
+```
+
+```{code-block} python
+:class: gf-in
+
+# One track, so that the geometry repeats. Each date comes as two slices.
+track = [s for s in scenes if s.relative_orbit == 102]
+results = client.stream(track, bbox=area, destination="s1", bands=["vv", "vh"])
+
+slices = {}
+for scene, r in zip(track, results):
+    for path in r.output_paths:
+        key = (str(scene.datetime.date()), path.stem[-2:])   # ("2023-08-26", "vv")
+        slices.setdefault(key, []).append(path)
+sorted(slices)
+```
+
+```{code-block} text
+:class: gf-out
+
+[('2023-08-26', 'vh'), ('2023-08-26', 'vv'), ('2023-09-07', 'vh'), ('2023-09-07', 'vv'), ('2023-09-19', 'vh'), ('2023-09-19', 'vv')]
+```
+
+```{code-block} python
+:class: gf-in
+
+# For each date: join the slices, convert to decibels (dB), reduce the speckle
+images = {}
+for (day, pol), paths in slices.items():
+    client.preprocess.mosaic(paths, method="mean", input_scale="linear", output="joined.tif")
+    client.indices.band_math(["joined.tif"], "10 * np.log10(np.maximum(B[0], 1e-6))", output="joined_db.tif")
+    images[day, pol] = f"{pol}_{day}.tif"
+    client.sar.despeckle("joined_db.tif", filter="enhanced_lee", num_looks=4, input_scale="db", output=images[day, pol])
+
+pre_vv, post_vv = images["2023-08-26", "vv"], images["2023-09-07", "vv"]
+pre_vh, post_vh = images["2023-08-26", "vh"], images["2023-09-07", "vh"]
+```
+
+```{code-block} python
+:class: gf-in
+
+Plotter(figsize=(12, 5)).plot_comparison(
+    {"26 August": pre_vv, "7 September": post_vv}, colormap="gray", vmin=-22, vmax=0,
+);
+```
+
+```{image} /_static/img/examples/sar-4.webp
+:class: gf-shot
+:alt: Figure drawn by example 4
+```
+
+Calibration and coherence need the original files: a GRD product and two SLC images.
+
+```python
 calibrated = client.sar.calibrate("sentinel1_dn.tif", output_type="sigma0", in_db=True)
-flood = client.sar.flood_map("post_event.tif", reference="pre_event.tif", detect_direction="both")
 coh = client.sar.coherence("slc_20260601.tif", "slc_20260613.tif")
 ```
 
@@ -59,10 +158,38 @@ crashing on large files.
 A change-detection stack needs images from **one track**: the same relative orbit, direction and
 mode, so the geometry repeats. Copernicus and ASF both filter on these server-side:
 
-```python
-query = SearchQuery(bbox=aoi, start_date="2024-01-01", end_date="2024-03-31",
+```{code-block} python
+:class: gf-in
+
+query = SearchQuery(bbox=area, start_date="2023-08-20", end_date="2023-09-22",
                     satellites=["Sentinel-1A"], product_type="GRD", polarisation="VV",
-                    pass_direction="ascending", relative_orbit=37, instrument_mode="IW")
+                    pass_direction="ascending", relative_orbit=102, instrument_mode="IW")
+
+grd = client.search(query, providers=["alaska_satellite_facility"])
+```
+
+```{code-block} text
+:class: gf-print
+
+┌ SEARCH PARAMETERS ───────────────────────────────────────────────────────┐
+│ Providers  : alaska_satellite_facility                                   │
+│ BBox       : [22.000, 39.450, 22.150, 39.570]                            │
+│ Date range : 2023-08-20  →  2023-09-22                                   │
+│ Cloud max  : 100%                                                        │
+│ Product    : GRD                                                         │
+└──────────────────────────────────────────────────────────────────────────┘
+  ✓  alaska_satellite_facility        6 scenes   0.6s
+┌────────────────────────────────────────────┬────────────┬────────────────┬────────┬─────────┬──────────────┬─────────────┬───────┬───────┬──────────────────────┐
+│                  SCENE ID                  │    DATE    │   SATELLITE    │ CLOUD  │ PRODUCT │ POLARISATION │    PASS     │ ORBIT │ SCORE │       PROVIDER       │
+├────────────────────────────────────────────┼────────────┼────────────────┼────────┼─────────┼──────────────┼─────────────┼───────┼───────┼──────────────────────┤
+│ S1A_IW_GRDH_1SDV_20230919T162437_20230919… │ 2023-09-19 │ Sentinel-1A    │ —      │ GRD_HD  │ VV+VH        │ ascending   │ 102   │ 0.50  │ alaska_satellite_fa… │
+│ S1A_IW_GRDH_1SDV_20230919T162412_20230919… │ 2023-09-19 │ Sentinel-1A    │ —      │ GRD_HD  │ VV+VH        │ ascending   │ 102   │ 0.50  │ alaska_satellite_fa… │
+│ S1A_IW_GRDH_1SDV_20230907T162437_20230907… │ 2023-09-07 │ Sentinel-1A    │ —      │ GRD_HD  │ VV+VH        │ ascending   │ 102   │ 0.50  │ alaska_satellite_fa… │
+│ S1A_IW_GRDH_1SDV_20230907T162412_20230907… │ 2023-09-07 │ Sentinel-1A    │ —      │ GRD_HD  │ VV+VH        │ ascending   │ 102   │ 0.50  │ alaska_satellite_fa… │
+│ S1A_IW_GRDH_1SDV_20230826T162436_20230826… │ 2023-08-26 │ Sentinel-1A    │ —      │ GRD_HD  │ VV+VH        │ ascending   │ 102   │ 0.50  │ alaska_satellite_fa… │
+│ S1A_IW_GRDH_1SDV_20230826T162411_20230826… │ 2023-08-26 │ Sentinel-1A    │ —      │ GRD_HD  │ VV+VH        │ ascending   │ 102   │ 0.50  │ alaska_satellite_fa… │
+└────────────────────────────────────────────┴────────────┴────────────────┴────────┴─────────┴──────────────┴─────────────┴───────┴───────┴──────────────────────┘
+  6 scenes found  ·  0.6s
 ```
 
 - **Product type and polarisation are translated** to each catalogue's terms. Asking for `"GRD"`
@@ -77,11 +204,27 @@ Each date often arrives as **two complementary slices**, each covering part of t
 "the product that covers most" keeps half a scene. `select_stack` groups the results into
 acquisitions with all their slices, and measures coverage on the union footprint, in true area:
 
-```python
+```{code-block} python
+:class: gf-in
+
 from pygeofetch.sar.grd_stack import select_stack, check_pair
 
-sel = select_stack(results, aoi_bbox, track=102, direction="ascending", min_coverage=0.99)
-sel.table()          # date, time, platform, track, pass, slices, size, union and best-slice coverage, kept/why
+sel = select_stack(grd, area, track=102, direction="ascending", min_coverage=0.99)
+for row in sel.table():
+    print(row["date"], row["n_slices"], "slices, together", row["coverage_pct"], "%, best one", row["best_slice_coverage_pct"], "%")
+```
+
+```{code-block} text
+:class: gf-print
+
+2023-08-26 2 slices, together 99.93 %, best one 92.82 %
+2023-09-07 2 slices, together 99.93 %, best one 92.74 %
+2023-09-19 2 slices, together 99.93 %, best one 92.84 %
+```
+
+```{code-block} python
+:class: gf-in
+
 pre, post = sel.acquisitions["2023-08-26"], sel.acquisitions["2023-09-07"]
 check_pair(pre, post)   # refuses different tracks, passes or modes
 ```
@@ -203,10 +346,17 @@ A fixed threshold such as −15 dB is wrong for many scenes: it depends on incid
 polarisation, wind and land cover. `client.sar.threshold` estimates one from the image, in dB
 (linear or amplitude inputs are converted):
 
-```python
-r = client.sar.threshold("sigma0_vv_tc_db.tif")          # method="split" by default
+```{code-block} python
+:class: gf-in
+
+r = client.sar.threshold(post_vv, input_scale="db")   # method="split" by default
 r.metadata["threshold_db"], r.metadata["tiles_used"]
-client.sar.flood_map("sigma0_vv_tc_db.tif", threshold=r.metadata["threshold_db"])
+```
+
+```{code-block} text
+:class: gf-out
+
+(-14.006766228559417, 20)
 ```
 
 | Method | What it does | When |
@@ -251,17 +401,48 @@ Two more tools decide whether a single global threshold is defensible:
 `client.sar.flood_classify` separates new flooding from permanent water and finds its thresholds
 from the images. The older `flood_map` below still writes a binary mask with fixed thresholds.
 
-```python
+```{code-block} python
+:class: gf-in
+
 r = client.sar.flood_classify(
-    "post_vv_qy.tif", "flood_classes.tif",
-    pre="pre_vv_qy.tif",                          # pre-event image of the same track
-    post_vh="post_vh_qy.tif", pre_vh="pre_vh_qy.tif",   # optional: dual polarisation
-    layover_shadow_mask="post_vv_tc_mask.tif",    # from terrain_correct(mask=True)
-    min_area_m2=2000,                             # drop smaller patches (classes 1 and 3)
-    ratio_output="ratio_vv.tif",                  # 10·log10(post/pre), dB
+    post_vv, "flood_classes.tif",
+    pre=pre_vv,                          # pre-event image of the same track
+    post_vh=post_vh, pre_vh=pre_vh,      # optional: dual polarisation
+    min_area_m2=2000,                    # drop smaller patches (classes 1 and 3)
+    ratio_output="ratio_vv.tif",         # 10·log10(post/pre), dB
+    input_scale="db",
 )
 r.metadata["area_km2"], r.metadata["thresholds"]
 ```
+
+```{code-block} text
+:class: gf-out
+
+({'not flooded': 75.49090473516804, 'open flood water': 85.07516059816943, 'permanent water': 15.586330861652366, 'backscatter increase': 0.0, 'VV/VH disagree': 0.0, 'no data': 0.000200117444581359}, {'post_vv': {'source': 'split-based', 'threshold_db': -14.006766228559417, 'tiles_used': 20, 'ashman_d': 6.436892226033083}, 'post_vh': {'source': 'split-based', 'threshold_db': -18.67538235819945, 'tiles_used': 20, 'ashman_d': 5.902758394750131}, 'pre_vv': {'source': 'split-based', 'threshold_db': -8.736665879179892}, 'change_vv': {'source': 'split-based', 'threshold_db': -5.308450108119422, 'tiles_used': 20, 'ashman_d': 5.208754193902247}, 'pre_vh': {'source': 'split-based', 'threshold_db': -17.25383582392381}, 'change_vh': {'source': 'split-based', 'threshold_db': -5.0337395550235815, 'tiles_used': 20, 'ashman_d': 3.9186873550368717}})
+```
+
+```{code-block} python
+:class: gf-in
+
+import rasterio
+
+with rasterio.open("flood_classes.tif") as src:
+    classes = src.read(1)
+
+plot.plot_classification(
+    classes,
+    class_labels={0: "Not flooded", 1: "Flood water", 2: "Permanent water"},
+    class_colors={0: "#e5e7e9", 1: "#2e86de", 2: "#1b2a49"},
+    title="7 September 2023",
+);
+```
+
+```{image} /_static/img/examples/sar-10.webp
+:class: gf-shot
+:alt: Figure drawn by example 10
+```
+
+When you have a layover and shadow mask from `terrain_correct(mask=True)`, pass it as `layover_shadow_mask=`.
 
 | Class | Meaning |
 |---|---|
@@ -296,13 +477,30 @@ one of them calls the pixel flooded. That marks genuine uncertainty instead of h
 **Threshold sensitivity.** `flood_sensitivity` shows how much the flooded area depends on the
 threshold. Each row changes one rule:
 
-```python
+```{code-block} python
+:class: gf-in
+
 from pygeofetch.sar.flood import flood_sensitivity
 
-r = flood_sensitivity("post_vv.tif", "pre_vv.tif", change_db=(-2, -3, -4), absolute_db=(-15, -17, -20),
-                      auto=("otsu", "otsu_kstd", "ki", "split"), exclude=["post_mask.tif"],
+r = flood_sensitivity(post_vv, pre_vv, change_db=(-2, -3, -4), absolute_db=(-15, -17, -20),
+                      auto=("otsu", "ki", "split"), input_scale="db",
                       output_csv="sensitivity.csv")
-r.metadata["rows"], r.metadata["spread_km2"], r.metadata["bimodality"]
+print(open("sensitivity.csv").read())
+```
+
+```{code-block} text
+:class: gf-print
+
+family,method,threshold_db,flooded_km2,pct_of_grid,pct_of_observable,unobservable_pct,note
+change,fixed -2 dB,-2.0,126.8223,71.996,71.996,0.0,
+change,fixed -3 dB,-3.0,120.7755,68.563,68.563,0.0,
+change,fixed -4 dB,-4.0,116.6292,66.209,66.209,0.0,
+absolute,fixed -15 dB,-15.0,110.2184,62.57,62.57,0.0,
+absolute,fixed -17 dB,-17.0,100.4385,57.018,57.018,0.0,
+absolute,fixed -20 dB,-20.0,57.6311,32.717,32.717,0.0,
+auto,otsu,-13.858,113.3742,64.361,64.361,0.0,
+auto,ki,-16.701,102.2675,58.056,58.056,0.0,
+auto,split,-14.007,113.0802,64.194,64.195,0.0,
 ```
 
 The families of rows:
@@ -354,14 +552,24 @@ only the needed windows of cloud-optimised tiles, with no login.
 
 These layers feed `flood_classify`:
 
-```python
-client.ancillary.get("hand", "post_vv.tif", "hand.tif")
-client.ancillary.get("gsw_occurrence", "post_vv.tif", "gsw.tif")
-client.sar.flood_classify("post_vv.tif", "classes.tif", pre="pre_vv.tif",
-                          hand="hand.tif", hand_max_m=15,               # flood higher above drainage → 0
-                          reference_water="gsw.tif", reference_water_min=80,  # → permanent water (2)
-                          exclusion_mask="exclude.tif")                 # non-zero → no data
+```{code-block} python
+:class: gf-in
+
+client.ancillary.get("hand", post_vv, "hand.tif")
+client.ancillary.get("gsw_occurrence", post_vv, "gsw.tif")
+r = client.sar.flood_classify(post_vv, "classes.tif", pre=pre_vv, input_scale="db",
+                              hand="hand.tif", hand_max_m=15,                     # flood higher above drainage → 0
+                              reference_water="gsw.tif", reference_water_min=80)  # → permanent water (2)
+r.metadata["area_km2"]
 ```
+
+```{code-block} text
+:class: gf-out
+
+{'not flooded': 62.24552001120759, 'open flood water': 70.65538234795231, 'permanent water': 43.251493835829926, 'backscatter increase': 0.0, 'VV/VH disagree': 0.0, 'no data': 0.000200117444581359}
+```
+
+`exclusion_mask="exclude.tif"` adds a layer of your own: its non-zero pixels become no data.
 
 `reference_water` is the only way to separate permanent water when there is no pre-event image.
 `hand_max_m=15` is a common starting value, not a universal one; set it for the terrain.
@@ -427,13 +635,39 @@ below, which handles the prerequisite chain for you.
 :::
 ### Time series: composites, Quegan–Yu, flood extent over time
 
-```python
-dates = ["s1_0601_db.tif", "s1_0613_db.tif", "s1_0625_db.tif"]
+```{code-block} python
+:class: gf-in
 
-client.sar.temporal_composite(dates, "mean_db.tif", "mean")      # also median, min, max, std
-client.sar.quegan_yu(dates, "filtered/", window=7)                # one filtered image per date
-client.sar.max_extent(["flood_0613.tif", "flood_0625.tif"], "max_extent.tif")
-client.sar.persistence(["flood_0613.tif", "flood_0625.tif"], "persistence.tif")
+days = ["2023-08-26", "2023-09-07", "2023-09-19"]
+dates = [images[day, "vv"] for day in days]
+
+client.sar.temporal_composite(dates, "mean.tif", "mean", input_scale="db")   # also median, min, max, std
+filtered = client.sar.quegan_yu(dates, "filtered", window=7, input_scale="db")   # one filtered image per date
+filtered.success
+```
+
+```{code-block} text
+:class: gf-out
+
+True
+```
+
+```{code-block} python
+:class: gf-in
+
+masks = []
+for day in days:
+    client.sar.flood_map(images[day, "vv"], threshold=-16.0, output=f"water_{day}.tif")
+    masks.append(f"water_{day}.tif")
+
+client.sar.max_extent(masks, "max_extent.tif")
+client.sar.persistence(masks, "persistence.tif")
+plot.plot_raster("persistence.tif", title="Share of dates with water", colormap="Blues", vmin=0, vmax=1);
+```
+
+```{image} /_static/img/examples/sar-14.webp
+:class: gf-shot
+:alt: Figure drawn by example 14
 ```
 
 All four put the inputs on the first input's grid. Inputs on another grid are reprojected
@@ -495,11 +729,21 @@ a shape mismatch fails rather than resampling (resampling would corrupt the phas
 for a GRD or SLC product, from the local cache or from ESA
 (`step.esa.int/auxdata/orbits/Sentinel-1/`):
 
-```python
-orbit = client.sar.get_orbit("S1A_IW_GRDH_1SDV_20250721T004837_20250721T004904_060175_077A35_EF47")
-orbit.path            # .../S1A_OPER_AUX_POEORB_OPOD_..._V20250719T225942_20250721T005942.EOF
-orbit.kind            # "precise" or "restituted"
-orbit.as_provenance() # {"orbit_id": ..., "orbit_kind": ..., "orbit_validity": [...]}
+```{code-block} python
+:class: gf-in
+
+orbit = client.sar.get_orbit("S1A_IW_GRDH_1SDV_20250721T004837_20250721T004904_060175_077A35_EF47", cache_dir="orbits")
+print(orbit.path.name)
+print(orbit.kind)            # "precise" or "restituted"
+print(orbit.as_provenance()["orbit_validity"])
+```
+
+```{code-block} text
+:class: gf-print
+
+S1A_OPER_AUX_POEORB_OPOD_20250810T070642_V20250720T225942_20250722T005942.EOF
+precise
+['2025-07-20T22:59:42', '2025-07-22T00:59:42']
 ```
 
 * `kind="auto"` takes the precise orbit (POEORB, published about 20 days after acquisition)

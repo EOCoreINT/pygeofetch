@@ -6,14 +6,83 @@ computing an index or doing analysis: correcting for atmosphere and
 terrain shadow, masking clouds, clipping/reprojecting to your AOI, and
 combining multiple scenes into one.
 
-```python
-from pygeofetch import PyGeoFetch
-client = PyGeoFetch()
+Get a small scene to work with: four bands of Sentinel-2 over New York, stacked into one file. No account is needed.
 
-corrected = client.preprocess.atmos("scene.tif", method="dos1")
-masked = client.preprocess.cloud_mask("scene.tif", method="scl", scl_band="SCL.tif")
-clipped = client.preprocess.clip("scene.tif", geometry="study_area.geojson")
-reproj = client.preprocess.reproject("scene.tif", crs="EPSG:4326")
+```{code-block} python
+:class: gf-in
+
+from pygeofetch import PyGeoFetch
+from pygeofetch.models import SearchQuery
+from pygeofetch.viz import Plotter
+
+client = PyGeoFetch(log_level="WARNING")
+plot = Plotter(figsize=(6, 6))
+area = (-73.985, 40.760, -73.945, 40.805)   # Central Park, New York
+
+scenes = client.search(
+    SearchQuery(
+        bbox=area,
+        start_date="2024-05-01",
+        end_date="2024-06-30",
+        cloud_cover_max=10,
+        satellites=["Sentinel-2"],
+    ),
+    providers=["element84"],
+)
+```
+
+```{code-block} text
+:class: gf-print
+
+┌ SEARCH PARAMETERS ───────────────────────────────────────────────────────┐
+│ Providers  : element84                                                   │
+│ BBox       : [-73.985, 40.760, -73.945, 40.805]                          │
+│ Date range : 2024-05-01  →  2024-06-30                                   │
+│ Cloud max  : 10.0%                                                       │
+│ Product    : any                                                         │
+└──────────────────────────────────────────────────────────────────────────┘
+  ✓  element84                       24 scenes   0.8s
+┌────────────────────────────────────────────┬────────────┬────────────────┬────────┬─────────┬──────────────┬─────────────┬───────┬───────┬──────────────────────┐
+│                  SCENE ID                  │    DATE    │   SATELLITE    │ CLOUD  │ PRODUCT │ POLARISATION │    PASS     │ ORBIT │ SCORE │       PROVIDER       │
+├────────────────────────────────────────────┼────────────┼────────────────┼────────┼─────────┼──────────────┼─────────────┼───────┼───────┼──────────────────────┤
+│ S2B_18TWL_20240524_0_L2A                   │ 2024-05-24 │ sentinel-2b    │ 0%     │ —       │ —            │ —           │ —     │ 0.80  │ element84            │
+│ S2A_18TWL_20240628_0_L2A                   │ 2024-06-28 │ sentinel-2a    │ 3%     │ —       │ —            │ —           │ —     │ 0.79  │ element84            │
+│ S2A_18TWL_20240618_0_L2A                   │ 2024-06-18 │ sentinel-2a    │ 5%     │ —       │ —            │ —           │ —     │ 0.78  │ element84            │
+└────────────────────────────────────────────┴────────────┴────────────────┴────────┴─────────┴──────────────┴─────────────┴───────┴───────┴──────────────────────┘
+  3 scenes found  ·  0.8s
+```
+
+```{code-block} python
+:class: gf-in
+
+bands = ["blue", "green", "red", "nir", "swir16"]
+files = client.stream(scenes[0], bbox=area, destination="data", bands=bands)[0]
+
+# One path per band name: b["red"], b["nir"], ...
+b = {path.stem.rsplit("_", 1)[-1]: path for path in files.output_paths}
+list(b)
+```
+
+```{code-block} text
+:class: gf-out
+
+['blue', 'green', 'red', 'nir', 'swir16']
+```
+
+```{code-block} python
+:class: gf-in
+
+client.indices.stack(inputs=[b[name] for name in ["blue", "green", "red", "nir"]], output="scene.tif")
+
+clipped = client.preprocess.clip("scene.tif", bbox=(-73.975, 40.770, -73.955, 40.790), output="clipped.tif")
+reproj = client.preprocess.reproject("scene.tif", crs="EPSG:4326", output="scene_latlon.tif")
+clipped.success, reproj.success
+```
+
+```{code-block} text
+:class: gf-out
+
+(True, True)
 ```
 
 All methods live on `client.preprocess` (`pygeofetch.processing.preprocessor.Preprocessor`),
@@ -126,11 +195,50 @@ flat terrain (the correction would have negligible effect anyway).
 
 ## Cloud masking — `cloud_mask()`
 
-```python
-# Best option when you have it: real Sentinel-2 SCL classification band
-result = client.preprocess.cloud_mask("scene.tif", method="scl", scl_band="SCL.tif")
+Best option when you have it: the Sentinel-2 scene classification (SCL). About a third of the area is
+cloudy on 31 May 2024.
 
-# No SCL band available
+```{code-block} python
+:class: gf-in
+
+cloudy = client.search(
+    SearchQuery(bbox=area, start_date="2024-05-31", end_date="2024-06-01", satellites=["Sentinel-2"]),
+    providers=["element84"],
+)[0]
+got = client.stream(cloudy, bbox=area, destination="cloudy", bands=["red", "scl"])[0]
+c = {path.stem.rsplit("_", 1)[-1]: path for path in got.output_paths}
+
+masked = client.preprocess.cloud_mask(c["red"], method="scl", scl_band=c["scl"], output="red_masked.tif")
+plot.plot_comparison({"Red band": str(c["red"]), "Clouds removed": "red_masked.tif"}, colormap="gray", vmin=0, vmax=4000);
+```
+
+```{code-block} text
+:class: gf-print
+
+┌ SEARCH PARAMETERS ───────────────────────────────────────────────────────┐
+│ Providers  : element84                                                   │
+│ BBox       : [-73.985, 40.760, -73.945, 40.805]                          │
+│ Date range : 2024-05-31  →  2024-06-01                                   │
+│ Cloud max  : 100%                                                        │
+│ Product    : any                                                         │
+└──────────────────────────────────────────────────────────────────────────┘
+  ✓  element84                        1 scenes   0.7s
+┌────────────────────────────────────────────┬────────────┬────────────────┬────────┬─────────┬──────────────┬─────────────┬───────┬───────┬──────────────────────┐
+│                  SCENE ID                  │    DATE    │   SATELLITE    │ CLOUD  │ PRODUCT │ POLARISATION │    PASS     │ ORBIT │ SCORE │       PROVIDER       │
+├────────────────────────────────────────────┼────────────┼────────────────┼────────┼─────────┼──────────────┼─────────────┼───────┼───────┼──────────────────────┤
+│ S2B_18TWL_20240531_0_L2A                   │ 2024-05-31 │ sentinel-2b    │ 47%    │ —       │ —            │ —           │ —     │ 0.61  │ element84            │
+└────────────────────────────────────────────┴────────────┴────────────────┴────────┴─────────┴──────────────┴─────────────┴───────┴───────┴──────────────────────┘
+  1 scene found  ·  0.7s
+```
+
+```{image} /_static/img/examples/preprocessing-4.webp
+:class: gf-shot
+:alt: Figure drawn by example 4
+```
+
+When no SCL band is available:
+
+```python
 result = client.preprocess.cloud_mask("scene.tif", method="fmask")
 ```
 
@@ -161,12 +269,23 @@ them.
 
 ## `cloud_fill()` — filling gaps with other dates
 
-```python
-result = client.preprocess.cloud_fill(
-    "scene_cloudy.tif",
-    time_series=["scene_jan.tif", "scene_mar.tif"],
+```{code-block} python
+:class: gf-in
+
+# The same band of two clear dates fills the gaps
+others = client.stream(scenes[1:3], bbox=area, destination="data", bands=["red"])
+filled = client.preprocess.cloud_fill(
+    "red_masked.tif",
+    time_series=[r.output_paths[0] for r in others],
     method="interpolate",
+    output="red_filled.tif",
 )
+plot.plot_comparison({"Clouds removed": "red_masked.tif", "Filled": "red_filled.tif"}, colormap="gray", vmin=0, vmax=4000);
+```
+
+```{image} /_static/img/examples/preprocessing-5.webp
+:class: gf-shot
+:alt: Figure drawn by example 5
 ```
 
 Fills cloud/nodata gaps in `input` (a single target scene) using
@@ -181,11 +300,31 @@ one as primary.
 
 ## Geometry operations
 
-```python
-clipped = client.preprocess.clip("scene.tif", bbox=(-74.1, 40.6, -73.7, 40.9))
-clipped = client.preprocess.clip("scene.tif", geometry="study_area.geojson")
-reproj = client.preprocess.reproject("scene.tif", crs="EPSG:4326")
-resampled = client.preprocess.resample("scene.tif", resolution=10.0, method="bilinear")
+```{code-block} python
+:class: gf-in
+
+clipped = client.preprocess.clip("scene.tif", bbox=(-73.975, 40.770, -73.955, 40.790), output="clipped.tif")
+reproj = client.preprocess.reproject("scene.tif", crs="EPSG:4326", output="scene_latlon.tif")
+resampled = client.preprocess.resample("scene.tif", resolution=30.0, method="bilinear", output="scene_30m.tif")
+```
+
+```{code-block} python
+:class: gf-in
+
+import rasterio
+
+for name in ["scene.tif", "clipped.tif", "scene_latlon.tif", "scene_30m.tif"]:
+    with rasterio.open(name) as src:
+        print(f"{name:17} {src.crs}  {src.width} x {src.height}")
+```
+
+```{code-block} text
+:class: gf-print
+
+scene.tif         EPSG:32618  344 x 504
+clipped.tif       EPSG:32618  173 x 225
+scene_latlon.tif  EPSG:4326  416 x 459
+scene_30m.tif     EPSG:32618  114 x 168
 ```
 
 `resample()` has three mutually-exclusive ways to specify the
@@ -212,11 +351,25 @@ is computed in a common CRS.
 :::
 ### `collocate()` — several rasters onto one grid
 
-```python
+```{code-block} python
+:class: gf-in
+
 res = client.preprocess.collocate(
-    ["post_vv_db.tif", "post_vh_db.tif"], master="pre_vv_db.tif", input_scale="db",
+    [b["swir16"]], master=b["nir"], output_dir="aligned", input_scale="linear",
 )
 aligned = res.metadata["outputs"]  # one path per input, same order
+
+for path in [b["swir16"], b["nir"], aligned[0]]:
+    with rasterio.open(path) as src:
+        print(src.width, "x", src.height, "pixels of", src.res[0], "m")
+```
+
+```{code-block} text
+:class: gf-print
+
+173 x 253 pixels of 20.0 m
+344 x 504 pixels of 10.0 m
+344 x 504 pixels of 10.0 m
 ```
 
 `collocate()` compares CRS, transform and shape (not just shape) and reprojects only the
@@ -239,9 +392,18 @@ final visual output, not analysis inputs.
 
 ## `tile()` — splitting a large raster for chunked processing
 
-```python
-result = client.preprocess.tile("scene.tif", tile_size=256, overlap=32)
+```{code-block} python
+:class: gf-in
+
+result = client.preprocess.tile("scene.tif", tile_size=256, overlap=32, output_dir="tiles")
 tiles = result.metadata["tile_paths"]
+len(tiles)
+```
+
+```{code-block} text
+:class: gf-out
+
+6
 ```
 
 Splits a raster into overlapping square tiles (`tile_size` pixels,
@@ -254,7 +416,7 @@ so edge tiles that are almost entirely nodata aren't written out.
 ## `pansharpen()` — multispectral + panchromatic → sharper multispectral
 
 ```python
-sharp = client.preprocess.pansharpen("multispectral.tif", pan="panchromatic.tif", method="brovey")
+sharp = client.preprocess.pansharpen(pan="panchromatic.tif", ms="multispectral.tif", method="brovey")
 ```
 
 Many satellites deliver a lower-resolution color image alongside a
@@ -268,15 +430,22 @@ cost).
 
 ## Mosaic vs. composite — full detail
 
-```python
-# mosaic(): different areas, same time -- stitch tiles into one scene
-result = client.preprocess.mosaic(["tile1.tif", "tile2.tif", "tile3.tif"], method="first")
+```{code-block} python
+:class: gf-in
 
-# composite(): same area, different times -- build one cloud-free image
-result = client.preprocess.composite(
-    inputs=["jan.tif", "feb.tif", "mar.tif", ..., "dec.tif"],
-    method="median",
-)
+# mosaic(): different areas, same time -- put the tiles from above back together
+mosaic = client.preprocess.mosaic(tiles, method="first", output="mosaic.tif")
+
+# composite(): same area, different times -- one image from three dates
+reds = [b["red"]] + [r.output_paths[0] for r in others]
+composite = client.preprocess.composite(inputs=reds, method="median", output="median_red.tif")
+mosaic.success, composite.success
+```
+
+```{code-block} text
+:class: gf-out
+
+(True, True)
 ```
 
 `mosaic()` puts every input on one output grid: the first input's CRS, pixel size and grid

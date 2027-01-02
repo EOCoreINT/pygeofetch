@@ -15,14 +15,107 @@ Figures can be saved at publication resolution and used directly in reports. Cho
 
 ## quicklook — one call for almost anything
 
-```python
+The examples on this page use a small Sentinel-2 scene of New York, which needs no account.
+
+```{code-block} python
+:class: gf-in
+
+from pygeofetch import PyGeoFetch
+from pygeofetch.models import SearchQuery
 from pygeofetch.viz import Plotter
 
-pl = Plotter()
-pl.quicklook(ndvi_array)              # index -> diverging colormap
-pl.quicklook("sentinel1_sigma0.tif")   # SAR -> grayscale
-pl.quicklook(flood_mask)               # categorical -> auto legend
-pl.quicklook(download_result)           # DownloadResult resolved automatically
+client = PyGeoFetch(log_level="WARNING")
+plot = Plotter(figsize=(6, 6))
+area = (-73.985, 40.760, -73.945, 40.805)   # Central Park, New York
+
+scenes = client.search(
+    SearchQuery(
+        bbox=area,
+        start_date="2024-05-01",
+        end_date="2024-06-30",
+        cloud_cover_max=10,
+        satellites=["Sentinel-2"],
+    ),
+    providers=["element84"],
+)
+```
+
+```{code-block} text
+:class: gf-print
+
+┌ SEARCH PARAMETERS ───────────────────────────────────────────────────────┐
+│ Providers  : element84                                                   │
+│ BBox       : [-73.985, 40.760, -73.945, 40.805]                          │
+│ Date range : 2024-05-01  →  2024-06-30                                   │
+│ Cloud max  : 10.0%                                                       │
+│ Product    : any                                                         │
+└──────────────────────────────────────────────────────────────────────────┘
+  ✓  element84                       24 scenes   1.2s
+┌────────────────────────────────────────────┬────────────┬────────────────┬────────┬─────────┬──────────────┬─────────────┬───────┬───────┬──────────────────────┐
+│                  SCENE ID                  │    DATE    │   SATELLITE    │ CLOUD  │ PRODUCT │ POLARISATION │    PASS     │ ORBIT │ SCORE │       PROVIDER       │
+├────────────────────────────────────────────┼────────────┼────────────────┼────────┼─────────┼──────────────┼─────────────┼───────┼───────┼──────────────────────┤
+│ S2B_18TWL_20240524_0_L2A                   │ 2024-05-24 │ sentinel-2b    │ 0%     │ —       │ —            │ —           │ —     │ 0.80  │ element84            │
+│ S2A_18TWL_20240628_0_L2A                   │ 2024-06-28 │ sentinel-2a    │ 3%     │ —       │ —            │ —           │ —     │ 0.79  │ element84            │
+│ S2A_18TWL_20240618_0_L2A                   │ 2024-06-18 │ sentinel-2a    │ 5%     │ —       │ —            │ —           │ —     │ 0.78  │ element84            │
+└────────────────────────────────────────────┴────────────┴────────────────┴────────┴─────────┴──────────────┴─────────────┴───────┴───────┴──────────────────────┘
+  3 scenes found  ·  1.2s
+```
+
+```{code-block} python
+:class: gf-in
+
+bands = ["blue", "green", "red", "nir"]
+files = client.stream(scenes[0], bbox=area, destination="data", bands=bands)[0]
+
+# One path per band name: b["red"], b["nir"], ...
+b = {path.stem.rsplit("_", 1)[-1]: path for path in files.output_paths}
+list(b)
+```
+
+```{code-block} text
+:class: gf-out
+
+['blue', 'green', 'red', 'nir']
+```
+
+```{code-block} python
+:class: gf-in
+
+import rasterio
+
+client.indices.ndvi(red=b["red"], nir=b["nir"], output="ndvi.tif")
+plot.quicklook("ndvi.tif");   # index -> diverging colormap
+```
+
+```{code-block} text
+:class: gf-out
+
+<Figure size 600x600 with 2 Axes>
+```
+
+```{image} /_static/img/examples/plotter-3.webp
+:class: gf-shot
+:alt: Figure drawn by example 3
+```
+
+```{code-block} python
+:class: gf-in
+
+with rasterio.open("ndvi.tif") as src:
+    ndvi = src.read(1)
+
+plot.quicklook((ndvi > 0.5).astype("uint8"));   # categorical -> automatic legend
+```
+
+```{code-block} text
+:class: gf-out
+
+<Figure size 600x600 with 1 Axes>
+```
+
+```{image} /_static/img/examples/plotter-4.webp
+:class: gf-shot
+:alt: Figure drawn by example 4
 ```
 
 `quicklook()` uses value-range heuristics, not format detection: few
@@ -32,18 +125,56 @@ otherwise → continuous. All overridable via `mode=`.
 
 ## Purpose-built plots
 
-```python
-pl.plot_comparison(
-    {"Baseline": ndvi_before, "Recent": ndvi_after, "Change": ndvi_change},
+```{code-block} python
+:class: gf-in
+
+plot.plot_rgb(b["red"], b["green"], b["blue"], title="True colour");
+```
+
+```{image} /_static/img/examples/plotter-5.webp
+:class: gf-shot
+:alt: Figure drawn by example 5
+```
+
+```{code-block} python
+:class: gf-in
+
+import numpy as np
+
+second = client.stream(scenes[1], bbox=area, destination="data", bands=["red", "nir"])[0]
+red_2, nir_2 = second.output_paths
+client.indices.ndvi(red=red_2, nir=nir_2, output="ndvi_2.tif")
+with rasterio.open("ndvi_2.tif") as src:
+    ndvi_2 = src.read(1)
+
+Plotter(figsize=(12, 5)).plot_comparison(
+    {"24 May": ndvi, "28 June": ndvi_2, "Change": ndvi_2 - ndvi},
     per_panel_cmap={"Change": "RdBu"},
     per_panel_range={"Change": (-0.5, 0.5)},
-)
+);
+```
 
-pl.plot_classification(
-    classified_array,
-    class_labels={0: "Stable", 1: "Moderate", 2: "Severe"},
-    class_colors={0: "#2ecc71", 1: "#f39c12", 2: "#e74c3c"},
-)
+```{image} /_static/img/examples/plotter-6.webp
+:class: gf-shot
+:alt: Figure drawn by example 6
+```
+
+```{code-block} python
+:class: gf-in
+
+classes = np.digitize(ndvi, [0.2, 0.5])
+
+plot.plot_classification(
+    classes,
+    class_labels={0: "Little or none", 1: "Some", 2: "Dense"},
+    class_colors={0: "#b0b7bf", 1: "#f1c40f", 2: "#27ae60"},
+    title="Vegetation",
+);
+```
+
+```{image} /_static/img/examples/plotter-7.webp
+:class: gf-shot
+:alt: Figure drawn by example 7
 ```
 
 `plot_raster()` and `plot_rgb()` accept in-memory numpy arrays
@@ -64,17 +195,22 @@ directly — no round-trip through disk needed.
 
 ## Terrain summary — a purpose-built 2x2 figure
 
-```python
-pl.plot_terrain_summary(
-    dem="dem.tif",
-    hillshade="hillshade.tif",   # optional -- auto-generated from the DEM if omitted
-    slope="slope.tif",            # optional -- auto-generated from the DEM if omitted
-    diffs={"copernicus": "copernicus_minus_aster.tif"},
-    summit_points={"Afadjato": (-0.45, 7.15), "Aduadu": (-0.44, 7.14)},
-    primary_source="ASTER",
+```{code-block} python
+:class: gf-in
+
+# Free 30 m elevation data of the hills around Mount Afadjato, Ghana
+client.dem.get((0.50, 7.05, 0.66, 7.25), "dem.tif", height="orthometric")
+
+plot.plot_terrain_summary(
+    dem="dem.tif",                # hillshade and slope are made from it
+    primary_source="Copernicus",
     steep_threshold=30.0,
-    output="terrain_summary.png",
-)
+);
+```
+
+```{image} /_static/img/examples/plotter-8.webp
+:class: gf-shot
+:alt: Figure drawn by example 8
 ```
 
 Lays out a purpose-built figure:
@@ -96,13 +232,23 @@ slope panel.
 
 ## 3D terrain
 
-```python
-# Fast, static, no extra dependency
-pl.plot_3d_terrain("dem.tif", drape=susceptibility, drape_colormap="Blues")
+```{code-block} python
+:class: gf-in
 
-# Real interactive mesh (PyVista) — exported as a standalone HTML file
-pl.plot_3d_terrain_interactive(
-    "dem.tif", drape=twi, drape_colormap="YlGnBu",
+# Fast, static, no extra dependency
+plot.plot_3d_terrain("dem.tif", title="Afadjato hills");
+```
+
+```{image} /_static/img/examples/plotter-9.webp
+:class: gf-shot
+:alt: Figure drawn by example 9
+```
+
+The interactive version (PyVista) is a web page you can turn and zoom:
+
+```python
+plot.plot_3d_terrain_interactive(
+    "dem.tif", drape="twi.tif", drape_colormap="YlGnBu",
     output="terrain_interactive.html",
 )
 ```

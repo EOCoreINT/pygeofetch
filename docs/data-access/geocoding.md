@@ -30,23 +30,42 @@ left for you to violate accidentally.
 
 ## Quick start
 
-```python
+```{code-block} python
+:class: gf-in
+
 from pygeofetch.utils.geocoding import geocode, reverse_geocode
 from pygeofetch.models import SearchQuery
 
-results = geocode("Nairobi, Kenya")
-place = results[0]
+place = geocode("Nairobi, Kenya")[0]
 print(place["display_name"])   # confirm it found the right place
-print(place["bbox"])          # (min_lon, min_lat, max_lon, max_lat)
+print(place["bbox"])           # (min_lon, min_lat, max_lon, max_lat)
 
-# Feed the bbox directly into a real search
+# Feed the bbox directly into a search
 query = SearchQuery(bbox=place["bbox"], start_date="2024-01-01", end_date="2024-06-30")
+```
+
+```{code-block} text
+:class: gf-print
+
+Nairobi, Kenya
+(36.6647016, -1.4448822, 37.1048735, -1.1606749)
 ```
 
 ## Forward geocoding — name to coordinates
 
-```python
-results = geocode("Eiffel Tower", limit=3)
+```{code-block} python
+:class: gf-in
+
+for match in geocode("Springfield", limit=3):
+    print(match["place_type"], "|", match["display_name"])
+```
+
+```{code-block} text
+:class: gf-print
+
+administrative | Springfield, Sangamon County, Illinois, United States
+administrative | Springfield, Hampden County, Massachusetts, United States
+administrative | Springfield, Greene County, Missouri, United States
 ```
 
 Returns a list of dicts, one per match (Nominatim may return
@@ -67,11 +86,20 @@ necessarily the one you meant.
 
 ## Reverse geocoding — coordinates to name
 
-```python
+```{code-block} python
+:class: gf-in
+
 place = reverse_geocode(-1.286389, 36.817223)
 if place:
     print(place["display_name"])
-    print(place["address"])  # structured breakdown: country, city, road, etc.
+    print(place["address"]["city"], place["address"]["country"])
+```
+
+```{code-block} text
+:class: gf-print
+
+Nairobi Expressway, Kilimani location, Kilimani ward, Kilimani division, Westlands, Nairobi, 00200, Kenya
+Nairobi Kenya
 ```
 
 Returns `None` if nothing is found at that point (open ocean, for
@@ -100,11 +128,9 @@ pygeofetch reverse-geocode -1.286389 36.817223
 - **Assuming `reverse_geocode` always returns something.** Points over
  water, polar regions, or other areas with no OSM data return
  `None` — a valid outcome, not a bug.
-- **Not handling network failures.** The parsing logic is verified
- against Nominatim's own official documentation, but no live request
- has been made in this project's own testing — wrap calls in
- your own error handling until you've confirmed actual runtime
- behavior in your environment.
+- **Not handling network failures.** The service can be slow or
+ unreachable, so wrap calls in your own error handling in scripts
+ that must not stop.
 
 ## Full function reference
 

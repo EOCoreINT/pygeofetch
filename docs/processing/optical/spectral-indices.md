@@ -64,16 +64,94 @@ against it.
 :::
 ## Quick start
 
-```python
+Get some bands to work with: a clear Sentinel-2 scene over Central Park, New York, cut to a small area. No account is
+needed.
+
+```{code-block} python
+:class: gf-in
+
 from pygeofetch import PyGeoFetch
+from pygeofetch.models import SearchQuery
+from pygeofetch.viz import Plotter
 
-client = PyGeoFetch()
+client = PyGeoFetch(log_level="WARNING")
+plot = Plotter(figsize=(6, 6))
+area = (-73.985, 40.760, -73.945, 40.805)   # Central Park, New York
 
-# Every method reads real band files directly and writes a real GeoTIFF
-result = client.indices.ndvi(red="B04.tif", nir="B08.tif")
+scenes = client.search(
+    SearchQuery(
+        bbox=area,
+        start_date="2024-05-01",
+        end_date="2024-06-30",
+        cloud_cover_max=10,
+        satellites=["Sentinel-2"],
+    ),
+    providers=["element84"],
+)
+```
 
-print(result.output_path)   # -> the new NDVI raster on disk
-print(result.success)        # -> True
+```{code-block} text
+:class: gf-print
+
+┌ SEARCH PARAMETERS ───────────────────────────────────────────────────────┐
+│ Providers  : element84                                                   │
+│ BBox       : [-73.985, 40.760, -73.945, 40.805]                          │
+│ Date range : 2024-05-01  →  2024-06-30                                   │
+│ Cloud max  : 10.0%                                                       │
+│ Product    : any                                                         │
+└──────────────────────────────────────────────────────────────────────────┘
+  ✓  element84                       24 scenes   1.1s
+┌────────────────────────────────────────────┬────────────┬────────────────┬────────┬─────────┬──────────────┬─────────────┬───────┬───────┬──────────────────────┐
+│                  SCENE ID                  │    DATE    │   SATELLITE    │ CLOUD  │ PRODUCT │ POLARISATION │    PASS     │ ORBIT │ SCORE │       PROVIDER       │
+├────────────────────────────────────────────┼────────────┼────────────────┼────────┼─────────┼──────────────┼─────────────┼───────┼───────┼──────────────────────┤
+│ S2B_18TWL_20240524_0_L2A                   │ 2024-05-24 │ sentinel-2b    │ 0%     │ —       │ —            │ —           │ —     │ 0.80  │ element84            │
+│ S2A_18TWL_20240628_0_L2A                   │ 2024-06-28 │ sentinel-2a    │ 3%     │ —       │ —            │ —           │ —     │ 0.79  │ element84            │
+│ S2A_18TWL_20240618_0_L2A                   │ 2024-06-18 │ sentinel-2a    │ 5%     │ —       │ —            │ —           │ —     │ 0.78  │ element84            │
+└────────────────────────────────────────────┴────────────┴────────────────┴────────┴─────────┴──────────────┴─────────────┴───────┴───────┴──────────────────────┘
+  3 scenes found  ·  1.1s
+```
+
+```{code-block} python
+:class: gf-in
+
+bands = ["blue", "green", "red", "rededge1", "nir", "swir16", "swir22"]
+files = client.stream(scenes[0], bbox=area, destination="data", bands=bands)[0]
+
+# One path per band name: b["red"], b["nir"], ...
+b = {path.stem.rsplit("_", 1)[-1]: path for path in files.output_paths}
+list(b)
+```
+
+```{code-block} text
+:class: gf-out
+
+['blue', 'green', 'red', 'rededge1', 'nir', 'swir16', 'swir22']
+```
+
+Every method reads band files directly and writes a GeoTIFF:
+
+```{code-block} python
+:class: gf-in
+
+ndvi = client.indices.ndvi(red=b["red"], nir=b["nir"], output="ndvi.tif")
+ndvi.success, ndvi.output_path
+```
+
+```{code-block} text
+:class: gf-out
+
+(True, PosixPath('ndvi.tif'))
+```
+
+```{code-block} python
+:class: gf-in
+
+plot.plot_raster(ndvi.output_path, title="NDVI", colormap="RdYlGn", vmin=-0.2, vmax=0.9);
+```
+
+```{image} /_static/img/examples/spectral-indices-4.webp
+:class: gf-shot
+:alt: Figure drawn by example 4
 ```
 
 Every method:
@@ -117,12 +195,32 @@ band already merged — not separate per-band GeoTIFFs like the
 Sentinel-2 workflow above. Every method that needs two or more bands
 can read all of them from that single file directly:
 
-```python
-# Same path passed to every role -- pygeofetch reads the file's own
-# real, embedded band descriptions and resolves the correct band for
-# each one automatically.
-ndre = client.indices.ndre(rededge="drone_orthomosaic.tif", nir="drone_orthomosaic.tif")
-evi = client.indices.evi(blue="drone.tif", red="drone.tif", nir="drone.tif")
+```{code-block} python
+:class: gf-in
+
+# Make one merged file with named bands, as a drone camera would deliver it
+import rasterio
+
+names = ["blue", "green", "red", "rededge1", "nir"]
+client.indices.stack(inputs=[b[name] for name in names], output="merged.tif")
+with rasterio.open("merged.tif", "r+") as dst:
+    dst.descriptions = ("Blue", "Green", "Red", "Red edge", "NIR")
+```
+
+```{code-block} python
+:class: gf-in
+
+# The same path for every role: pygeofetch reads the band names in the file
+# and picks the right band for each one
+ndre = client.indices.ndre(rededge="merged.tif", nir="merged.tif", output="ndre.tif")
+evi = client.indices.evi(blue="merged.tif", red="merged.tif", nir="merged.tif", output="evi.tif")
+ndre.success, evi.success
+```
+
+```{code-block} text
+:class: gf-out
+
+(True, True)
 ```
 
 This works by matching the file's band descriptions (e.g.
@@ -130,11 +228,18 @@ This works by matching the file's band descriptions (e.g.
 common sensor naming conventions. Check what your file actually
 reports before relying on this:
 
-```python
+```{code-block} python
+:class: gf-in
+
 from pygeofetch.processing.base import detect_band_roles
 
-print(detect_band_roles("drone_orthomosaic.tif"))
-# -> {'blue': 1, 'green': 2, 'red': 4, 'rededge': 5, 'nir': 6}
+detect_band_roles("merged.tif")
+```
+
+```{code-block} text
+:class: gf-out
+
+{'blue': 1, 'green': 2, 'red': 3, 'rededge': 4, 'nir': 5}
 ```
 
 If a role is missing from the result, your file's descriptions don't
@@ -148,8 +253,17 @@ pre-extracted single-band files instead, or pass an explicit
 `(path, band_index)` tuple for any role if you already know the real
 band number:
 
-```python
-ndre = client.indices.ndre(rededge=("drone.tif", 5), nir=("drone.tif", 6))
+```{code-block} python
+:class: gf-in
+
+ndre = client.indices.ndre(rededge=("merged.tif", 4), nir=("merged.tif", 5), output="ndre.tif")
+ndre.success
+```
+
+```{code-block} text
+:class: gf-out
+
+True
 ```
 
 This auto-detection currently covers `ndvi`, `ndre`, `evi`, `savi`,
@@ -167,17 +281,39 @@ automatic CRS reprojection as
 supplied — the common case, where results stay at their input bands'
 full extent.
 
-```python
-ndvi = client.indices.ndvi(
-    red="B04.tif", nir="B08.tif",
-    bbox=(-74.05, 40.68, -73.95, 40.78),   # minx, miny, maxx, maxy, WGS84 by default
-)
+```{code-block} python
+:class: gf-in
 
-# Or a real polygon boundary instead of a rectangle
-ndvi = client.indices.ndvi(
-    red="B04.tif", nir="B08.tif",
-    geometry="farm_boundary.geojson",
+ndvi_box = client.indices.ndvi(
+    red=b["red"], nir=b["nir"], output="ndvi_box.tif",
+    bbox=(-73.975, 40.770, -73.955, 40.790),   # minx, miny, maxx, maxy, WGS84 by default
 )
+```
+
+Or a real polygon boundary instead of a rectangle:
+
+```{code-block} python
+:class: gf-in
+
+import geopandas as gpd
+from shapely.geometry import Polygon
+
+park = Polygon([(-73.9819, 40.7681), (-73.9581, 40.8006), (-73.9493, 40.7969), (-73.9731, 40.7644)])
+gpd.GeoDataFrame({"name": ["Central Park"]}, geometry=[park], crs="EPSG:4326").to_file("park.geojson")
+```
+
+```{code-block} python
+:class: gf-in
+
+ndvi_park = client.indices.ndvi(
+    red=b["red"], nir=b["nir"], output="ndvi_park.tif", geometry="park.geojson",
+)
+plot.plot_raster(ndvi_park.output_path, title="NDVI in the park", colormap="RdYlGn", vmin=-0.2, vmax=0.9);
+```
+
+```{image} /_static/img/examples/spectral-indices-11.webp
+:class: gf-shot
+:alt: Figure drawn by example 11
 ```
 
 Set `geometry_crs` if your bbox/geometry coordinates are already in a
@@ -190,8 +326,10 @@ after the index itself is fully computed.
 
 ### NDVI — the one to reach for first
 
-```python
-ndvi = client.indices.ndvi(red="B04.tif", nir="B08.tif")
+```{code-block} python
+:class: gf-in
+
+ndvi = client.indices.ndvi(red=b["red"], nir=b["nir"], output="ndvi.tif")
 ```
 
 `(NIR - Red) / (NIR + Red)`. The single most widely used vegetation
@@ -220,8 +358,16 @@ canopy (see SAVI below for a fix).
 
 ### NDRE — NDVI's fix for saturation in dense canopy
 
-```python
-ndre = client.indices.ndre(rededge="rededge_band.tif", nir="B08.tif")
+```{code-block} python
+:class: gf-in
+
+ndre = client.indices.ndre(rededge=b["rededge1"], nir=b["nir"], output="ndre.tif")
+plot.plot_raster(ndre.output_path, title="NDRE", colormap="RdYlGn", vmin=-0.2, vmax=0.7);
+```
+
+```{image} /_static/img/examples/spectral-indices-13.webp
+:class: gf-shot
+:alt: Figure drawn by example 13
 ```
 
 `(NIR - RedEdge) / (NIR + RedEdge)` (Barnes et al. 2000). Uses the red
@@ -245,8 +391,12 @@ already-dense canopy.
 
 ### EVI — NDVI's fix for dense canopy and atmospheric noise
 
-```python
-evi = client.indices.evi(blue="B02.tif", red="B04.tif", nir="B08.tif", G=2.5, C1=6.0, C2=7.5, L=1.0)
+```{code-block} python
+:class: gf-in
+
+evi = client.indices.evi(
+    blue=b["blue"], red=b["red"], nir=b["nir"], G=2.5, C1=6.0, C2=7.5, L=1.0, output="evi.tif",
+)
 ```
 
 `G * (NIR-Red) / (NIR + C1*Red - C2*Blue + L)`. Uses the blue band to
@@ -262,8 +412,10 @@ plateaued; anywhere atmospheric haze is a concern.
 
 ### SAVI — NDVI's fix for visible soil background
 
-```python
-savi = client.indices.savi(red="B04.tif", nir="B08.tif", L=0.5)
+```{code-block} python
+:class: gf-in
+
+savi = client.indices.savi(red=b["red"], nir=b["nir"], L=0.5, output="savi.tif")
 ```
 
 `(NIR-Red)/(NIR+Red+L) * (1+L)`. NDVI over sparse vegetation gets
@@ -280,8 +432,16 @@ just canopy.
 
 ### NDWI — the default choice
 
-```python
-ndwi = client.indices.ndwi(green="B03.tif", nir="B08.tif")
+```{code-block} python
+:class: gf-in
+
+ndwi = client.indices.ndwi(green=b["green"], nir=b["nir"], output="ndwi.tif")
+plot.plot_raster(ndwi.output_path, title="NDWI: water is blue", colormap="RdBu", vmin=-0.8, vmax=0.8);
+```
+
+```{image} /_static/img/examples/spectral-indices-16.webp
+:class: gf-shot
+:alt: Figure drawn by example 16
 ```
 
 `(Green - NIR) / (Green + NIR)` (McFeeters 1996). Water strongly
@@ -298,8 +458,16 @@ see MNDWI below if your AOI includes cities.
 
 ### MNDWI — better in urban/built-up scenes
 
-```python
-mndwi = client.indices.mndwi(green="B03.tif", swir1="B11.tif")
+```{code-block} python
+:class: gf-in
+
+mndwi = client.indices.mndwi(green=b["green"], swir1=b["swir16"], output="mndwi.tif")
+plot.plot_raster(mndwi.output_path, title="MNDWI: water is blue", colormap="RdBu", vmin=-0.8, vmax=0.8);
+```
+
+```{image} /_static/img/examples/spectral-indices-17.webp
+:class: gf-shot
+:alt: Figure drawn by example 17
 ```
 
 `(Green - SWIR1) / (Green + SWIR1)` (Xu 2006). Swaps NIR for SWIR1,
@@ -315,8 +483,16 @@ development is present.
 
 ### NDBI — built-up area extraction
 
-```python
-ndbi = client.indices.ndbi(nir="B08.tif", swir1="B11.tif")
+```{code-block} python
+:class: gf-in
+
+ndbi = client.indices.ndbi(nir=b["nir"], swir1=b["swir16"], output="ndbi.tif")
+plot.plot_raster(ndbi.output_path, title="NDBI: built-up areas are red", colormap="RdYlBu_r", vmin=-0.5, vmax=0.5);
+```
+
+```{image} /_static/img/examples/spectral-indices-18.webp
+:class: gf-shot
+:alt: Figure drawn by example 18
 ```
 
 `(SWIR1 - NIR) / (SWIR1 + NIR)` (Zha 2003). Positive over urban/
@@ -333,14 +509,97 @@ alone can't reliably separate).
 
 ### NBR and dNBR — the standard fire-mapping pair
 
-```python
-nbr = client.indices.nbr(nir="B08.tif", swir2="B12.tif")
+```{code-block} python
+:class: gf-in
 
-# For actual burn severity, compute pre- and post-fire NBR, then difference:
+nbr = client.indices.nbr(nir=b["nir"], swir2=b["swir22"], output="nbr.tif")
+```
+
+For burn severity, compute the index before and after the fire and take the difference. This is a part of the Park
+Fire in California, which started on 24 July 2024:
+
+```{code-block} python
+:class: gf-in
+
+fire = (-121.80, 39.90, -121.68, 40.00)
+
+def fire_bands(start, end):
+    """Near infrared and shortwave infrared bands of the clearest scene of a period."""
+    found = client.search(
+        SearchQuery(bbox=fire, start_date=start, end_date=end, cloud_cover_max=5,
+                    satellites=["Sentinel-2"], max_results=20),
+        providers=["element84"],
+    )
+    found = [s for s in found if "10TFK" in s.id]   # the tile that covers the whole area
+    best = min(found, key=lambda s: s.cloud_cover)
+    got = client.stream(best, bbox=fire, destination="fire", bands=["nir", "swir22"])[0]
+    return best.datetime.date(), {p.stem.rsplit("_", 1)[-1]: p for p in got.output_paths}
+
+before, pre = fire_bands("2024-07-01", "2024-07-22")
+after, post = fire_bands("2024-08-15", "2024-09-10")
+```
+
+```{code-block} text
+:class: gf-print
+
+┌ SEARCH PARAMETERS ───────────────────────────────────────────────────────┐
+│ Providers  : element84                                                   │
+│ BBox       : [-121.800, 39.900, -121.680, 40.000]                        │
+│ Date range : 2024-07-01  →  2024-07-22                                   │
+│ Cloud max  : 5.0%                                                        │
+│ Product    : any                                                         │
+└──────────────────────────────────────────────────────────────────────────┘
+  ✓  element84                        8 scenes   0.3s
+┌────────────────────────────────────────────┬────────────┬────────────────┬────────┬─────────┬──────────────┬─────────────┬───────┬───────┬──────────────────────┐
+│                  SCENE ID                  │    DATE    │   SATELLITE    │ CLOUD  │ PRODUCT │ POLARISATION │    PASS     │ ORBIT │ SCORE │       PROVIDER       │
+├────────────────────────────────────────────┼────────────┼────────────────┼────────┼─────────┼──────────────┼─────────────┼───────┼───────┼──────────────────────┤
+│ S2A_10TEK_20240712_0_L2A                   │ 2024-07-12 │ sentinel-2a    │ 0%     │ —       │ —            │ —           │ —     │ 0.80  │ element84            │
+│ S2A_10TFK_20240702_0_L2A                   │ 2024-07-02 │ sentinel-2a    │ 0%     │ —       │ —            │ —           │ —     │ 0.80  │ element84            │
+│ S2B_10TFK_20240707_0_L2A                   │ 2024-07-07 │ sentinel-2b    │ 0%     │ —       │ —            │ —           │ —     │ 0.80  │ element84            │
+│ S2B_10TEK_20240717_0_L2A                   │ 2024-07-17 │ sentinel-2b    │ 0%     │ —       │ —            │ —           │ —     │ 0.80  │ element84            │
+│ S2B_10TEK_20240707_0_L2A                   │ 2024-07-07 │ sentinel-2b    │ 0%     │ —       │ —            │ —           │ —     │ 0.80  │ element84            │
+│ S2B_10TFK_20240717_0_L2A                   │ 2024-07-17 │ sentinel-2b    │ 0%     │ —       │ —            │ —           │ —     │ 0.80  │ element84            │
+│ S2A_10TFK_20240712_0_L2A                   │ 2024-07-12 │ sentinel-2a    │ 0%     │ —       │ —            │ —           │ —     │ 0.80  │ element84            │
+│ S2A_10TEK_20240702_0_L2A                   │ 2024-07-02 │ sentinel-2a    │ 0%     │ —       │ —            │ —           │ —     │ 0.80  │ element84            │
+└────────────────────────────────────────────┴────────────┴────────────────┴────────┴─────────┴──────────────┴─────────────┴───────┴───────┴──────────────────────┘
+  8 scenes found  ·  0.3s
+┌ SEARCH PARAMETERS ───────────────────────────────────────────────────────┐
+│ Providers  : element84                                                   │
+│ BBox       : [-121.800, 39.900, -121.680, 40.000]                        │
+│ Date range : 2024-08-15  →  2024-09-10                                   │
+│ Cloud max  : 5.0%                                                        │
+│ Product    : any                                                         │
+└──────────────────────────────────────────────────────────────────────────┘
+  ✓  element84                       10 scenes   0.3s
+┌────────────────────────────────────────────┬────────────┬────────────────┬────────┬─────────┬──────────────┬─────────────┬───────┬───────┬──────────────────────┐
+│                  SCENE ID                  │    DATE    │   SATELLITE    │ CLOUD  │ PRODUCT │ POLARISATION │    PASS     │ ORBIT │ SCORE │       PROVIDER       │
+├────────────────────────────────────────────┼────────────┼────────────────┼────────┼─────────┼──────────────┼─────────────┼───────┼───────┼──────────────────────┤
+│ S2B_10TFK_20240905_0_L2A                   │ 2024-09-05 │ sentinel-2b    │ 0%     │ —       │ —            │ —           │ —     │ 0.80  │ element84            │
+│ S2A_10TEK_20240821_0_L2A                   │ 2024-08-21 │ sentinel-2a    │ 0%     │ —       │ —            │ —           │ —     │ 0.80  │ element84            │
+│ S2B_10TEK_20240816_0_L2A                   │ 2024-08-16 │ sentinel-2b    │ 0%     │ —       │ —            │ —           │ —     │ 0.80  │ element84            │
+│ S2B_10TEK_20240905_0_L2A                   │ 2024-09-05 │ sentinel-2b    │ 0%     │ —       │ —            │ —           │ —     │ 0.80  │ element84            │
+│ S2B_10TFK_20240816_0_L2A                   │ 2024-08-16 │ sentinel-2b    │ 0%     │ —       │ —            │ —           │ —     │ 0.80  │ element84            │
+│ S2A_10TEK_20240831_0_L2A                   │ 2024-08-31 │ sentinel-2a    │ 0%     │ —       │ —            │ —           │ —     │ 0.80  │ element84            │
+│ S2B_10TFK_20240826_1_L2A                   │ 2024-08-26 │ sentinel-2b    │ 1%     │ —       │ —            │ —           │ —     │ 0.80  │ element84            │
+│ S2A_10TFK_20240821_0_L2A                   │ 2024-08-21 │ sentinel-2a    │ 2%     │ —       │ —            │ —           │ —     │ 0.79  │ element84            │
+│ S2A_10TFK_20240831_0_L2A                   │ 2024-08-31 │ sentinel-2a    │ 5%     │ —       │ —            │ —           │ —     │ 0.78  │ element84            │
+└────────────────────────────────────────────┴────────────┴────────────────┴────────┴─────────┴──────────────┴─────────────┴───────┴───────┴──────────────────────┘
+  9 scenes found  ·  0.3s
+```
+
+```{code-block} python
+:class: gf-in
+
 dnbr = client.indices.dnbr(
-    pre_nir="pre_B08.tif", pre_swir2="pre_B12.tif",
-    post_nir="post_B08.tif", post_swir2="post_B12.tif",
+    pre_nir=pre["nir"], pre_swir2=pre["swir22"],
+    post_nir=post["nir"], post_swir2=post["swir22"], output="dnbr.tif",
 )
+plot.plot_raster(dnbr.output_path, title=f"dNBR, {before} to {after}", colormap="YlOrRd", vmin=0, vmax=1);
+```
+
+```{image} /_static/img/examples/spectral-indices-21.webp
+:class: gf-shot
+:alt: Figure drawn by example 21
 ```
 
 `NBR = (NIR - SWIR2) / (NIR + SWIR2)`. Healthy vegetation has high
@@ -367,9 +626,17 @@ zero over subsequent years).
 
 ## Snow & moisture
 
-```python
-ndsi = client.indices.ndsi(green="B03.tif", swir1="B11.tif")
-ndmi = client.indices.ndmi(nir="B08.tif", swir1="B11.tif")
+```{code-block} python
+:class: gf-in
+
+ndsi = client.indices.ndsi(green=b["green"], swir1=b["swir16"], output="ndsi.tif")
+ndmi = client.indices.ndmi(nir=b["nir"], swir1=b["swir16"], output="ndmi.tif")
+plot.plot_raster(ndmi.output_path, title="NDMI: moist vegetation is blue", colormap="RdYlBu", vmin=-0.4, vmax=0.5);
+```
+
+```{image} /_static/img/examples/spectral-indices-22.webp
+:class: gf-shot
+:alt: Figure drawn by example 22
 ```
 
 - **NDSI** (Hall 1995): `(Green - SWIR1) / (Green + SWIR1)`. Snow is
@@ -385,12 +652,34 @@ ndmi = client.indices.ndmi(nir="B08.tif", swir1="B11.tif")
 
 ## Transforms and general-purpose tools
 
+```{code-block} python
+:class: gf-in
+
+six = [b[name] for name in ["blue", "green", "red", "nir", "swir16", "swir22"]]
+
+tct = client.indices.tct(*six, sensor="sentinel2", output="tct.tif")
+pca = client.indices.pca(inputs=six[:4], n_components=3, output="pca.tif")
+texture = client.indices.texture(input=b["nir"], window=5, features=["contrast", "homogeneity"], output="texture.tif")
+albedo = client.indices.albedo(inputs=six, sensor="sentinel2", output="albedo.tif")
+
+for name, result in {"tct": tct, "pca": pca, "texture": texture, "albedo": albedo}.items():
+    with rasterio.open(result.output_path) as src:
+        print(f"{name:8} {src.count} band(s), {src.width} x {src.height} pixels")
+```
+
+```{code-block} text
+:class: gf-print
+
+tct      3 band(s), 344 x 504 pixels
+pca      3 band(s), 344 x 504 pixels
+texture  2 band(s), 344 x 504 pixels
+albedo   1 band(s), 344 x 504 pixels
+```
+
+Land surface temperature needs a Landsat thermal band:
+
 ```python
-tct = client.indices.tct(blue, green, red, nir, swir1, swir2, sensor="sentinel2")
-pca_result = client.indices.pca(inputs=[b02, b03, b04, b08], n_components=3)
-texture = client.indices.texture(input="B08.tif", window=5, features=["contrast", "homogeneity"])
 lst = client.indices.lst(thermal="B10.tif", emissivity=0.97, sensor="landsat8")
-albedo = client.indices.albedo(inputs=[b02, b03, b04, b08, b11, b12], sensor="sentinel2")
 ```
 
 | Method | What it's for | Real basis |
@@ -406,12 +695,22 @@ See [Spectral Indices](spectral-indices.md)'s full method reference
 
 ### General-purpose escape hatches
 
-```python
+```{code-block} python
+:class: gf-in
+
 custom = client.indices.band_math(
-    inputs=[red_path, nir_path],
+    inputs=[b["red"], b["nir"]],
     expression="(B[1] - B[0]) / (B[1] + B[0] + 1e-6)",
+    output="custom.tif",
 )
-stacked = client.indices.stack(inputs=[b02, b03, b04, b08])   # multi-band GeoTIFF
+stacked = client.indices.stack(inputs=six[:4], output="stacked.tif")   # multi-band GeoTIFF
+custom.success, stacked.success
+```
+
+```{code-block} text
+:class: gf-out
+
+(True, True)
 ```
 
 `band_math()` lets you compute anything not already covered — `B[0]`,
@@ -439,9 +738,23 @@ that gives no hint what actually went wrong.
 one full-array read/write, and writes a properly tiled, BigTIFF-safe
 output:
 
-```python
-ndvi = client.indices.ndvi(red="huge_drone_band.tif", nir="huge_drone_band2.tif",
-                            chunked=True, tile_size=1024)
+```{code-block} python
+:class: gf-in
+
+ndvi_tiled = client.indices.ndvi(
+    red=b["red"], nir=b["nir"], chunked=True, tile_size=256, output="ndvi_tiled.tif",
+)
+
+# The result is the same as without tiles
+with rasterio.open("ndvi.tif") as one, rasterio.open("ndvi_tiled.tif") as other:
+    largest = abs(one.read(1, masked=True) - other.read(1, masked=True)).max()
+print("largest difference:", largest)
+```
+
+```{code-block} text
+:class: gf-print
+
+largest difference: 0.0
 ```
 
 - **Default is `chunked="auto"`**, not always-on. On every call, this
@@ -479,10 +792,10 @@ Combine chunking with the auto-detection above for the common
 drone workflow — one large merged image, one method call, no manual
 band splitting and no memory blowup:
 
-```python
-ndre = client.indices.ndre(rededge="huge_drone_orthomosaic.tif",
-                            nir="huge_drone_orthomosaic.tif",
-                            chunked=True)
+```{code-block} python
+:class: gf-in
+
+ndre = client.indices.ndre(rededge="merged.tif", nir="merged.tif", chunked=True, output="ndre.tif")
 ```
 
 **Currently supported**: `ndvi`, `ndre`, `evi`, `savi`, `ndwi`,
@@ -584,15 +897,48 @@ individual command — e.g. `pygeofetch index evi --help`.
 
 ## The standalone, `spyndex`-backed `SpectralIndex`
 
-```python
+```{code-block} python
+:class: gf-in
+
 from pygeofetch.processor.indices import SpectralIndex
 
-si = SpectralIndex()
-ndvi = si.compute("NDVI", RED=red_array, NIR=nir_array)          # in-memory arrays
-ndvi = si.from_files("NDVI", red="B04.tif", nir="B08.tif", output="ndvi.tif")  # files, like client.indices
+with rasterio.open(b["red"]) as red, rasterio.open(b["nir"]) as nir:
+    red_array, nir_array = red.read(1).astype("float32"), nir.read(1).astype("float32")
 
-si.available()   # -> list of all available index names
-si.info("NDVI")   # -> formula, required bands, valid range
+si = SpectralIndex()
+ndvi_array = si.compute("NDVI", RED=red_array, NIR=nir_array)                     # in-memory arrays
+si.from_files("NDVI", red=b["red"], nir=b["nir"], output="ndvi_si.tif")           # files, like client.indices
+ndvi_array.shape, float(ndvi_array.max())
+```
+
+```{code-block} text
+:class: gf-out
+
+((504, 344), 0.9529518485069275)
+```
+
+```{code-block} python
+:class: gf-in
+
+si.available()[:12]
+```
+
+```{code-block} text
+:class: gf-out
+
+['AKP', 'ALT', 'AMP', 'ARVI', 'BSI', 'CRI1', 'EVI', 'FEI', 'FOX', 'GNDVI', 'GOS', 'MNDWI']
+```
+
+```{code-block} python
+:class: gf-in
+
+si.info("NDVI")
+```
+
+```{code-block} text
+:class: gf-out
+
+{'name': 'NDVI', 'formula': 'built-in', 'bands': [], 'domain': 'general'}
 ```
 
 Without `spyndex` installed, **23** built-in formulae work: 17 general indices (`NDVI`, `EVI`,
@@ -642,9 +988,19 @@ Sentinel-2 data raises a clear error naming exactly which band is
 missing, rather than silently computing something wrong with a
 substituted band:
 
-```python
-si.compute("GOS", RED=red_array)
-# ValueError: Missing band for index GOS: 'SWIR4'. Provided: ['RED']. GOS needs: SWIR4, RED
+```{code-block} python
+:class: gf-in
+
+try:
+    si.compute("GOS", RED=red_array)
+except ValueError as error:
+    print(error)
+```
+
+```{code-block} text
+:class: gf-print
+
+Missing band for index GOS: 'SWIR4'. Provided: ['RED']. GOS needs: SWIR4, RED
 ```
 
 `si.info("AKP")` returns the formula, required bands, and a

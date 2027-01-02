@@ -153,27 +153,122 @@ Element84, AWS Earth.
 
 ## Python API
 
-```python
+```{code-block} python
+:class: gf-in
+
 from pygeofetch import PyGeoFetch
 from pygeofetch.models import SearchQuery
 
-pf = PyGeoFetch()
+client = PyGeoFetch(log_level="WARNING")
+```
 
-results = pf.search(
-    SearchQuery(
-        bbox=(-74.1, 40.6, -73.7, 40.9),   # tuple is fine — coerced to BoundingBox
-        start_date="2024-01-01",
-        end_date="2024-06-01",
-        cloud_cover_max=20,
-        max_results=50,
-        sort_by="cloud_cover",
-        sort_ascending=True,     # bool, not a "asc"/"desc" string
-    ),
-    providers=["usgs", "copernicus", "planetary_computer", "aws_earth"],
+Search one or more providers. The ones used here need no account.
+
+```{code-block} python
+:class: gf-in
+
+query = SearchQuery(
+    bbox=(-73.985, 40.760, -73.945, 40.805),   # min lon, min lat, max lon, max lat
+    start_date="2024-05-01",
+    end_date="2024-06-30",
+    cloud_cover_max=20,
+    satellites=["Sentinel-2"],
+    max_results=50,
 )
+scenes = client.search(query, providers=["element84"])
+```
 
-for r in results[:3]:
-    print(r.id, r.datetime, r.cloud_cover)
+```{code-block} text
+:class: gf-print
+
+┌ SEARCH PARAMETERS ───────────────────────────────────────────────────────┐
+│ Providers  : element84                                                   │
+│ BBox       : [-73.985, 40.760, -73.945, 40.805]                          │
+│ Date range : 2024-05-01  →  2024-06-30                                   │
+│ Cloud max  : 20.0%                                                       │
+│ Product    : any                                                         │
+└──────────────────────────────────────────────────────────────────────────┘
+  ✓  element84                       24 scenes   0.8s
+┌────────────────────────────────────────────┬────────────┬────────────────┬────────┬─────────┬──────────────┬─────────────┬───────┬───────┬──────────────────────┐
+│                  SCENE ID                  │    DATE    │   SATELLITE    │ CLOUD  │ PRODUCT │ POLARISATION │    PASS     │ ORBIT │ SCORE │       PROVIDER       │
+├────────────────────────────────────────────┼────────────┼────────────────┼────────┼─────────┼──────────────┼─────────────┼───────┼───────┼──────────────────────┤
+│ S2B_18TWL_20240524_0_L2A                   │ 2024-05-24 │ sentinel-2b    │ 0%     │ —       │ —            │ —           │ —     │ 0.80  │ element84            │
+│ S2A_18TWL_20240628_0_L2A                   │ 2024-06-28 │ sentinel-2a    │ 3%     │ —       │ —            │ —           │ —     │ 0.79  │ element84            │
+│ S2A_18TWL_20240618_0_L2A                   │ 2024-06-18 │ sentinel-2a    │ 5%     │ —       │ —            │ —           │ —     │ 0.78  │ element84            │
+│ S2A_18TWL_20240615_0_L2A                   │ 2024-06-15 │ sentinel-2a    │ 16%    │ —       │ —            │ —           │ —     │ 0.73  │ element84            │
+└────────────────────────────────────────────┴────────────┴────────────────┴────────┴─────────┴──────────────┴─────────────┴───────┴───────┴──────────────────────┘
+  4 scenes found  ·  0.8s
+```
+
+The result is a list, ordered by score. Sort it in Python when you want another order:
+
+```{code-block} python
+:class: gf-in
+
+for scene in sorted(scenes, key=lambda s: s.datetime):
+    print(scene.datetime.date(), scene.id, f"{scene.cloud_cover:.1f} %")
+```
+
+```{code-block} text
+:class: gf-print
+
+2024-05-24 S2B_18TWL_20240524_0_L2A 0.4 %
+2024-06-15 S2A_18TWL_20240615_0_L2A 16.4 %
+2024-06-18 S2A_18TWL_20240618_0_L2A 4.7 %
+2024-06-28 S2A_18TWL_20240628_0_L2A 3.0 %
+```
+
+Each scene lists the files the provider offers for it:
+
+```{code-block} python
+:class: gf-in
+
+sorted(scenes[0].assets)[:8]
+```
+
+```{code-block} text
+:class: gf-out
+
+['aot', 'aot-jp2', 'blue', 'blue-jp2', 'coastal', 'coastal-jp2', 'granule_metadata', 'green']
+```
+
+Radar scenes work the same way. This finds Sentinel-1 SLC scenes of one track at the Alaska Satellite Facility:
+
+```{code-block} python
+:class: gf-in
+
+slc = client.search(
+    SearchQuery(
+        bbox=(-73.985, 40.760, -73.945, 40.805),
+        start_date="2024-06-01",
+        end_date="2024-06-30",
+        satellites=["Sentinel-1"],
+        product_type="SLC",
+        relative_orbit=33,
+    ),
+    providers=["alaska_satellite_facility"],
+)
+```
+
+```{code-block} text
+:class: gf-print
+
+┌ SEARCH PARAMETERS ───────────────────────────────────────────────────────┐
+│ Providers  : alaska_satellite_facility                                   │
+│ BBox       : [-73.985, 40.760, -73.945, 40.805]                          │
+│ Date range : 2024-06-01  →  2024-06-30                                   │
+│ Cloud max  : 100%                                                        │
+│ Product    : SLC                                                         │
+└──────────────────────────────────────────────────────────────────────────┘
+  ✓  alaska_satellite_facility        3 scenes   0.6s
+┌────────────────────────────────────────────┬────────────┬────────────────┬────────┬─────────┬──────────────┬─────────────┬───────┬───────┬──────────────────────┐
+│                  SCENE ID                  │    DATE    │   SATELLITE    │ CLOUD  │ PRODUCT │ POLARISATION │    PASS     │ ORBIT │ SCORE │       PROVIDER       │
+├────────────────────────────────────────────┼────────────┼────────────────┼────────┼─────────┼──────────────┼─────────────┼───────┼───────┼──────────────────────┤
+│ S1A_IW_SLC__1SDV_20240628T225130_20240628… │ 2024-06-28 │ Sentinel-1A    │ —      │ SLC     │ VV+VH        │ ascending   │ 33    │ 0.50  │ alaska_satellite_fa… │
+│ S1A_IW_SLC__1SDV_20240616T225130_20240616… │ 2024-06-16 │ Sentinel-1A    │ —      │ SLC     │ VV+VH        │ ascending   │ 33    │ 0.50  │ alaska_satellite_fa… │
+│ S1A_IW_SLC__1SDV_20240604T225131_20240604… │ 2024-06-04 │ Sentinel-1A    │ —      │ SLC     │ VV+VH        │ ascending   │ 33    │ 0.50  │ alaska_satellite_fa… │
+└────────────────────────────────────────────┴────────────┴────────────────┴────────┴─────────┴──────────────┴─────────────┴───────┴───────┴──────────────────────┘
+  3 scenes found  ·  0.6s
 ```
 
 Full `SearchQuery` field reference: [Python API Reference](../reference/python-api.md).
