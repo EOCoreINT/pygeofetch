@@ -51,35 +51,137 @@ ls -la ./data/
 A Sentinel-2 scene, on disk, ready to open in QGIS or load with
 rasterio.
 
-## The same thing in Python
+## In Python
 
-If you'd rather script this than use the CLI, here's the exact same
-five minutes as Python:
+The same idea in Python, step by step. This example goes one step further and ends with a vegetation map of Central Park,
+New York. It uses `element84`, which needs no account. Every output below comes from a real run.
+The last steps also need two common packages: `pip install rasterio matplotlib`.
 
-```python
+Start the client. `log_level="WARNING"` hides the routine messages.
+
+```{code-block} python
+:class: gf-in
+
 from pygeofetch import PyGeoFetch
 from pygeofetch.models import SearchQuery
 
-client = PyGeoFetch()
-
-results = client.search(
-    SearchQuery(
-        bbox=(-74.1, 40.6, -73.7, 40.9),
-        start_date="2024-01-01",
-        end_date="2024-03-01",
-        cloud_cover_max=10,
-    ),
-    providers=["aws_earth"],
-)
-
-print(f"Found {len(results)} scenes")
-
-downloaded = client.download(results[:1], destination="./data")
-print(downloaded[0].output_path)
+client = PyGeoFetch(log_level="WARNING")
 ```
 
-No credentials, no `auth add` step needed — `aws_earth` is a real,
-free, no-account provider, same as the CLI example above.
+Search for clear Sentinel-2 scenes in May and June 2024. The best ones come first.
+
+```{code-block} python
+:class: gf-in
+
+area = (-73.985, 40.760, -73.945, 40.805)
+
+scenes = client.search(
+    SearchQuery(
+        bbox=area,
+        start_date="2024-05-01",
+        end_date="2024-06-30",
+        cloud_cover_max=10,
+        satellites=["Sentinel-2"],
+    ),
+    providers=["element84"],
+)
+```
+
+```{code-block} text
+:class: gf-print
+
+┌ SEARCH PARAMETERS ───────────────────────────────────────────────────────┐
+│ Providers  : element84                                                   │
+│ BBox       : [-73.985, 40.760, -73.945, 40.805]                          │
+│ Date range : 2024-05-01  →  2024-06-30                                   │
+│ Cloud max  : 10.0%                                                       │
+│ Product    : any                                                         │
+└──────────────────────────────────────────────────────────────────────────┘
+  ✓  element84                       24 scenes   1.1s
+┌────────────────────────────────────────────┬────────────┬────────────────┬────────┬─────────┬──────────────┬─────────────┬───────┬───────┬──────────────────────┐
+│                  SCENE ID                  │    DATE    │   SATELLITE    │ CLOUD  │ PRODUCT │ POLARISATION │    PASS     │ ORBIT │ SCORE │       PROVIDER       │
+├────────────────────────────────────────────┼────────────┼────────────────┼────────┼─────────┼──────────────┼─────────────┼───────┼───────┼──────────────────────┤
+│ S2B_18TWL_20240524_0_L2A                   │ 2024-05-24 │ sentinel-2b    │ 0%     │ —       │ —            │ —           │ —     │ 0.80  │ element84            │
+│ S2A_18TWL_20240628_0_L2A                   │ 2024-06-28 │ sentinel-2a    │ 3%     │ —       │ —            │ —           │ —     │ 0.79  │ element84            │
+│ S2A_18TWL_20240618_0_L2A                   │ 2024-06-18 │ sentinel-2a    │ 5%     │ —       │ —            │ —           │ —     │ 0.78  │ element84            │
+└────────────────────────────────────────────┴────────────┴────────────────┴────────┴─────────┴──────────────┴─────────────┴───────┴───────┴──────────────────────┘
+  3 scenes found  ·  1.1s
+```
+
+The archive returned 24 scenes, and 3 of them are under the 10 % cloud limit. The result is a normal Python list. Look at
+the first scene:
+
+```{code-block} python
+:class: gf-in
+
+best = scenes[0]
+best.id, best.datetime.date(), best.cloud_cover
+```
+
+```{code-block} text
+:class: gf-out
+
+('S2B_18TWL_20240524_0_L2A', datetime.date(2024, 5, 24), 0.365695)
+```
+
+Read only the red and near infrared bands, and only inside the area. This saves downloading the whole scene.
+
+```{code-block} python
+:class: gf-in
+
+files = client.stream(best, bbox=area, destination="data", bands=["red", "nir"])[0]
+for path in files.output_paths:
+    print(path.name, f"{path.stat().st_size / 1024:.0f} KB")
+```
+
+```{code-block} text
+:class: gf-print
+
+S2B_18TWL_20240524_0_L2A_red.tif 272 KB
+S2B_18TWL_20240524_0_L2A_nir.tif 292 KB
+```
+
+Compute the vegetation index (NDVI):
+
+```{code-block} python
+:class: gf-in
+
+red, nir = files.output_paths
+ndvi = client.indices.ndvi(red=red, nir=nir, output="ndvi.tif")
+ndvi.success, ndvi.output_path
+```
+
+```{code-block} text
+:class: gf-out
+
+(True, PosixPath('ndvi.tif'))
+```
+
+Draw it. Central Park stands out in green between the streets of Manhattan.
+
+```{code-block} python
+:class: gf-in
+
+import matplotlib.pyplot as plt
+import rasterio
+
+with rasterio.open("ndvi.tif") as src:
+    image = src.read(1, masked=True)
+
+plt.figure(figsize=(6, 6))
+plt.imshow(image, cmap="RdYlGn", vmin=-0.2, vmax=0.9)
+plt.colorbar(label="NDVI", shrink=0.8)
+plt.axis("off");
+```
+
+```{image} /_static/img/examples/quickstart-6.png
+:class: gf-shot
+:alt: Figure drawn by example 6
+```
+
+To get the original files of a whole scene instead, use
+`client.download(scenes[:1], destination="data")`. See [Downloading](../data-access/download.md) and
+[Streaming](../data-access/streaming.md).
 
 ## What's next
 

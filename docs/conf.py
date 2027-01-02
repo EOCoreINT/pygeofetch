@@ -35,6 +35,9 @@ myst_enable_extensions = [
     "fieldlist",
 ]
 
+# Copy buttons on code, not on the output of the notebook-style examples
+copybutton_selector = "div:not(.gf-out):not(.gf-print) > div.highlight > pre"
+
 # Auto-generate slugged anchors for headings up to h4, so in-page and
 # cross-page links like `page.md#some-heading` resolve.
 myst_heading_anchors = 4
