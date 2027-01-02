@@ -12,6 +12,8 @@ pygeofetch doctor
 
 :::{figure} /_static/img/overview.webp
 :alt: Data archives on the left feed pygeofetch, which is used from Python or the command line to search, check, download, process and plot satellite data.
+
+The organisations shown are data providers that pygeofetch gets data from. Their names and logos belong to them and are used only to identify the source. pygeofetch is an independent project and is not affiliated with or endorsed by any of them.
 :::
 
 ## Overview
