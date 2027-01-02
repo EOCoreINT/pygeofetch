@@ -109,8 +109,8 @@ html_theme_options = {
     "max_navbar_depth": 2,
     "navbar_persistent": [],  # search is already in the sidebar
     "logo": {
-        "image_light": "_static/img/logo-light.svg",
-        "image_dark": "_static/img/logo-dark.svg",
+        "image_light": "_static/img/pygeofetch-light.png",
+        "image_dark": "_static/img/pygeofetch-dark.png",
         "alt_text": "pygeofetch documentation home",
     },
     "article_header_end": ["article-header-buttons.html", "lang-switch.html"],
