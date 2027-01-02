@@ -24,22 +24,6 @@
 [![Open issues](https://img.shields.io/github/issues/EOCoreINT/pygeofetch)](https://github.com/EOCoreINT/pygeofetch/issues)
 [![PRs welcome](https://img.shields.io/badge/PRs-welcome-brightgreen)](https://github.com/EOCoreINT/pygeofetch/blob/main/CONTRIBUTING.md)
 
-**Sensors**
-
-[![Sentinel-1](https://img.shields.io/badge/Sentinel--1-0f766e)](https://pygeofetch.readthedocs.io/en/latest/data-access/providers.html)
-[![NISAR](https://img.shields.io/badge/NISAR-0f766e)](https://pygeofetch.readthedocs.io/en/latest/data-access/providers.html)
-[![ALOS](https://img.shields.io/badge/ALOS-0f766e)](https://pygeofetch.readthedocs.io/en/latest/data-access/providers.html)
-[![Sentinel-2](https://img.shields.io/badge/Sentinel--2-1d4ed8)](https://pygeofetch.readthedocs.io/en/latest/data-access/providers.html)
-[![Sentinel-3](https://img.shields.io/badge/Sentinel--3-1d4ed8)](https://pygeofetch.readthedocs.io/en/latest/data-access/providers.html)
-[![Landsat](https://img.shields.io/badge/Landsat-1d4ed8)](https://pygeofetch.readthedocs.io/en/latest/data-access/providers.html)
-[![MODIS](https://img.shields.io/badge/MODIS-1d4ed8)](https://pygeofetch.readthedocs.io/en/latest/data-access/providers.html)
-[![CBERS](https://img.shields.io/badge/CBERS-1d4ed8)](https://pygeofetch.readthedocs.io/en/latest/data-access/providers.html)
-[![GOES](https://img.shields.io/badge/GOES-1d4ed8)](https://pygeofetch.readthedocs.io/en/latest/data-access/providers.html)
-[![PlanetScope](https://img.shields.io/badge/PlanetScope-b45309)](https://pygeofetch.readthedocs.io/en/latest/data-access/providers.html)
-[![WorldView](https://img.shields.io/badge/WorldView-b45309)](https://pygeofetch.readthedocs.io/en/latest/data-access/providers.html)
-[![Pleiades](https://img.shields.io/badge/Pleiades-b45309)](https://pygeofetch.readthedocs.io/en/latest/data-access/providers.html)
-[![SPOT](https://img.shields.io/badge/SPOT-b45309)](https://pygeofetch.readthedocs.io/en/latest/data-access/providers.html)
-
 [Installation](#installation) · [Quick start](#quick-start) · [Case studies](#case-studies) · [Providers](#providers) · [Documentation](https://pygeofetch.readthedocs.io/en/latest/)
 
 </div>
