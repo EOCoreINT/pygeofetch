@@ -19,6 +19,7 @@ import json
 import tarfile
 import tempfile
 import zipfile
+import zlib
 from pathlib import Path
 from typing import TYPE_CHECKING, Any
 
@@ -91,7 +92,8 @@ def safe_extract(
         List of extracted file paths.
 
     Raises:
-        ValueError: If archive format is unsupported or path traversal detected.
+        ValueError: If the format is unsupported, the archive is damaged, or a
+            member would be written outside the destination.
     """
     destination.mkdir(parents=True, exist_ok=True)
     extracted: list[Path] = []
@@ -114,43 +116,56 @@ def safe_extract(
         ".bz2",
         ".xz",
     ) or name_lower.endswith((".tar.gz", ".tar.bz2", ".tar.xz"))
-    if is_tar:
-        with tarfile.open(archive_path) as tar:
-            members = tar.getmembers()
-            for member in members:
-                target = destination / member.name
-                if not is_safe_path(destination, target):
-                    msg = f"Path traversal detected in archive: {member.name}"
-                    raise ValueError(msg)
-                if member.issym() or member.islnk():
-                    link_target = (
-                        (target.parent / member.linkname)
-                        if member.issym()
-                        else (destination / member.linkname)
-                    )
-                    if not is_safe_path(destination, link_target):
-                        msg = (
-                            f"Path traversal detected in archive link: "
-                            f"{member.name} -> {member.linkname}"
-                        )
+    try:
+        if is_tar:
+            with tarfile.open(archive_path) as tar:
+                members = tar.getmembers()
+                for member in members:
+                    target = destination / member.name
+                    if not is_safe_path(destination, target):
+                        msg = f"Path traversal detected in archive: {member.name}"
                         raise ValueError(msg)
-            tar.extractall(destination)
-            extracted = [destination / m.name for m in members if m.isfile()]
-    elif suffix == ".zip":
-        with zipfile.ZipFile(archive_path) as zf:
-            infos = zf.infolist()
-            for info in infos:
-                target = destination / info.filename
-                if not is_safe_path(destination, target):
-                    msg = f"Path traversal detected in archive: {info.filename}"
-                    raise ValueError(msg)
-            zf.extractall(destination)
-            extracted = [
-                destination / info.filename for info in infos if not info.is_dir()
-            ]
-    else:
-        msg = f"Unsupported archive format: {archive_path.suffix}"
-        raise ValueError(msg)
+                    if member.issym() or member.islnk():
+                        link_target = (
+                            (target.parent / member.linkname)
+                            if member.issym()
+                            else (destination / member.linkname)
+                        )
+                        if not is_safe_path(destination, link_target):
+                            msg = (
+                                f"Path traversal detected in archive link: "
+                                f"{member.name} -> {member.linkname}"
+                            )
+                            raise ValueError(msg)
+                if hasattr(tarfile, "data_filter"):
+                    # Checks each member against what is already on disk, so a chain of
+                    # links cannot lead outside the folder.
+                    tar.extractall(destination, filter="data")
+                elif any(m.issym() or m.islnk() for m in members):
+                    raise ValueError(
+                        "This archive contains links, which this Python version cannot "
+                        "extract safely. Update Python and try again."
+                    )
+                else:
+                    tar.extractall(destination)
+                extracted = [destination / m.name for m in members if m.isfile()]
+        elif suffix == ".zip":
+            with zipfile.ZipFile(archive_path) as zf:
+                infos = zf.infolist()
+                for info in infos:
+                    target = destination / info.filename
+                    if not is_safe_path(destination, target):
+                        msg = f"Path traversal detected in archive: {info.filename}"
+                        raise ValueError(msg)
+                zf.extractall(destination)
+                extracted = [
+                    destination / info.filename for info in infos if not info.is_dir()
+                ]
+        else:
+            msg = f"Unsupported archive format: {archive_path.suffix}"
+            raise ValueError(msg)
+    except (tarfile.TarError, zipfile.BadZipFile, zlib.error, EOFError) as exc:
+        raise ValueError(f"Cannot extract {archive_path.name}: {exc}") from exc
 
     if remove_archive:
         archive_path.unlink(missing_ok=True)

@@ -144,7 +144,7 @@ Describes what to search for. Every field is optional. Without an area (`bbox`, 
 | `bands` | `list[str] \| None` | Default: all data assets. |
 | `post_process` | `list[PostProcessAction]` | **Must** be `PostProcessAction` objects — a plain string list raises a `ValidationError`. See below. |
 | `overwrite` | `bool` | Default `False` (skip existing). |
-| `extract_archives` | `bool` | Not used by any code. Extract archives with the `unzip` [post-processing action](../data-access/download.md#archives). |
+| `extract_archives` | `bool` | Default `False`. `True` extracts `.zip` and tar archives after the download and keeps the original. See [Archives](../data-access/download.md#archives). |
 | `retry_strategy` | `str` | Default `"exponential_jitter"`. |
 | `chunk_size_mb` | `float` | Default `16.0`. |
 | `max_file_size_gb` | `float \| None` | Optional size cap. |

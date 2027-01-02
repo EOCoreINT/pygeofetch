@@ -89,8 +89,9 @@ options = DownloadOptions(post_process=[PostProcessAction(action="unzip")])
 ```
 
 :::{note}
-`DownloadOptions.extract_archives` exists as a field but is not read by any code, so
-setting it has no effect. Use the `unzip` action.
+In Python, `DownloadOptions(extract_archives=True)` does the same. It is off by default. Both keep
+the original archive. A damaged archive, or one that would write outside the destination folder, is
+refused. With `extract_archives`, the download is then reported as failed.
 :::
 
 ## Resuming

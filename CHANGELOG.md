@@ -42,6 +42,10 @@ bullet points.
 - `client.search(query)` without `providers` returned an empty list. It now
   searches `query.providers`, or every free provider and those with stored
   credentials. The command line does the same without `--providers`.
+- `DownloadOptions.extract_archives` now works (#60). `True` extracts `.zip` and
+  tar archives after the download and keeps the original. The default is now
+  `False`, so archives stay as they are unless you ask.
+- Archive extraction refuses tar links that lead outside the destination folder.
 
 ## [2.7.4.5] — 2026-12-29
 

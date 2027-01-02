@@ -9,7 +9,6 @@ one is fixed, remove it here and note it in the [changelog](../project/changelog
 | SAR | [Backends are not wired in](#sar-backends-are-not-wired-in) | `SARProcessor(backend=...)` raises `TypeError` |
 | Configuration | [Legacy settings without runtime consumers](#settings-layer-is-not-applied-at-runtime) | Some historical fields are unsupported |
 | Search | [Hidden search errors](#some-providers-hide-search-errors) | `abort` and `retry` do not see some ASF and Copernicus failures |
-| Download | [`extract_archives` and archives](#archives-are-not-extracted-by-extract-archives) | Option has no effect |
 | Install | [Undeclared dependencies](#undeclared-dependencies) | `import pygeofetch` fails after `pip install pygeofetch` 2.7.3.8 (needs shapely); fixed in 2.7.4.4 |
 | Providers | [Registered but unusable](#registered-but-unusable-providers) | Two providers cannot return data |
 
@@ -45,13 +44,6 @@ empty or partial list instead of raising it. `--on-provider-failure abort` and `
 see these failures.
 
 **Workaround.** Check the log when a search with these providers returns fewer scenes than expected.
-
-(archives-are-not-extracted-by-extract-archives)=
-## Archives are not extracted by `extract_archives`
-
-`DownloadOptions.extract_archives` is declared (default `True`) but no code reads it. Copernicus
-delivers `.SAFE.zip` and USGS delivers `.tar`; neither is extracted unless you add the `unzip`
-post-processing action. See [Downloading](../data-access/download.md#archives).
 
 (checksum-verification-is-advisory)=
 ## Checksums are available from two providers only

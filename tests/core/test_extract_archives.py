@@ -179,3 +179,32 @@ def test_safe_extract_tar_refuses_escaping_symlink(tmp_path):
 
     with pytest.raises(ValueError, match="traversal"):
         safe_extract(tar_path, tmp_path / "out")
+
+
+def test_safe_extract_tar_refuses_a_chain_of_links(tmp_path):
+    """Each link looks safe by its name, but together they lead outside."""
+    tar_path = tmp_path / "chain.tar"
+    with tarfile.open(tar_path, "w") as tf:
+        for name in ("d", "d/e"):
+            info = tarfile.TarInfo(name)
+            info.type, info.mode = tarfile.DIRTYPE, 0o755
+            tf.addfile(info)
+        for name, target in (("d/e/s", "../.."), ("d/e/s/l", "..")):
+            info = tarfile.TarInfo(name)
+            info.type, info.linkname = tarfile.SYMTYPE, target
+            tf.addfile(info)
+        info = tarfile.TarInfo("d/e/s/l/evil.txt")
+        info.size = 4
+        tf.addfile(info, io.BytesIO(b"evil"))
+
+    with pytest.raises(ValueError):
+        safe_extract(tar_path, tmp_path / "a" / "out")
+    assert not (tmp_path / "a" / "evil.txt").exists()
+
+
+@pytest.mark.parametrize("name", ["bad.zip", "bad.tar", "bad.tar.gz"])
+def test_safe_extract_reports_a_damaged_archive(tmp_path, name):
+    path = tmp_path / name
+    path.write_bytes(b"this is not an archive")
+    with pytest.raises(ValueError, match="Cannot extract"):
+        safe_extract(path, tmp_path / "out")
