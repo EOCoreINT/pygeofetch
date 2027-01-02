@@ -20,6 +20,13 @@ Calibration, speckle, terrain correction and flood mapping.
 Interferograms, unwrapping and displacement time series.
 :::
 
+:::{grid-item-card} {octicon}`cpu;1.1em` Unwrapping with the pyunwrap model
+:link: learned-unwrapping
+:link-type: doc
+
+A trained network for noisy phase, downloaded from Hugging Face.
+:::
+
 :::{grid-item-card} {octicon}`mortar-board;1.1em` Worked example: Portuguese Bend landslide
 :link: insar-palos-verdes-tutorial
 :link-type: doc
@@ -47,6 +54,7 @@ Four modules that build on the InSAR and optical chains.
 
 sar
 insar
+learned-unwrapping
 insar-palos-verdes-tutorial
 optical-offset-tracking
 advanced-modules
