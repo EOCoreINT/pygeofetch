@@ -1,6 +1,11 @@
 <div align="center">
 
-# pygeofetch
+<h1>
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="https://raw.githubusercontent.com/EOCoreINT/pygeofetch/main/docs/_static/img/pygeofetch-dark.png">
+    <img src="https://raw.githubusercontent.com/EOCoreINT/pygeofetch/main/docs/_static/img/pygeofetch-light.png" width="460" alt="pygeofetch: geospatial data library">
+  </picture>
+</h1>
 
 **Search, check, download and process satellite data from many providers, with one Python API and one command line.**
 
