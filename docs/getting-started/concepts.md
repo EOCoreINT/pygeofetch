@@ -4,7 +4,7 @@ A short tour of the ideas the rest of the documentation assumes.
 
 ## The big picture
 
-```{image} ../_static/img/concepts-flow.svg
+```{image} ../_static/img/concepts-flow.webp
 :alt: You send a SearchQuery to the PyGeoFetch client, which searches, downloads or streams through 22 provider adapters and returns SatelliteData records and files.
 :class: gf-flow
 :width: 100%
