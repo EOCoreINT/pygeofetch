@@ -32,10 +32,10 @@ The chain has several stages and pygeofetch implements them in Python. Scenes of
 
 Interferometry only works where the surface stays coherent between acquisitions. Vegetated, wet or rapidly changing ground decorrelates and no processing can recover a signal from it, and surfaces that move more than a fraction of a wavelength between neighbouring pixels cannot be unwrapped. Always look at coherence first, as in the example below, and use the [optical offset tracking](optical-offset-tracking.md) tools where InSAR cannot work.
 
-:::{figure} /_static/img/buertai_coherence.png
-:alt: Coherence image over Bu'ertai showing mostly low coherence
+:::{figure} /_static/img/vienna_coherence.webp
+:alt: Coherence map of Vienna with high values over the city and low values over the Vienna Woods and the Danube
 
-<span class="gf-tag real">Real</span> Sentinel-1 coherence over the Bu'ertai coal mine area for 2023-04-22 to 2023-06-21. Most of the scene is between about 0.2 and 0.4, too low for reliable phase measurement, so conventional InSAR covers very little of the area. See the [case studies](../../workflows/case-studies.md).
+<span class="gf-tag real">Real</span> Sentinel-1 coherence over Vienna for 8 to 20 January 2023, computed with pygeofetch and mapped on a 60 m grid. Buildings barely change in 12 days, so the city centre stays near 0.8 and its phase can be used. The forest of the Vienna Woods and the Danube stay near 0.3, where the phase is mostly noise. For a site where coherence is too low almost everywhere, see the Bu'ertai mine in the [case studies](../../workflows/case-studies.md).
 :::
 
 ## The four-step chain

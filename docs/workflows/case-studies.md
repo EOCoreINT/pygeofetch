@@ -137,11 +137,7 @@ slope[~valid] = np.nan                                 # NDVI per year
 
 **What happened.** The case study ran the full chain on real Sentinel-1 data: same-track scene selection, a preflight check on burst synchronisation and baselines, interferogram generation, and an SBAS network. Several interferometric pairs returned zero reliable coverage, and the final network covered only about 0.1 percent of the area of interest. The reason is physical. One interferometric fringe represents about 28 mm of line-of-sight motion at Sentinel-1's wavelength, and phase can only be unwrapped reliably if it changes by less than half a fringe, about 14 mm, between adjacent pixels. Where the surface moves more than that within one revisit, the phase cannot be unwrapped.
 
-:::{figure} /_static/img/buertai_coherence.png
-:alt: Coherence image between two Sentinel-1 acquisitions over Bu'ertai, mostly low values with a few brighter patches
-
-<span class="gf-tag real">Real</span> Interferometric coherence between Sentinel-1 acquisitions on 2023-04-22 and 2023-06-21. Most of the scene has coherence between about 0.2 and 0.4, which is too low for a reliable phase measurement. The few brighter patches are stable surfaces such as built-up areas and bare ground.
-:::
+Coherence tells the same story. Between the Sentinel-1 acquisitions on 2023-04-22 and 2023-06-21, most of the scene had a coherence between about 0.2 and 0.4, which is too low for a reliable phase measurement. Only a few stable surfaces, such as built-up areas and bare ground, stood out. The [coherence map of Vienna](../processing/sar-insar/insar.md#overview) shows what a suitable site looks like.
 
 This is the value of reporting the failure instead of hiding it. pygeofetch's [optical offset tracking](../processing/sar-insar/optical-offset-tracking.md) measures displacement from pairs of optical images, where large movements remain measurable, and the [InSAR and optical fusion](../processing/multisensor.md) pipeline uses each source where it is reliable. The [Portuguese Bend landslide](#portuguese-bend-landslide-sentinel-1-and-nisar-palos-verdes-2026) above shows a way through for fast slopes: where a 12-day C-band pair cannot keep up, NISAR's L-band can.
 
