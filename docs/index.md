@@ -42,73 +42,81 @@ pygeofetch index ndvi --red data/<red-band>.tif --nir data/<nir-band>.tif --outp
 
 The [Quick start](getting-started/quickstart.md) walks through the same steps with explanations, and the [case studies](workflows/case-studies.md) show complete analyses with their results.
 
-::::{grid} 1 1 2 3
+::::{grid} 1 2 2 3
 :gutter: 3
+:class-container: gf-cards
 
-:::{grid-item-card} Get started
+:::{grid-item-card} {octicon}`rocket;1.1em` Get started
 :link: getting-started/quickstart
 :link-type: doc
 
 Install, run a first search and download a scene in five minutes, with no account.
 :::
 
-:::{grid-item-card} Find and download data
+:::{grid-item-card} {octicon}`search;1.1em` Find and download data
 :link: data-access/search
 :link-type: doc
 
 Federated search across providers, authenticated downloads, resume, checksums and caching.
 :::
 
-:::{grid-item-card} Analyse an area without downloading scenes
+:::{grid-item-card} {octicon}`broadcast;1.1em` Analyse an area without downloading scenes
 :link: data-access/streaming
 :link-type: doc
 
 Read only your area of interest from Cloud-Optimized GeoTIFFs over HTTP range requests.
 :::
 
-:::{grid-item-card} Optical processing
+:::{grid-item-card} {octicon}`image;1.1em` Optical processing
 :link: processing/optical/spectral-indices
 :link-type: doc
 
 Spectral indices, classification, terrain, Landsat extraction and time series.
 :::
 
-:::{grid-item-card} SAR and InSAR
+:::{grid-item-card} {octicon}`pulse;1.1em` SAR and InSAR
 :link: processing/sar-insar/insar
 :link-type: doc
 
 Despeckling, calibration, flood mapping and a pure-Python InSAR chain through to SBAS.
 :::
 
-:::{grid-item-card} Multi-sensor pipelines
+:::{grid-item-card} {octicon}`workflow;1.1em` Multi-sensor pipelines
 :link: processing/multisensor
 :link-type: doc
 
 Flood mapping, DEM differencing, vegetation disturbance, terrain-corrected change and InSAR-optical fusion.
 :::
 
-:::{grid-item-card} Command-line reference
+:::{grid-item-card} {octicon}`gear;1.1em` How it works
+:link: how-it-works/index
+:link-type: doc
+
+What happens inside each step, with the equations, assumptions and limits.
+:::
+
+:::{grid-item-card} {octicon}`terminal;1.1em` Command-line reference
 :link: reference/cli
 :link-type: doc
 
 Every command and option, generated from the installed package.
 :::
 
-:::{grid-item-card} Python API guide
+:::{grid-item-card} {octicon}`code;1.1em` Python API guide
 :link: reference/python-api
 :link-type: doc
 
 `PyGeoFetch`, `SearchQuery`, `DownloadOptions`, `DownloadResult`.
 :::
 
-:::{grid-item-card} API reference
+:::{grid-item-card} {octicon}`book;1.1em` API reference
 :link: api/index
 :link-type: doc
 
 Every module, class and function, with its inputs, outputs and source code.
 :::
 
-:::{grid-item-card} Known issues
+:::{grid-item-card} {octicon}`alert;1.1em` Known issues
 :link: reference/known-issues
 :link-type: doc
 
@@ -131,6 +139,7 @@ Documented limitations and behaviours that differ from what you might expect.
 | **Processing** | Compute indices, classify, correct terrain, process SAR and InSAR, and combine sensors. |
 | **Workflows** | Chain steps into YAML pipelines and follow end-to-end examples. |
 | **Visualization** | Plot results and browse footprints on a map. |
+| **How it works** | Read what happens inside: steps, methods, equations and limits. |
 | **Reference** | Look up exact commands, settings, errors and known issues. |
 | **API reference** | See every module, class and function, with its source code. |
 | **Project** | Contribute, read the changelog and see what is planned. |
@@ -146,6 +155,21 @@ processing/sar-insar/index
 processing/multisensor
 visualization/index
 workflows/index
+:::
+
+:::{toctree}
+:hidden:
+:caption: How it works
+
+Overview <how-it-works/index>
+how-it-works/architecture
+how-it-works/search-and-download
+how-it-works/providers
+how-it-works/checks
+how-it-works/insar
+how-it-works/sar
+how-it-works/optical
+how-it-works/reliability
 :::
 
 :::{toctree}

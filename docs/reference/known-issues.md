@@ -13,6 +13,17 @@ one is fixed, remove it here and note it in the [changelog](../project/changelog
 | Install | [Undeclared dependencies](#undeclared-dependencies) | `import pygeofetch` fails after `pip install pygeofetch` 2.7.3.8 (needs shapely); fixed in 2.7.4.4 |
 | Providers | [Registered but unusable](#registered-but-unusable-providers) | Two providers cannot return data |
 
+## A search without provider names returns nothing
+
+`client.search(query)` returns an empty list unless you pass `providers`. A list set only on the query is not used either.
+Name them in the call: `client.search(query, providers=["planetary_computer"])`.
+
+## Time series from more than 64 pairs
+
+`SBASTimeSeries.invert()` can give wrong values when a network has more than 64 pairs, at pixels where some pairs are left
+out for low coherence. `invert_weighted()` can ignore good pairs there and leave such a pixel empty. Pixels that are good in
+every pair are not affected. Use at most 64 pairs in one inversion.
+
 ## SAR backends are not wired in
 
 **Symptom.** `SARProcessor(backend="sarxarray")` raises

@@ -2,10 +2,38 @@
 
 Install pygeofetch, run a first search and learn the ideas the other pages use.
 
-- [Installation](installation.md): pip, conda and the optional extras.
-- [Quick start](quickstart.md): from nothing installed to a file on disk, with no account.
-- [Core concepts](concepts.md): scenes, queries, providers and how they fit together.
-- [Doctor and diagnostics](diagnostics.md): check your installation with `pygeofetch doctor`.
+::::{grid} 1 2 2 3
+:gutter: 3
+:class-container: gf-cards
+
+:::{grid-item-card} {octicon}`download;1.1em` Installation
+:link: installation
+:link-type: doc
+
+Pip, conda and the optional extras.
+:::
+
+:::{grid-item-card} {octicon}`rocket;1.1em` Quick start
+:link: quickstart
+:link-type: doc
+
+From nothing installed to a file on disk, with no account.
+:::
+
+:::{grid-item-card} {octicon}`light-bulb;1.1em` Core concepts
+:link: concepts
+:link-type: doc
+
+Scenes, queries, providers and how they fit together.
+:::
+
+:::{grid-item-card} {octicon}`pulse;1.1em` Doctor and diagnostics
+:link: diagnostics
+:link-type: doc
+
+Check your installation with `pygeofetch doctor`.
+:::
+::::
 
 ```{toctree}
 :hidden:

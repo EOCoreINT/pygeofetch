@@ -109,9 +109,14 @@ and classification in hilly terrain if uncorrected. Needs a DEM
 covering the same AOI (see [Terrain Analysis (DEM / DSM / DTM)](terrain.md) for how to get
 one via `client.search(..., providers=["opentopography"])`).
 
+:::{warning}
+This is a rough approximation. The sun is assumed to be 45° high, and the direction a slope faces is not used. See
+[how it works](../../how-it-works/optical.md#terrain-correction) before relying on it.
+:::
+
 Three methods: `"cosine"` (the simplest, based purely on the
 illumination angle), `"minnaert"` (adds an empirical correction for
-how "shiny vs. matte" the surface is), `"c-correction"` (adds an
+how "shiny vs. matte" the surface is), `"c_correction"` (adds an
 empirical per-band correction term, generally the most accurate of
 the three but needs enough valid pixels to fit that term reliably).
 

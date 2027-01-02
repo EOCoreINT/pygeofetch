@@ -33,3 +33,61 @@ html[data-theme="dark"] .gf-tag.synthetic { background: #3a2f12; color: #f0c35a;
 /* Attributes without a description take one line */
 dl.py > dd:empty { margin: 0; padding: 0; }
 dl.py:has(> dd:empty) { margin-bottom: .6rem; }
+
+/* ---- Fit the screen ------------------------------------------------------- */
+/* Use the full window, as the page list and the contents list have fixed widths. */
+.bd-container__inner, .bd-page-width { max-width: 100%; }
+.bd-main .bd-content { justify-content: space-between; }
+.bd-main .bd-content .bd-article-container { max-width: 84rem; }
+
+/* Headings: one step smaller, and the same weight at every level */
+article.bd-article h1 { font-size: 2.4rem; }
+article.bd-article h2 { font-size: 1.85rem; margin-top: 2.6rem; }
+article.bd-article h3 { font-size: 1.4rem; font-weight: 500; margin-top: 2rem; }
+article.bd-article h4 { font-size: 1.15rem; font-weight: 600; }
+
+/* The contents list on the right wraps instead of scrolling sideways */
+.bd-sidebar-secondary { overflow-x: hidden; }
+.bd-sidebar-secondary .nav-link, .bd-sidebar-secondary .nav-link code { white-space: normal; overflow-wrap: anywhere; }
+
+/* Wide tables and equations scroll inside their own box, never the page */
+article.bd-article .pst-scrollable-table-container { max-width: 100%; overflow-x: auto; }
+article.bd-article div.math { max-width: 100%; overflow-x: auto; overflow-y: hidden; }
+/* Long code names may break across lines (the theme keeps them on one line) */
+article.bd-article :not(pre) > code, article.bd-article :not(pre) > code .pre, article.bd-article em, article.bd-article dt.sig,
+.bd-sidebar-secondary .pre { white-space: normal; overflow-wrap: anywhere; }
+/* ... but not inside tables, which scroll, so short names stay whole */
+article.bd-article td > code .pre, article.bd-article td > p > code .pre { overflow-wrap: break-word; }
+/* The index: one column on small screens, names wrap */
+table.indextable { table-layout: fixed; width: 100%; }
+table.indextable td { overflow-wrap: anywhere; }
+@media (max-width: 60rem) { table.indextable td { display: block; width: 100% !important; } }
+
+/* Cards: centred title with an icon */
+.gf-cards .sd-card { border-radius: 4px; }
+.gf-cards .sd-card-body { text-align: center; padding: 1.1rem 1rem; }
+.gf-cards .sd-card-title { margin-bottom: .5rem; }
+.gf-cards .sd-card-title svg { margin-right: .5rem; vertical-align: -.2em; }
+.gf-cards .sd-card-text { margin-bottom: 0; }
+
+/* Numbered steps: as many per row as fit, one per row on a phone */
+.gf-steps { list-style: none; counter-reset: gf; margin: 1.2rem 0 1.6rem; padding: 0 !important; display: grid; gap: .8rem; grid-template-columns: repeat(auto-fit, minmax(13rem, 1fr)); }
+.gf-steps > li { counter-increment: gf; margin: 0; padding: .8rem .95rem; border: 1px solid var(--pst-color-border); border-top: 3px solid var(--pst-color-primary); border-radius: 4px; background: var(--pst-color-on-background); font-size: .92rem; line-height: 1.5; }
+.gf-steps > li > b { display: block; margin-bottom: .25rem; font-size: 1rem; }
+.gf-steps > li > b::before { content: counter(gf) ". "; color: var(--pst-color-primary); }
+.gf-layers { counter-reset: none; grid-template-columns: 1fr; gap: .5rem; }
+.gf-layers > li { border-top-width: 1px; border-left: 3px solid var(--pst-color-primary); }
+.gf-layers > li > b::before { content: none; }
+
+@media (max-width: 40rem) {
+  article.bd-article h1 { font-size: 2rem; }
+  article.bd-article h2 { font-size: 1.55rem; }
+  article.bd-article h3 { font-size: 1.25rem; }
+}
+/* Long module names in headings wrap on a phone */
+article.bd-article :is(h1, h2, h3, h4) { overflow-wrap: anywhere; }
+/* API pages: parameter lists never grow wider than the column */
+article.bd-article dl.field-list { grid-template-columns: minmax(0, 1fr); }
+article.bd-article dl.py, article.bd-article dl.py dd, article.bd-article dl.field-list > dd { min-width: 0; overflow-wrap: anywhere; }
+article.bd-article dt.sig :is(span, em, .pre) { white-space: normal; overflow-wrap: anywhere; }
+article.bd-article { overflow-x: clip; }

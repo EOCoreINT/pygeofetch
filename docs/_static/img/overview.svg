@@ -1,6 +1,6 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1040 430" role="img" aria-label="pygeofetch overview" font-family="DejaVu Sans, Verdana, Arial, sans-serif">
 <defs><marker id="a" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0 0L10 5L0 10z" fill="#334155"/></marker></defs>
-<rect width="1040" height="430" rx="6" fill="#e5e7eb"/>
+<rect width="1040" height="430" fill="#ffffff"/>
 <path d="M62 330 C10 322 8 262 44 244 C6 214 18 150 66 146 C60 88 128 62 162 92 C190 48 262 58 274 102 C322 96 344 150 316 184 C350 214 334 268 300 274 C306 326 250 356 214 334 C178 372 92 372 62 330 Z" fill="#f8fafc" stroke="#2a6fb0" stroke-width="2"/>
 <text x="176" y="122" font-size="15" font-weight="700" fill="#1e293b" text-anchor="middle">Data archives</text>
 <text x="112" y="154" font-size="12.5" font-weight="400" fill="#1e293b" text-anchor="middle">Copernicus</text>
