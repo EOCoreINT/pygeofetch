@@ -1,8 +1,8 @@
 """
-TOPS deburst — remove real burst-boundary overlap/redundancy, matching
+TOPS deburst — remove burst-boundary overlap/redundancy, matching
 SNAP's own S-1 TOPS Deburst operator.
 
-Algorithm confirmed directly against ESA's own STEP documentation for
+Algorithm taken from ESA's STEP documentation for
 TOPSARDeburstOp:
 "In the azimuth direction, bursts are merged according to their
 zero Doppler time... The merge time is determined by the average
@@ -10,10 +10,10 @@ of the last line of the first burst and the first line of the next
 burst. For each range cell, the merging time is quantised to the
 nearest output azimuth cell."
 
-Why this matters: without deburst, adjacent bursts' real overlap
+Why this matters: without deburst, adjacent bursts' overlap
 regions both remain in the data, and the SAME ground area gets imaged
 twice by two different (radiometrically and phase-wise inconsistent)
-parts of the antenna beam pattern — this is a real, confirmed source
+parts of the antenna beam pattern — this is a source
 of visible striping and degraded coherence at burst boundaries.
 """
 
@@ -34,12 +34,12 @@ def compute_burst_row_ranges(
     swath_timing: SwathTiming, azimuth_time_interval_s: float
 ) -> List[Tuple[int, int]]:
     """
-    Compute each burst's real, kept (non-overlapping) row range, in
+    Compute each burst's kept (non-overlapping) row range, in
     that burst's own local 0-indexed row coordinates.
 
     Args:
-        swath_timing: Real burst metadata from annotation.parse_burst_info().
-        azimuth_time_interval_s: Real per-line time spacing.
+        swath_timing: Burst metadata from annotation.parse_burst_info().
+        azimuth_time_interval_s: Per-line time spacing.
 
     Returns:
         List of (keep_start_row, keep_end_row) inclusive, local to
@@ -131,6 +131,12 @@ def plan_deburst(
 
     Returns ([(start, stop), ...] in array rows, first_kept_full_scene_row). Raises the same errors as
     deburst_array, so a caller can validate both images before changing either one.
+
+    Args:
+        n_rows: Number of rows in the array.
+        swath_timing: Burst metadata from parse_burst_info().
+        azimuth_time_interval_s: Time between two lines, seconds.
+        row_offset: Full-scene row of the array's first row; 0 for an uncropped scene.
     """
     if not isinstance(swath_timing, SwathTiming):
         raise TypeError(
@@ -184,15 +190,15 @@ def deburst_array(
     first_kept_row: Optional[int] = None,
 ) -> Tuple[np.ndarray, int]:
     """
-    Apply real deburst to an array: remove each burst's redundant
+    Apply deburst to an array: remove each burst's redundant
     overlap rows and concatenate the kept, non-overlapping portions
     into one continuous array.
 
     Args:
         data: 2D array (complex SLC, real-valued raster, etc.)
-        swath_timing: Real burst metadata from annotation.parse_burst_info().
-        azimuth_time_interval_s: Real per-line time spacing.
-        row_offset: If `data` is an already-cropped extract, the real
+        swath_timing: Burst metadata from annotation.parse_burst_info().
+        azimuth_time_interval_s: Per-line time spacing.
+        row_offset: If `data` is an already-cropped extract, the
             row offset of `data`'s row 0 within the full-scene burst stack.
         inplace: Compact the kept rows toward the top of `data` and return a view of the first rows, instead
             of allocating a second full-size array. The input array is overwritten, so only use it when

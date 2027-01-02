@@ -1,27 +1,24 @@
 """
 Pipeline 1: InSAR + Optical Displacement Fusion.
 
-Formalizes the real, proven combination this project's own Bu'ertai
-validation run demonstrated works: SAR interferometry (precise
+Combines two measurements: SAR interferometry (precise
 vertical displacement, but structurally blind wherever ground change
 between passes exceeds the phase-coherence limit) fused with optical
 pixel offset tracking (coarser, but robust exactly where InSAR isn't)
-via `pygeofetch.optical.offset_tracking.fuse_insar_optical`'s real,
+via `pygeofetch.optical.offset_tracking.fuse_insar_optical`'s
 coherence-weighted source selection -- not an average of the two.
 
-General-purpose: this same fusion is exactly as relevant to a
-co-seismic rupture zone, a rapidly advancing landslide toe, or a
-volcanic edifice as it is to the mining subsidence bowl this project's
-own validation happened to use.
+The same fusion applies to a co-seismic rupture zone, a rapidly advancing
+landslide toe or a volcanic edifice as well as to a mining subsidence bowl.
 
-Real, necessary addition this pipeline makes beyond calling
+Necessary addition this pipeline makes beyond calling
 `fuse_insar_optical` directly: InSAR (typically Sentinel-1, ~5-20m
 pixels after multilooking) and optical offset tracking (typically
 Sentinel-2, producing a displacement grid at `step_size` x the optical
 pixel size, e.g. 160m for a 10m-pixel image with step_size=16) almost
-never share the same real grid. `fuse_insar_optical` itself assumes
-same-shape arrays -- this pipeline builds the real, correctly-georeferenced
-transform for the optical displacement grid (verified against a real,
+never share the same grid. `fuse_insar_optical` itself assumes
+same-shape arrays -- this pipeline builds the correctly-georeferenced
+transform for the optical displacement grid (verified against a
 synthetic example, not assumed from the formula) and reprojects it
 onto the InSAR grid before fusing, rather than requiring the caller to
 solve that alignment problem themselves.
@@ -102,26 +99,26 @@ def insar_optical_displacement_pipeline(
     coherence_high: float = 0.6,
 ) -> PipelineResult:
     """
-    Real, end-to-end fusion of InSAR displacement and optical pixel
+    End-to-end fusion of InSAR displacement and optical pixel
     offset tracking, from raw rasters to one fused, georeferenced
     output.
 
     Parameters
     ----------
     insar_velocity_path, insar_coherence_path : str or Path
-        Real InSAR outputs, e.g. from
-        `pygeofetch.insar.timeseries.SBASTimeSeries` -- a real vertical
+        InSAR outputs, e.g. from
+        `pygeofetch.insar.timeseries.SBASTimeSeries` -- a vertical
         velocity raster and its matching per-pixel coherence raster,
-        same real grid.
+        same grid.
     optical_reference_path, optical_secondary_path : str or Path
-        Two real, raw optical rasters (e.g. Sentinel-2 band 8), any
-        two dates spanning roughly the same real interval as the
+        Two raw optical rasters (e.g. Sentinel-2 band 8), any
+        two dates spanning roughly the same interval as the
         InSAR pair.
     output_dir : str or Path
     optical_band_index : int
         Passed to `prepare_optical_pair`.
     cloud_mask_path, cloud_mask_scl_classes : optional
-        Passed to `prepare_optical_pair` for real cloud masking.
+        Passed to `prepare_optical_pair` for cloud masking.
     window_size, step_size, snr_threshold
         Passed to `compute_pixel_offsets`.
     coherence_low, coherence_high
@@ -130,13 +127,11 @@ def insar_optical_displacement_pipeline(
     Returns
     -------
     PipelineResult
-        `final_output` is the real fused displacement GeoTIFF.
-        `metadata["source_mask_path"]` points to the real
+        `final_output` is the fused displacement GeoTIFF.
+        `metadata["source_mask_path"]` points to the
         `reliability_source` raster (2=InSAR-dominant, 1=transition,
-        0=optical-dominant) -- always inspect this alongside the fused
-        value, per `fuse_insar_optical`'s own real, honest scientific
-        caveat: InSAR gives vertical displacement, optical gives
-        horizontal magnitude, and the fused value's real physical
+        0=optical-dominant) -- always inspect this alongside the fused value: InSAR gives vertical displacement, optical gives
+        horizontal magnitude, and the fused value's physical
         meaning depends on which source actually produced it at that
         pixel.
     """

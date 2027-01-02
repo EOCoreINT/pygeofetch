@@ -1,18 +1,13 @@
 """
-Real per-burst-overlap Enhanced Spectral Diversity (ESD), replacing the
-previous whole-image approximation.
+Per-burst-overlap Enhanced Spectral Diversity (ESD).
 
-Formula confirmed against the real, correctly-identified Sentinel-1-
-specific source (fetched and read directly, not just cited secondhand):
+Formula from:
   Yagüe-Martínez, N., Prats-Iraola, P., Rodríguez González, F., et al.
     (2016), "Interferometric Processing of Sentinel-1 TOPS Data," IEEE
     TGRS 54(4), 2220-2234. https://elib.dlr.de/100050/1/07390052.pdf
-    (NOTE: this is frequently miscited elsewhere -- including an
-    earlier version of this docstring -- as "Prats-Iraola et al. 2012";
-    that 2012 paper, Prats-Iraola et al., "TOPS interferometry with
-    TerraSAR-X," IEEE TGRS 50(8), 3179-3188, is about TerraSAR-X, not
-    Sentinel-1. Both share Prats-Iraola as an author, which is likely
-    the source of the confusion.)
+    (Often miscited as "Prats-Iraola et al. 2012". That paper, "TOPS
+    interferometry with TerraSAR-X," IEEE TGRS 50(8), 3179-3188, is about
+    TerraSAR-X, not Sentinel-1.)
   Scheiber, R. & Moreira, A. (2000), "Coregistration of interferometric
     SAR images using spectral diversity", IEEE TGRS.
 
@@ -22,31 +17,20 @@ where delta_phi is the double-difference phase between the forward-
 and backward-looking interferograms in the overlap, and delta_f_ovl
 is the Doppler centroid difference between the two looks.
 
-SENTINEL1_IW_DELTA_F_OVL_HZ: precision history, now resolved against
-the primary source directly. This module previously used 4000.0 Hz
-(cited to Grandin et al. 2016, GRL, "~4 kHz for Sentinel IW"), then
-briefly 1480.0 Hz (citing a mis-identified paper, see above -- reverted
-for that reason, without yet having a precisely-sourced replacement).
-Yagüe-Martínez et al. (2016) Section III-C states directly: "Considering
-the maximum ΔfDC of 5.2 kHz..." -- ΔfDC there is the Doppler centroid
-variation across a burst's azimuth dwell (used for their eq. 4
-coregistration-sensitivity analysis), essentially the same physical
-quantity as the overlap-region Doppler difference this constant
-represents (the overlap sits at the burst's trailing/leading edges,
-where that variation is most pronounced). Set to 5200.0 Hz accordingly
--- now backed by a direct primary-source figure, not an order-of-
-magnitude estimate. (ESA's own eoPortal/SentiWiki cites 5.5 kHz for the
-same general quantity, consistent with this value.)
+SENTINEL1_IW_DELTA_F_OVL_HZ = 5200.0: from Yagüe-Martínez et al. (2016), Section
+III-C: "Considering the maximum ΔfDC of 5.2 kHz...". ΔfDC there is the Doppler
+centroid variation across a burst's azimuth dwell, essentially the same physical
+quantity as the overlap-region Doppler difference this constant represents (the
+overlap sits at the burst's trailing/leading edges, where that variation is
+largest). ESA's eoPortal/SentiWiki gives 5.5 kHz for the same quantity.
 
 SENTINEL1_BURST_SYNC_REQUIREMENT_MS = 5.0: Sentinel-1's own mission
-specification (SentiWiki, "S1 Mission" page): "a requirement for
-achieving a synchronization of less than 5 ms between corresponding
-bursts." Used by compute_burst_synchronization() below to directly
-check whether two acquisitions' burst timing is good enough for
-TOPS interferometry to work well at all -- independent of pixel-level
-coregistration accuracy, which cannot compensate for genuine burst
-desynchronization (Yagüe-Martínez et al. 2016, Section II-B: "A lack
-of spectral overlap due to burst mis-synchronization leads to
+specification (SentiWiki, "S1 Mission" page): "a requirement for achieving a
+synchronization of less than 5 ms between corresponding bursts." Used by
+compute_burst_synchronization() below to check whether two acquisitions' burst
+timing is good enough for TOPS interferometry. Pixel-level coregistration cannot
+compensate for burst desynchronization (Yagüe-Martínez et al. 2016, Section
+II-B: "A lack of spectral overlap due to burst mis-synchronization leads to
 decorrelation").
 """
 
@@ -79,18 +63,19 @@ def compute_overlap_row_ranges(
     azimuth_time_interval_s: float,
 ) -> List[Tuple[Tuple[int, int], Tuple[int, int]]]:
     """
-    Compute the row ranges for each burst-overlap region, directly in
-    row-index space (as opposed to overlap_time_windows() below, which
-    works in absolute azimuth-time space). Not currently used by the
-    live ESD path (estimate_esd_shift_per_burst_overlap uses
-    overlap_time_windows instead) -- kept as a alternate, row-index-
-    based implementation of the same calculation, useful if a caller
-    already has row-indexed data and wants to avoid the datetime
-    round-trip.
+    Compute the row ranges for each burst-overlap region, directly in row-index
+    space (as opposed to overlap_time_windows() below, which works in absolute
+    azimuth-time space). The ESD path uses overlap_time_windows (see
+    estimate_esd_shift_per_burst_overlap); this alternative is useful if you
+    already have row-indexed data and want to avoid the datetime round-trip.
 
     Returns a list of ((bw_row_start, bw_row_end), (fw_row_start, fw_row_end))
     tuples, one per adjacent burst pair. bw = backward-looking (end of
     burst i), fw = forward-looking (start of burst i+1).
+
+    Args:
+        swath_timing: Burst metadata from parse_burst_info().
+        azimuth_time_interval_s: Time between two lines, seconds.
     """
     overlaps = []
     lines_per_burst = swath_timing.lines_per_burst
@@ -155,6 +140,10 @@ def overlap_time_windows(
     ground area imaged by BOTH burst i (its trailing lines) and burst
     i+1 (its leading lines) in THIS scene.
 
+    Args:
+        swath_timing: Burst metadata from parse_burst_info().
+        azimuth_time_interval_s: Time between two lines, seconds.
+
     Returns:
         List of (overlap_index, window_start, window_end) as absolute
         azimuth datetimes.
@@ -176,26 +165,14 @@ def compute_common_ground_overlaps(
     azimuth_time_interval_s: float,
 ) -> List[Dict]:
     """
-    Per-reference-overlap diagnostic of how many azimuth lines of real,
+    Per-reference-overlap diagnostic of how many azimuth lines of
     double-covered ground each of the REFERENCE's own burst overlaps
     spans.
 
-    BUG THIS FUNCTION USED TO HAVE, fixed here: an earlier version took
-    a second (secondary-date) SwathTiming and intersected the
-    reference's overlap window against a SEPARATELY computed secondary
-    overlap window, using each date's own absolute azimuthTime. Since
-    reference and secondary are different acquisition DATES (weeks
-    apart), their absolute azimuth-time windows can never overlap --
-    max(ref_start, sec_start) is always later than min(ref_end,
-    sec_end) whenever the two dates differ at all, making that
-    intersection empty for every overlap of every pair, unconditionally
-    -- confirmed directly: a real run showed 0 common lines for every
-    single pair, including same-burst-count ("same-family") pairs whose
-    overlaps should trivially have real content in common. That
-    uniform-across-the-board failure is the tell this was a bug, not
-    the "cross-family burst timing" physical limitation the old message
-    claimed (a genuine physical limitation would still show a real,
-    nonzero value for matching-burst-count pairs).
+    Only the reference's burst timing is used, on purpose. Reference and
+    secondary are acquired on different dates, so their absolute azimuth-time
+    windows can never overlap, and intersecting them would always give an empty
+    result.
 
     The correct fix: by the time ESD runs, the secondary has already
     been resampled onto the REFERENCE's own pixel grid by
@@ -204,6 +181,10 @@ def compute_common_ground_overlaps(
     to intersect against in the first place. The reference's own
     overlap window IS the common ground for both (now identically-
     indexed) arrays; this function reports its length directly.
+
+    Args:
+        ref_timing: Burst metadata of the reference.
+        azimuth_time_interval_s: Time between two lines, seconds.
 
     Returns:
         List of dicts, one per reference overlap, each with:
@@ -256,7 +237,7 @@ def compute_burst_synchronization(
     sec_time_guess: datetime,
 ) -> Dict:
     """
-    Real burst synchronization check: computes Δt_acq, the actual
+    Burst synchronization check: computes Δt_acq, the actual
     physical quantity Sentinel-1's own mission specification requires
     be under 5 ms for two acquisitions to be well-suited to TOPS
     interferometry at all -- independent of how precisely their pixels
@@ -284,7 +265,7 @@ def compute_burst_synchronization(
     the slave orbit provides the slant-range coordinates for the slave
     point. With the azimuth burst length and the subswath timing
     information, the whole-burst offset can be easily obtained." Their
-    own real worked example (Section V-B, a Salar de Uyuni pair):
+    own worked example (Section V-B, a Salar de Uyuni pair):
     "the along-track position mismatching in the middle of the scene is
     0.12 ms ... indicating excellent burst synchronization."
 
@@ -294,38 +275,28 @@ def compute_burst_synchronization(
     -- what actually determines decorrelation is only the residual,
     isolated from that whole-cycle offset.
 
-    IMPORTANT NUMERICAL-PRECISION NOTE (found and fixed after real-data
-    testing): reducing the RAW t_ref - t_sec difference by naively
-    taking it modulo a single averaged cycle estimate is numerically
-    unsafe for real dates that are weeks apart. Two acquisitions 60
-    days apart span roughly (60*86400)/2.76 ~= 1.9 MILLION burst
-    cycles; a cycle-period estimate averaged from just the 7-8 real
-    burst timestamps in one product (microsecond-precision ISO-8601
-    values) carries sub-microsecond uncertainty, but that tiny relative
-    error gets multiplied by the ~1.9 million cycle count -- confirmed
-    empirically able to produce over a SECOND of spurious residual
-    error, which scattered real, well-correlated pairs (good
-    coregistration RMS, good final coherence) across the entire
-    (-cycle/2, +cycle/2] range with no relation to their actual
-    synchronization. Avoided here by never forming that huge raw
-    difference at all: each date's "local phase" is computed as the
-    offset from T_ref/T_sec to THAT DATE'S OWN nearest real burst start
-    time (an exact, per-date value, not an average), so only the
-    difference of two already-small numbers ever needs any modulo
-    reduction -- eliminating the large-N amplification entirely.
+    NUMERICAL PRECISION: taking the raw t_ref - t_sec difference modulo one
+    averaged burst cycle is unsafe for dates that are weeks apart. Two
+    acquisitions 60 days apart span about (60*86400)/2.76 ~= 1.9 MILLION burst
+    cycles. A cycle period averaged from the 7-8 burst timestamps in one product
+    has a sub-microsecond uncertainty, which that cycle count multiplies to as
+    much as a second of spurious residual. This function never forms that large
+    difference: each date's "local phase" is the offset from T_ref/T_sec to THAT
+    DATE'S OWN nearest burst start time (an exact value, not an average), so
+    only the difference of two small numbers needs a modulo reduction.
 
     Args:
         ref_orbit, sec_orbit: parse_orbit_file() output for each date.
         ref_burst_info, sec_burst_info: parse_burst_info() output for
-                       each date -- supplies each date's own real,
+                       each date -- supplies each date's own
                        precise burst start times.
-        ground_point:  Real ECEF ground point to evaluate
+        ground_point:  ECEF ground point to evaluate
                        synchronization at. Yagüe-Martínez et al.
                        recommend an arbitrary subswath midpoint;
                        per their own spatial-consistency analysis
                        (Section V-E-2) synchronization is stable to
                        under 1 cm across an entire slice, so any
-                       reasonable real AOI point works well -- this
+                       reasonable AOI point works well -- this
                        does not need to be the exact scene center.
         ref_time_guess, sec_time_guess: Initial time estimates for the
                        zero-Doppler solve (each date's own scene-center
@@ -333,10 +304,10 @@ def compute_burst_synchronization(
 
     Returns:
         dict with:
-          ref_zero_doppler_time, sec_zero_doppler_time: the real,
+          ref_zero_doppler_time, sec_zero_doppler_time: the
                        solved acquisition times for ground_point in
                        each orbit.
-          burst_cycle_s: the real, measured burst cycle period
+          burst_cycle_s: the measured burst cycle period
                        (averaged from both dates' own parsed timing) --
                        used only to bound the already-small residual
                        into (-cycle/2, +cycle/2], not to reduce a large
@@ -344,7 +315,7 @@ def compute_burst_synchronization(
           sync_offset_ms: Δt_acq in milliseconds, centered in
                        (-cycle/2, +cycle/2]; positive means the
                        reference observes this point later within its
-                       nearest real burst than the secondary does.
+                       nearest burst than the secondary does.
           within_esa_requirement: bool, whether |sync_offset_ms| is
                        under Sentinel-1's own 5 ms specification.
 
@@ -433,33 +404,29 @@ def estimate_esd_shift_per_burst_overlap(
     context: str = "",
 ):
     """
-    Real per-burst-overlap ESD: estimate azimuth misregistration from
+    Per-burst-overlap ESD: estimate azimuth misregistration from
     the actual burst overlap regions.
 
-    ref_complex, sec_complex must already be coregistered (at least
-    coarsely -- real orbit-based coregistration is sufficient) onto the
-    SAME pixel grid before this runs; `swath_timing` (the REFERENCE's
-    own burst metadata) is then used to locate the overlap rows for
-    BOTH arrays, since the secondary shares the reference's row
-    indexing post-coregistration. There is deliberately no separate
-    secondary-timing parameter: an earlier version accepted one and
-    intersected the two dates' independent absolute burst timings,
-    which -- being different acquisition DATES -- never actually
-    overlap in absolute time; see compute_common_ground_overlaps's
-    docstring for the full explanation of that bug.
+    ref_complex, sec_complex must already be coregistered (at least coarsely;
+    orbit-based coregistration is sufficient) onto the SAME pixel grid before
+    this runs. `swath_timing` (the REFERENCE's own burst metadata) is then used
+    to locate the overlap rows for BOTH arrays, since the secondary shares the
+    reference's row indexing after coregistration. There is deliberately no
+    secondary-timing parameter; compute_common_ground_overlaps's docstring
+    explains why.
 
     Args:
         ref_complex, sec_complex: Coregistered complex SLC arrays, same
                        shape -- full burst stack, or an already-cropped
                        extract (see row_offset).
-        swath_timing:  Real burst metadata from
+        swath_timing:  Burst metadata from
                        annotation.parse_burst_info(), for the
                        REFERENCE date.
-        azimuth_time_interval_s: Real per-line time spacing.
-        row_offset:    Real full-scene row that ref_complex/sec_complex's
+        azimuth_time_interval_s: Per-line time spacing.
+        row_offset:    Full-scene row that ref_complex/sec_complex's
                        row 0 corresponds to, same convention as
                        deburst.deburst_array().
-        delta_f_ovl_hz: Real Doppler frequency separation in the
+        delta_f_ovl_hz: Doppler frequency separation in the
                        overlap region.
         coherence_threshold: Windowed-coherence gate for accepting an
                        overlap's pixels into the phase estimate.
@@ -673,6 +640,17 @@ def estimate_esd_blocks(
     bursts; 0.04 px is already a 2 rad step. Each block gives its own estimate, at the overlap's mean row and the
     block's mean column (local array coordinates). Returns a list of dicts with keys overlap, row, col, shift_px,
     coherence, n, weight (Fisher information of the mean double-difference phase, n * g^2 / (1 - g^2)).
+
+    Args:
+        ref_complex: Reference SLC, complex.
+        sec_complex: Coregistered secondary SLC, same shape.
+        swath_timing: Burst metadata of the reference.
+        azimuth_time_interval_s: Time between two lines, seconds.
+        row_offset: Full-scene row of the array's first row.
+        delta_f_ovl_hz: Doppler difference in the burst overlaps, Hz.
+        n_col_blocks: Number of blocks across the image.
+        coherence_threshold: Pixels below this coherence are not used.
+        min_pixels: Fewest pixels for a block (half of a small block is enough).
     """
     import numpy as np
     from scipy.ndimage import uniform_filter
@@ -740,6 +718,11 @@ def fit_esd_field(
     too few blocks, else a dict with the terms, coefficients (px), an ``fn(rows, cols)`` evaluating the field in
     local array coordinates, and the weighted RMS of the blocks about their mean (before) and about the field
     (after).
+
+    Args:
+        shape: ``(rows, cols)`` of the image.
+        min_blocks: Fewest blocks for a fit.
+        n_iter: Number of passes of outlier rejection.
     """
     import numpy as np
 

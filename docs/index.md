@@ -10,8 +10,8 @@ pip install pygeofetch
 pygeofetch doctor
 ```
 
-:::{raw} html
-<div class="gf-hero"><img src="_static/img/workflow.svg" alt="pygeofetch data flow from providers through federated search, download or stream, processing and outputs"></div>
+:::{figure} /_static/img/overview.svg
+:alt: Data archives on the left feed pygeofetch, which is used from Python or the command line to search, check, download, process and plot satellite data.
 :::
 
 ## Overview
@@ -94,11 +94,18 @@ Flood mapping, DEM differencing, vegetation disturbance, terrain-corrected chang
 Every command and option, generated from the installed package.
 :::
 
-:::{grid-item-card} Python API reference
+:::{grid-item-card} Python API guide
 :link: reference/python-api
 :link-type: doc
 
 `PyGeoFetch`, `SearchQuery`, `DownloadOptions`, `DownloadResult`.
+:::
+
+:::{grid-item-card} API reference
+:link: api/index
+:link-type: doc
+
+Every module, class and function, with its inputs, outputs and source code.
 :::
 
 :::{grid-item-card} Known issues
@@ -124,92 +131,35 @@ Documented limitations and behaviours that differ from what you might expect.
 | **Processing** | Compute indices, classify, correct terrain, process SAR and InSAR, and combine sensors. |
 | **Workflows** | Chain steps into YAML pipelines and follow end-to-end examples. |
 | **Visualization** | Plot results and browse footprints on a map. |
-| **Reference** | Look up exact commands, parameters, settings, errors and known issues. |
+| **Reference** | Look up exact commands, settings, errors and known issues. |
+| **API reference** | See every module, class and function, with its source code. |
 | **Project** | Contribute, read the changelog and see what is planned. |
 
 :::{toctree}
 :hidden:
-:caption: Getting started
+:caption: For users
 
-getting-started/installation
-getting-started/quickstart
-getting-started/concepts
-getting-started/diagnostics
-:::
-
-:::{toctree}
-:hidden:
-:caption: Data access
-
-data-access/providers
-data-access/authentication
-data-access/search
-data-access/download
-data-access/streaming
-data-access/optical-validation
-data-access/data-organizer
-data-access/geocoding
-:::
-
-:::{toctree}
-:hidden:
-:caption: Optical processing
-
-processing/optical/preprocessing
-processing/optical/spectral-indices
-processing/optical/classification
-processing/optical/terrain
-processing/optical/landsat
-processing/optical/timeseries
-processing/optical/postprocessing
-:::
-
-:::{toctree}
-:hidden:
-:caption: SAR and InSAR
-
-processing/sar-insar/sar
-processing/sar-insar/insar
-processing/sar-insar/insar-palos-verdes-tutorial
-processing/sar-insar/optical-offset-tracking
-processing/sar-insar/advanced-modules
-:::
-
-:::{toctree}
-:hidden:
-:caption: Multi-sensor
-
+getting-started/index
+data-access/index
+processing/optical/index
+processing/sar-insar/index
 processing/multisensor
-:::
-
-:::{toctree}
-:hidden:
-:caption: Workflows
-
-workflows/pipelines
-workflows/s1-flood-cli
-workflows/case-studies
-:::
-
-:::{toctree}
-:hidden:
-:caption: Visualization
-
-visualization/plotter
-visualization/mapviewer
+visualization/index
+workflows/index
 :::
 
 :::{toctree}
 :hidden:
 :caption: Reference
 
+API reference </api/index>
+Python API guide <reference/python-api>
 reference/cli
 reference/cli-commands
-reference/python-api
 reference/configuration
-reference/security
 reference/error-handling
 reference/known-issues
+reference/security
 reference/docker
 reference/testing
 reference/glossary

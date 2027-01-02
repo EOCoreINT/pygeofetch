@@ -53,7 +53,13 @@ from pygeofetch.utils.geo_utils import _normalise_satellite_name
 def setup_logging(
     level: str = "INFO", use_rich: bool = True, log_file=None, **kwargs
 ) -> None:
-    """Thin wrapper kept for backward compatibility with engine.__init__."""
+    """Thin wrapper kept for backward compatibility with engine.__init__.
+
+    Args:
+        level: Level shown on the console: "DEBUG", "INFO", "WARNING" or "ERROR".
+        use_rich: Accepted for old code; has no effect.
+        log_file: Optional file that receives the log as well.
+    """
     configure_logging(level=level, log_file=str(log_file) if log_file else None)
 
 
@@ -471,6 +477,8 @@ class PyGeoFetch:
                 from at download time the way there is in
                 :meth:`search`, so this has to be supplied explicitly
                 if you want those checks here too.
+            item_done_callback: Called as ``callback(completed, total, result)`` after
+                each item.
 
         Returns:
             List of :class:`~pygeofetch.models.download_task.DownloadResult`.
@@ -672,6 +680,11 @@ class PyGeoFetch:
             password: Password or secret.
             api_key: API key (alternative to username/password).
             **kwargs: Extra credentials passed through to the provider.
+            client_id: OAuth2 client id.
+            client_secret: OAuth2 client secret.
+            token: Access token.
+            access_key: Access key, for S3-style storage.
+            secret_key: Secret key that goes with ``access_key``.
 
         Example::
 
@@ -747,13 +760,23 @@ class PyGeoFetch:
         logger.debug(f"Loaded extra config from {path}")
 
     def pipeline(self, name: str):
-        """Create a chainable processing pipeline."""
+        """Create a chainable processing pipeline.
+
+        Args:
+            name: Name of the pipeline.
+        """
         from pygeofetch.processing.pipeline import ProcessingPipeline
 
         return ProcessingPipeline(name=name, engine=self)
 
     def batch_process(self, inputs, chain, output_dir=".", parallel=2):
-        """Batch process multiple files through a processing chain."""
+        """Batch process multiple files through a processing chain.
+
+        Args:
+            inputs: Files to process.
+            output_dir: Folder for the results.
+            parallel: Number of files processed at the same time.
+        """
         return self.batch.process(
             inputs, chain, output_dir=output_dir, parallel=parallel
         )

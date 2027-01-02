@@ -1,45 +1,29 @@
 """
 JAXA ALOS World 3D (AW3D30) provider for PyGeoFetch.
 
-Full rewrite -- the previous implementation assumed a fictional
-``{BASE_URL}/search`` REST endpoint (``https://www.eorc.jaxa.jp`` is
-JAXA's real Earth Observation Research Center web portal, not an API)
-with ``startDate``/``endDate``/``cloudCoverMax`` parameters. Worth
-stating plainly, the same way it was for the ASF rewrite:
-``cloudCoverMax`` never made sense here regardless of the URL -- AW3D30
-is a static global elevation mosaic, not a temporally-varying scene
-archive, so there is no "date" or "cloud cover" to search by at all.
+AW3D30 is a static global elevation mosaic, not an archive of scenes, so date
+and cloud cover filters do not apply.
 
-Real, confirmed structure: AW3D30 is a global grid of real, static
-1-degree x 1-degree tiles, confirmed identically from two independent
-sources (a Microsoft AI for Earth storage doc and a real JAXA file
-format description):
+Structure: AW3D30 is a global grid of static 1-degree x 1-degree tiles:
 
     ALPSMLC30_{lat}{lon}_DSM.tif
 
 where ``{lat}`` is ``[N|S]`` + 2-digit degrees and ``{lon}`` is
 ``[E|W]`` + 3-digit degrees of the tile's lower-left (southwest)
 corner -- e.g. ``ALPSMLC30_N035E138_DSM.tif``. Because the grid is
-static, "searching" is really just computing which real tile(s)
-overlap a given bbox -- no query API exists or is needed.
+static, "searching" means computing which tile(s) overlap a given
+bbox; no query API exists or is needed.
 
-Real, confirmed, free, no-registration mirror: OpenTopography hosts a
+Free, no-registration mirror: OpenTopography hosts a
 public, unauthenticated S3-compatible copy at
-``opentopography.s3.sdsc.edu/raster/AW3D30`` (their own documented
-example explicitly uses ``--no-sign-request``, confirming anonymous
-HTTPS access works) -- used here instead of JAXA's own native
-distribution system, which requires manual account registration and
-FTP-portal browsing with no real, current REST API. This provider
-never needs authentication as a result.
+``opentopography.s3.sdsc.edu/raster/AW3D30`` . It is used here instead of
+JAXA's own distribution system, which needs an account and has no REST
+API, so this provider never needs authentication.
 
-One real, honest gap: the *exact* subdirectory layout on the
-OpenTopography mirror (flat, or nested one directory per tile ID) could
-not be directly, byte-verified from available documentation --
-JAXA's own native distribution nests per-tile files under a
-``{tile_id}/`` directory, and mirrors of this exact dataset shape
-commonly preserve that. `download()` tries the nested layout first and
-falls back to a flat layout on a 404 rather than assuming either one
-silently.
+The exact subdirectory layout on the OpenTopography mirror (flat, or one
+directory per tile ID) is not documented. `download()` tries the nested
+``{tile_id}/`` layout first, as in JAXA's own distribution, and falls back to a
+flat layout on a 404.
 """
 
 from __future__ import annotations

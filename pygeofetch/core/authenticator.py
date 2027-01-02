@@ -523,7 +523,11 @@ class AuthManager:
         return session
 
     def set_session(self, provider: str, session: AuthSession) -> None:
-        """Manually set a session (e.g. from OAuth2 callback)."""
+        """Manually set a session (e.g. from OAuth2 callback).
+
+        Args:
+            provider: Provider name, e.g. "copernicus".
+        """
         self._sessions[provider] = session
 
     def get_session(self, provider: str) -> AuthSession | None:

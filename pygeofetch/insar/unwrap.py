@@ -81,6 +81,14 @@ class UnwrapResult:
         save_png: bool = False,
         mask_unreliable: bool = True,
     ) -> Dict[str, Path]:
+        """Write the unwrapped phase and the connected components as GeoTIFF.
+
+        Args:
+            output_dir: Folder for the files.
+            save_png: Also write a picture.
+            mask_unreliable: Write no-data (-9999) where no connected component was
+                found.
+        """
         import numpy as np
 
         try:
@@ -299,6 +307,16 @@ def _ensure_snaphu_cli() -> str:
 def goldstein_filter(
     interferogram, alpha: float = 0.5, tile_size: int = 32, overlap: float = 0.5
 ):
+    """Goldstein phase filter: in each overlapping tile the spectrum is multiplied by
+    its own normalised magnitude to the power ``alpha``, which strengthens the fringes
+    over the noise.
+
+    Args:
+        interferogram: Complex interferogram.
+        alpha: Strength, from 0 (no filtering) to 1.
+        tile_size: Tile size, pixels.
+        overlap: Overlap of the tiles, as a fraction of the tile.
+    """
     import numpy as np
 
     interferogram = np.asarray(interferogram, dtype=np.complex64)
@@ -346,6 +364,22 @@ def bridge_unwrap_regions(
     min_region_size: int = 100,
     reference_pixel=None,
 ):
+    """Join separately unwrapped regions.
+
+    Starting from the reference region, the nearest remaining region is moved by the
+    phase difference between the two, until all regions large enough are joined. Returns
+    the corrected phase and the offset applied to each region. Raises ValueError if the
+    reference pixel is not in a large enough region.
+
+    Args:
+        unwrapped_phase: Unwrapped phase, radians.
+        conncomp: Connected component labels; 0 is unreliable.
+        bridge_radius: Distance around the two nearest points in which the phases are
+            compared, pixels.
+        min_region_size: Regions smaller than this are not joined, pixels.
+        reference_pixel: ``(row, col)`` in the region that stays fixed. None uses the
+            largest region.
+    """
     import numpy as np
     from scipy.spatial import cKDTree
 
@@ -420,6 +454,18 @@ def multilook(
     looks_range: int = 1,
     wrapped_phase: Optional[bool] = None,
 ) -> Any:
+    """Average blocks of pixels.
+
+    Complex data are averaged directly; rows and columns that do not fill a block are
+    dropped.
+
+    Args:
+        data: 2D array.
+        looks_azimuth: Rows per block.
+        looks_range: Columns per block.
+        wrapped_phase: Needed for real-valued data. True averages a wrapped phase
+            through its complex form, False averages the values.
+    """
     import numpy as np
 
     h, w = data.shape
@@ -729,6 +775,19 @@ NLOOKSAZ          {nlooks_int}
         min_conncomp_frac: float = 0.01,
         min_region_size: int = 100,
     ) -> Tuple[Any, Any]:
+        """Unwrap one interferogram with SNAPHU.
+
+        Returns ``(unwrapped, conncomp)``.
+
+        Args:
+            interferogram: Complex interferogram or wrapped phase, radians.
+            coherence: Coherence, 0 to 1.
+            nlooks: Equivalent number of looks.
+            mask: True where a pixel may be used; the coherence is set to 0 elsewhere.
+                Optional.
+            min_conncomp_frac: Smallest connected component, as a fraction of the image.
+            min_region_size: Smallest connected region kept, pixels.
+        """
         np = self._np()
         if np.iscomplexobj(interferogram):
             igram = interferogram.astype(np.complex64)
@@ -792,6 +851,21 @@ NLOOKSAZ          {nlooks_int}
         min_conncomp_frac: float = 0.001,
         min_region_size: int = 100,
     ) -> UnwrapResult:
+        """Unwrap one pair with SNAPHU and return an UnwrapResult.
+
+        Args:
+            interferogram: Complex interferogram or wrapped phase, radians.
+            coherence: Coherence, 0 to 1.
+            profile: Rasterio profile of the arrays.
+            reference_date: First date, stored with the result.
+            secondary_date: Second date, stored with the result.
+            nlooks: Equivalent number of looks.
+            looks_azimuth: Looks already applied in azimuth; scales the transform.
+            looks_range: Looks already applied in range; scales the transform.
+            mask: True where a pixel may be used. Optional.
+            min_conncomp_frac: Smallest connected component, as a fraction of the image.
+            min_region_size: Smallest connected region kept, pixels.
+        """
         import numpy as np
 
         unwrapped, conncomp = self.unwrap(
@@ -834,6 +908,18 @@ NLOOKSAZ          {nlooks_int}
         nlooks: float = 1.0,
         mask_path: Optional[Union[str, Path]] = None,
     ) -> Path:
+        """Unwrap an interferogram file.
+
+        The connected components are written next to the output as
+        ``<name>_conncomp.tif``.
+
+        Args:
+            interferogram_path: Wrapped phase GeoTIFF, radians.
+            coherence_path: Coherence GeoTIFF.
+            output_path: GeoTIFF to write.
+            nlooks: Equivalent number of looks.
+            mask_path: Raster that is non-zero where a pixel may be used. Optional.
+        """
         np = self._np()
         try:
             import rasterio
@@ -886,9 +972,8 @@ NLOOKSAZ          {nlooks_int}
 def verify_snaphu_ready() -> bool:
     """True when SNAPHU is available, as a ``snaphu`` executable on PATH or as the ``snaphu`` Python package.
 
-    Logs what it found (nothing is printed). It runs only when called: importing ``pygeofetch.insar`` no longer
-    checks, so the import is quiet and cannot fail on a console that cannot show the message (the check used to
-    print an emoji at import time, which raised UnicodeEncodeError on Windows consoles using cp1252).
+    Logs what it found (nothing is printed). It runs only when called: importing
+    ``pygeofetch.insar`` does not run the check.
     """
     snaphu_bin = shutil.which("snaphu")
     if snaphu_bin:

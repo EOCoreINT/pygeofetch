@@ -89,14 +89,24 @@ class ReferenceArea:
         return int(self.mask.sum())
 
     def centre_lonlat(self, lon: np.ndarray, lat: np.ndarray) -> Tuple[float, float]:
-        """Centre of the area, from the grid's cell-centre longitudes (columns) and latitudes (rows)."""
+        """Centre of the area, from the grid's cell-centre longitudes (columns) and latitudes (rows).
+
+        Args:
+            lon: Longitude of each column.
+            lat: Latitude of each row.
+        """
         r, c = self.centre_row_col
         return float(lon[c]), float(lat[r])
 
     def box_lonlat(
         self, lon: np.ndarray, lat: np.ndarray
     ) -> Tuple[float, float, float, float]:
-        """(west, south, east, north) of the square, through its corner cell centres (rows run north to south)."""
+        """(west, south, east, north) of the square, through its corner cell centres (rows run north to south).
+
+        Args:
+            lon: Longitude of each column.
+            lat: Latitude of each row.
+        """
         r, c = self.centre_row_col
         h = self.half_size
         return (
@@ -185,6 +195,9 @@ def rereference(
     Subtracting the area's mean history is the same for every cell on a given date, so the velocity map moves only
     by a constant; what improves is each cell's history and its velocity uncertainty, because the noise of a single
     reference pixel is no longer copied into every cell.
+
+    Args:
+        ts: Time series to change.
     """
     mask = area.mask if isinstance(area, ReferenceArea) else np.asarray(area, bool)
     if not mask.any():
@@ -267,6 +280,10 @@ def map_datum(velocity: np.ndarray, how: str = "median") -> float:
 
     ``"median"``: the median of the measured area (most of a city is stable); ``"reference"``: 0, keeping the
     reference point or area as zero.
+
+    Args:
+        velocity: Velocity map.
+        how: "median" or "reference".
     """
     if how == "median":
         return float(np.nanmedian(velocity))
@@ -283,6 +300,10 @@ def los_to_vertical(
 
     It assumes the ground moved only up or down; east-west motion would appear as false vertical motion.
     A second viewing geometry (a descending track) is needed to separate the two.
+
+    Args:
+        los: Line-of-sight motion.
+        incidence_deg: Incidence angle in degrees, one value or one per cell.
     """
     return np.asarray(los) / np.cos(np.radians(incidence_deg))
 
@@ -306,6 +327,10 @@ def fastest_sites(
     noisy cells picks the cells where errors piled up most, so each site also gets the number of cells with a value
     in its window and a ``sparse_patch`` flag when that is below ``min_cells`` (default: more than half the window).
     Check every site against independent data (EGMS, levelling, GNSS) before reporting it.
+
+    Args:
+        vertical: Vertical velocity map, mm/yr.
+        n: Number of sites.
 
     Returns:
         DataFrame with ``lon``, ``lat``, ``vertical_mm_yr`` (the window mean), ``valid_cells_of_<window²>``,
@@ -379,6 +404,12 @@ def vertical_history(
 
     ``datum_mm_yr`` is the LOS velocity subtracted from the map (:func:`map_datum`); it is removed from the history
     as a line through the first date, so the history matches the map.
+
+    Args:
+        ts: The time series.
+        row: Row of the cell.
+        col: Column of the cell.
+        incidence_deg: Incidence angle in degrees, one value or one per cell.
     """
     import pandas as pd
 
@@ -397,7 +428,11 @@ def classify_motion(
     vertical: np.ndarray,
     classes: Sequence[Tuple[float, float, str, str]] = MOTION_CLASSES,
 ) -> Dict[str, float]:
-    """Share (%) of the cells with a value in each class of ``classes`` (lower bound excluded, upper included)."""
+    """Share (%) of the cells with a value in each class of ``classes`` (lower bound excluded, upper included).
+
+    Args:
+        vertical: Vertical velocity map.
+    """
     valid = np.isfinite(vertical)
     with np.errstate(invalid="ignore"):
         return {
@@ -407,5 +442,9 @@ def classify_motion(
 
 
 def robust_scatter(values: np.ndarray) -> float:
-    """1.4826 x the median absolute deviation: the standard deviation for normal data, not pulled by outliers."""
+    """1.4826 x the median absolute deviation: the standard deviation for normal data, not pulled by outliers.
+
+    Args:
+        values: Numbers; NaN is ignored.
+    """
     return 1.4826 * float(np.nanmedian(np.abs(values - np.nanmedian(values))))

@@ -22,7 +22,7 @@ Or (2) a CLMS service key (land.copernicus.eu -> My profile -> API Tokens), stor
 
 **Scores.** All are built from the per-cell difference *map - EGMS* after removing one constant offset (the two maps
 are measured from different reference ground). No correlation coefficient is reported: where the ground barely moves,
-real differences between cells are smaller than either dataset's noise, so a correlation measures that noise rather
+differences between cells are smaller than either dataset's noise, so a correlation measures that noise rather
 than whether the map is right.
 """
 
@@ -80,7 +80,11 @@ def _aoi_outline_3035(aoi: AOI):
 
 
 def egms_wanted(filename: str, aoi: AOI, track: int) -> bool:
-    """True for an L2b product of ``track``, or an L3 Up product whose 100 km tile (ETRS89-LAEA ``EnnNmm``) touches ``aoi``."""
+    """True for an L2b product of ``track``, or an L3 Up product whose 100 km tile (ETRS89-LAEA ``EnnNmm``) touches ``aoi``.
+
+    Args:
+        filename: EGMS product file name.
+    """
     name = filename.upper()
     if name.startswith(f"EGMS_L2B_{int(track):03d}_"):
         return True
@@ -98,7 +102,11 @@ def egms_wanted(filename: str, aoi: AOI, track: int) -> bool:
 
 
 def egms_release_of(filename: str) -> Optional[str]:
-    """The release of a product from its file name, e.g. ``"2020-2025"``; None if the name has none."""
+    """The release of a product from its file name, e.g. ``"2020-2025"``; None if the name has none.
+
+    Args:
+        filename: EGMS product file name.
+    """
     m = re.search(r"_(\d{4})_(\d{4})_\d+\.zip$", filename)
     return f"{m[1]}-{m[2]}" if m else None
 
@@ -136,7 +144,12 @@ def clms_service_key(
     username: str = "service_key",
     path: Optional[PathLike] = None,
 ) -> Optional[dict]:
-    """The CLMS service key from the system keyring, else from ``~/.config/clms/service_key.json``; None if neither."""
+    """The CLMS service key from the system keyring, else from ``~/.config/clms/service_key.json``; None if neither.
+
+    Args:
+        username: Name under which the key is stored in the keyring.
+        path: JSON file to read when the keyring has no key. None uses the default file.
+    """
     text = None
     try:
         import keyring
@@ -153,7 +166,13 @@ def clms_service_key(
 
 
 def clms_access_token(service_key: Mapping, client, retries: int = 5) -> str:
-    """CLMS service key -> signed RS256 assertion -> one-hour access token (OAuth2 JWT-bearer grant)."""
+    """CLMS service key -> signed RS256 assertion -> one-hour access token (OAuth2 JWT-bearer grant).
+
+    Args:
+        service_key: CLMS service key.
+        client: HTTP client used for the request.
+        retries: Number of attempts while the login service is busy.
+    """
     try:
         from cryptography.hazmat.primitives import hashes, serialization
         from cryptography.hazmat.primitives.asymmetric import padding, rsa
@@ -239,6 +258,9 @@ def list_egms_products(
 
     From ``links_file`` (an EGMS Explorer "Download links" list) if given, else from the EGMS archive API with
     ``service_key`` (default: :func:`clms_service_key`), searching L2b and L3 in ``release`` (default: the newest).
+
+    Args:
+        client: HTTP client used for the requests.
     """
     if links_file:
         links_file = Path(links_file)
@@ -348,6 +370,8 @@ def fetch_egms(
     Args:
         links_file: an EGMS Explorer "Download links" list; default the newest ``egms-archive-links*.txt`` in
             ``search_dirs`` (default: the current folder and ``out_dir``). Without one, the CLMS key is used.
+        service_key: CLMS service key. None looks it up with :func:`clms_service_key`.
+        verbose: Print progress.
     """
     import httpx
     import pandas as pd
@@ -539,6 +563,9 @@ def load_egms_points(
     displacement on each date inside [start, end) is fitted with a line per point: the like-for-like benchmark for
     a study of that period (``egms_vel`` is then that velocity, where a point has at least ``min_dates`` dates).
     ``attrs["period"]`` says which velocity ``egms_vel`` is.
+
+    Args:
+        paths: EGMS files.
     """
     import pandas as pd
 
@@ -593,6 +620,10 @@ def sample_at_egms(egms_points, raster_path: PathLike):
     Returns ``(points, cells)``: ``points`` adds ``row``, ``col``, ``sbas_vel`` to the EGMS points that fall on a
     cell with a value; ``cells`` has ``row``, ``col``, ``lon``, ``lat``, ``sbas_vel``, ``egms_vel``, ``egms_std``,
     ``n_egms_pts``.
+
+    Args:
+        egms_points: Points from :func:`load_egms_points`.
+        raster_path: Velocity GeoTIFF.
     """
     import rasterio
     from pyproj import Transformer
@@ -676,6 +707,12 @@ def compare_to_egms(
 
     Both are relative to their own reference ground, so one constant offset is removed first (see
     :func:`agreement_metrics`). With fewer than ``min_cells`` cells carrying both values, no scores are given.
+
+    Args:
+        raster_path: Velocity GeoTIFF, mm/yr.
+        egms_points: Points from :func:`load_egms_points`.
+        stable_mm_yr: Ground slower than this counts as stable, mm/yr.
+        min_stable: Fewest stable cells needed to use them.
     """
     points, cells = sample_at_egms(egms_points, raster_path)
     period = egms_points.attrs.get("period", "its whole release")
@@ -705,6 +742,8 @@ def audit_sites(
     Args:
         sites: dicts with ``name``, ``lon``, ``lat`` and ``value`` (the map's value there).
         lat0_deg: latitude for the metres-per-degree scale; default the mean latitude of the EGMS points.
+        egms_points: Points from :func:`load_egms_points`.
+        radius_m: Search radius around each site, metres.
 
     Returns:
         DataFrame: ``site``, ``lon``, ``lat``, ``this_study_mm_yr``, ``egms_median_mm_yr``, ``egms_iqr_mm_yr``,
@@ -760,6 +799,9 @@ def site_verdicts(
     likely processing error" otherwise, "unverified (too few EGMS points)" with fewer than ``min_points`` EGMS points.
     ``sparse`` (one flag per site, None for a site that is not a candidate, e.g. the reference) adds "; sparse patch".
     A site with ``sparse`` None gets an empty verdict.
+
+    Args:
+        audit: Table from :func:`audit_sites`.
     """
     count_col = next(c for c in audit.columns if c.startswith("egms_points_within_"))
     sparse = list(sparse) if sparse is not None else [False] * len(audit)

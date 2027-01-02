@@ -1,37 +1,32 @@
 """
 DigitalGlobe / Maxar Open Data provider for PyGeoFetch.
 
-Real, free, no-auth disaster-response imagery published by Maxar (see
-https://www.maxar.com/open-data). Full architectural rewrite -- the
-previous version assumed a queryable REST search endpoint at
-``https://www.maxar.com/open-data/search``, which does not exist:
-that URL is a marketing landing page, not an API.
+Free, no-auth disaster-response imagery published by Maxar (see
+https://www.maxar.com/open-data).
 
-The real, verified architecture (confirmed directly against the AWS
-Open Data Registry entry, the official STAC Browser link for this
-bucket, and the community-maintained opengeos/maxar-open-data project
-that documents it) is a **static, hierarchical STAC catalog on S3**,
-not a server-side searchable API:
+The data are a **static, hierarchical STAC catalog on S3**, not a searchable API
+(see the AWS Open Data Registry entry and the community-maintained
+opengeos/maxar-open-data project):
 
     https://maxar-opendata.s3.amazonaws.com/events/catalog.json
         -> root STAC Catalog, "child" links to one Collection per
            real-world disaster event
     https://maxar-opendata.s3.amazonaws.com/events/{event}/collection.json
-        -> one real STAC Collection per event, with a real spatial
+        -> one STAC Collection per event, with a spatial
            and temporal extent, "item" links to individual scenes
     https://maxar-opendata.s3.amazonaws.com/events/{event}/ard/{utm_zone}/
         {quadkey}/{date}/{catalog_id}-visual.tif
-        -> real, directly downloadable Cloud-Optimized GeoTIFFs,
-           confirmed against multiple real, working example URLs
+        -> directly downloadable Cloud-Optimized GeoTIFFs,
+           confirmed against multiple working example URLs
            (Morocco-Earthquake-Sept-2023, Cyclone-Chido-Dec15, etc.)
 
-Because there is no real server-side search, `search()` here does a
-real two-stage filter instead of pretending a query endpoint exists:
-first, a cheap event-level filter using each Collection's own real
+Because there is no server-side search, `search()` here does a
+two-stage filter instead of pretending a query endpoint exists:
+first, a cheap event-level filter using each Collection's own
 spatial/temporal extent (skipping the (usually large) majority of
 events that plainly can't intersect the query without fetching a
-single item); then real per-item bbox/date filtering only for events
-that survive that first pass. This is a real, honest tradeoff, not a
+single item); then per-item bbox/date filtering only for events
+that survive that first pass. This is a tradeoff, not a
 full index -- see the module-level `EVENT_SCAN_LIMIT` note below for
 why, and how to work around it for a specific known event.
 """

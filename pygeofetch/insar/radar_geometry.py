@@ -58,7 +58,13 @@ class GeometryError(RuntimeError):
 # coordinates
 # ---------------------------------------------------------------------------------------------------
 def ecef_to_geodetic(x, y, z):
-    """WGS84 ECEF -> (lon_deg, lat_deg, height_m). Vectorised, Bowring-style fixed-point iteration (sub-mm in 6 passes)."""
+    """WGS84 ECEF -> (lon_deg, lat_deg, height_m). Vectorised, Bowring-style fixed-point iteration (sub-mm in 6 passes).
+
+    Args:
+        x: ECEF x, metres.
+        y: ECEF y, metres.
+        z: ECEF z, metres.
+    """
     x, y, z = (np.asarray(v, dtype=np.float64) for v in (x, y, z))
     a, b = WGS84_A, WGS84_B
     e2 = 1.0 - (b * b) / (a * a)
@@ -118,6 +124,11 @@ class PixelFrame:
         )
 
     def azimuth_time(self, i: float) -> datetime:
+        """Acquisition time of an output row.
+
+        Args:
+            i: Output row, may be fractional.
+        """
         g = self.geometry
         k = self._full_row(i)
         if self.deburst_first_kept_row is not None:
@@ -126,6 +137,11 @@ class PixelFrame:
         return g.azimuth_time(self.slc_offset[0] + k)
 
     def slant_range_m(self, j: float) -> float:
+        """Slant range of an output column, metres.
+
+        Args:
+            j: Output column, may be fractional.
+        """
         return float(self.geometry.slant_range_m(self._full_col(j)))
 
     def pixel_spacing_range_m(self) -> float:
@@ -186,7 +202,11 @@ class GeometryNodes:
         self, name: str, row_slice: Optional[slice] = None, dtype=np.float32
     ) -> np.ndarray:
         """The field at every output pixel (or the rows of ``row_slice``). Use ``dtype=np.float64`` for phase fields
-        (thousands of radians do not survive float32 to better than ~1e-3 rad)."""
+        (thousands of radians do not survive float32 to better than ~1e-3 rad).
+
+        Args:
+            name: Name of the field.
+        """
         h, w = self.shape
         rs = row_slice or slice(0, h)
         rows = np.arange(h, dtype=np.float64)[rs]
@@ -204,6 +224,10 @@ class GeometryNodes:
 
         Output pixel ``i`` is the mean of native pixels ``i*looks .. (i+1)*looks - 1``, so native pixel ``k`` sits at output
         coordinate ``(k + 0.5)/looks - 0.5``. Columns cover ``shape[1] * looks[1]`` native pixels.
+
+        Args:
+            name: Name of the field.
+            dtype: NumPy type of the result.
         """
         la, lr = looks
         _, w = self.shape
@@ -318,6 +342,7 @@ def compute_geometry_nodes(
         n_nodes: nodes per axis (rows, cols). More nodes follow a longer, more curved scene better; 9 x 9 is ample for a
             sub-swath (the fields are smooth).
         h_probe_m: height step for the terrain derivatives.
+        wavelength_m: Radar wavelength, metres.
 
     Raises:
         GeometryError: when nodes fail.

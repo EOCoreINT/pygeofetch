@@ -16,8 +16,8 @@ Usage::
     result = proc.calibrate(str(vv_path), output_type="sigma0")
     result = proc.despeckle("calibrated.tif", filter="lee")
 
-Five real, standard end-to-end pipelines are also available, each
-orchestrating the atomic operations above into a real, common workflow
+Five standard end-to-end pipelines are also available, each
+orchestrating the atomic operations above into a common workflow
 (see pygeofetch.sar.pipelines for full docs on each)::
 
     from pygeofetch.sar.pipelines import standard_grd_preprocessing_pipeline

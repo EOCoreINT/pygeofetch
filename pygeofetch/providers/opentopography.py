@@ -117,14 +117,14 @@ class OpentopographyProvider(AbstractBaseProvider):
         # real tile-index workflow, not a single clip request. Reusing
         # SearchQuery.product_type (already a real field) as the
         # signal: "PointCloud" routes to real catalog discovery,
-        # anything else keeps the existing, already-verified raster
+        # anything else keeps the existing raster
         # DEM behavior unchanged.
         if (query.product_type or "").lower() == "pointcloud":
             return self._search_point_clouds(query)
         return self._search_rasters(query)
 
     def _search_rasters(self, query: SearchQuery) -> list[SatelliteData]:
-        """Real, already-verified /API/globaldem + /API/usgsdem raster
+        """Real, /API/globaldem + /API/usgsdem raster
         search -- unchanged globaldem behavior, with usgsdem now also
         included (real, confirmed endpoint, not previously covered)."""
         self.require_auth()

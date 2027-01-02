@@ -140,10 +140,10 @@ def flood_classify(
                         ``"auto"`` (split-based on the ratio image).
         combine:        ``"both"``, ``"either"``, ``"vv"`` or ``"vh"``.
         detect_increase, increase_db: Class 3 for rises above ``increase_db``.
-        disagreement:   With both polarisations, class 4 where exactly one of
-                        them calls the pixel flooded (with ``combine="both"``
-                        those pixels are otherwise "not flooded", with
-                        ``"either"`` flooded). Marks genuine uncertainty.
+        disagreement: With both polarisations, class 4 where exactly one of them
+                        calls the pixel flooded (with ``combine="both"`` those
+                        pixels are otherwise "not flooded", with ``"either"``
+                        flooded). Marks uncertain pixels.
         layover_shadow_mask: Mask from terrain correction; non-zero (1, 2, 3)
                         pixels become no data.
         min_area_m2:    Remove patches of classes 1 and 3 smaller than this.

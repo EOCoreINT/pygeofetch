@@ -1,33 +1,23 @@
 """
 Pre-download data-quality gate for InSAR stack selection.
-Runs AFTER search, BEFORE download. Catches — and where possible
-auto-corrects — real, confirmed data-selection failures this project
-has hit, so bandwidth and hours are never spent on a stack that was
-guaranteed to fail:
-Search truncation          -> auto-widen max_results & re-search
-Mixed relative orbits      -> confirmed (already enforced by
-select_consistent_geometry(), which
-should already have run before this
-gate; re-checked here defensively)
-Multi-candidate per date   -> coverage-aware dedup (already
-handled by search_and_select_
-consistent_stack(), which this gate
-calls)
-0%/low AOI coverage        -> drop + report genuine gaps
-Sparse temporal sampling   -> predict SBAS connectivity, warn
-Burst-timing family risk   -> honest advisory, NOT a detector --
-see _screen_burst_families()'s own
-docstring for why a real pre-
-download detector isn't achievable
-with what's available before
-download, and for a real, confirmed
-bug found in an earlier version
-that claimed to be one anyway.
-The definitive burst-family check still happens post-download via
-select_burst_synchronized_dates() (it needs SwathTiming parsed from
-each product's real annotation XML, which isn't available before
-download). This gate handles what real pre-download signals actually
-allow, and is explicit about the one real risk it cannot resolve early.
+
+Runs AFTER search and BEFORE download. It finds, and where possible corrects,
+selection problems that would make a stack fail, so no time is spent
+downloading it:
+
+- Search cut off by ``max_results``: widens the limit and searches again.
+- Mixed relative orbits: checks that all scenes share one track (see
+  ``select_consistent_geometry()``).
+- Several candidates for one date: keeps the one that covers the AOI best
+  (done by ``search_and_select_consistent_stack()``, which this gate calls).
+- Low or zero AOI coverage: drops the scene and reports the gap.
+- Sparse dates: predicts whether the SBAS network will be connected and warns.
+- Burst-timing families: checks them when the annotation files can be read
+  before the download, and otherwise reports the risk as not assessed.
+
+The final burst-family check runs after the download, in
+``select_burst_synchronized_dates()``, because it needs the burst timing from
+each product's annotation XML.
 """
 
 from __future__ import annotations
@@ -314,6 +304,10 @@ class PreflightGate:
 
         Unless ``verbose=True`` the console shows a single progress line and a
         short summary; the full log is written to a file (path on the report).
+
+        Args:
+            selected: Scenes chosen for the stack.
+            search_report: Report of search_and_select_consistent_stack().
         """
         from pygeofetch.core.logging import quiet_logs
 

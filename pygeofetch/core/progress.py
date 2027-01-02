@@ -2,9 +2,8 @@
 Single-line progress display that is safe in Jupyter, terminals and logs.
 
 Long network loops (for example the Sentinel-1 preflight burst check, which
-fetches annotation and orbit files for every candidate date) used to show
-nothing for minutes and then dump hundreds of log lines, so a notebook looked
-frozen.  :class:`ProgressLine` shows ONE updating line instead:
+fetches annotation and orbit files for every candidate date) can take minutes.
+:class:`ProgressLine` shows ONE updating line while they run:
 
 * Jupyter: one output cell that is rewritten in place (no scrolling output);
 * terminal: one line rewritten with a carriage return;
@@ -97,12 +96,24 @@ class ProgressLine:
 
     # ── API ──────────────────────────────────────────────────────────────
     def update(self, n: int = 1, note: str = "") -> None:
+        """Move the line forward.
+
+        Args:
+            n: Number of steps finished since the last call.
+            note: Short text shown after the counter.
+        """
         with self._lock:
             self.n = min(self.n + n, self.total) if self.total else self.n + n
             self._note = note
         self._draw()
 
     def close(self, failed: bool = False, final_note: str = "") -> None:
+        """Draw the line a last time and end it.
+
+        Args:
+            failed: Show the line as failed.
+            final_note: Text shown on the finished line.
+        """
         with self._lock:
             if self._closed:
                 return

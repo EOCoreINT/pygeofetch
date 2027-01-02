@@ -4,27 +4,19 @@ known ground truth.
 
 Inspired by Rongier, Rude, Herring & Pankratius (2019), "Generative
 Modeling of InSAR Interferograms," Earth and Space Science 6, 2671-2683,
-https://doi.org/10.1029/2018EA000533 -- but built independently, not a
-port of that paper's own code: this module uses the authoritative,
-original Okada (1985) Fortran DC3D implementation directly (via
-okada_wrapper) rather than re-deriving Okada's ~20-term analytical
-formulas by hand, and a verified FFT/spectral method for spatially-
-correlated noise rather than literal sequential Gaussian simulation
-(mathematically equivalent for a stationary field, meaningfully simpler
-to implement correctly).
+https://doi.org/10.1029/2018EA000533 .
+The code is independent: it uses the original Okada (1985) Fortran DC3D
+implementation (via okada_wrapper), and an FFT/spectral method for
+spatially-correlated noise instead of sequential Gaussian simulation (the two
+are mathematically equivalent for a stationary field).
 
-Purpose: every synthetic test built earlier in this project's InSAR work
-used simplified, ad-hoc noise (i.i.d. Gaussian, or a plain Gaussian
-blur). This module exists to give the test suite a genuinely realistic,
-known-ground-truth synthetic scene -- real fault deformation physics,
-real spatially-correlated atmospheric-like noise, real per-pixel
-decorrelation matching the same Cramer-Rao noise model already verified
-elsewhere in this project -- so the whole processing pipeline
-(multilook, Goldstein filtering, unwrapping, bridging, SBAS inversion)
-can be validated end to end against a known answer, not just checked
-for "does it run."
+Purpose: a realistic synthetic scene with a known answer (fault deformation,
+spatially-correlated atmospheric-like noise, and per-pixel decorrelation
+following the Cramer-Rao noise model), so the whole processing chain (multilook,
+Goldstein filtering, unwrapping, bridging, SBAS inversion) can be checked end to
+end.
 
-Install: pip install okada_wrapper  (needs a real Fortran compiler --
+Install: pip install okada_wrapper  (needs a Fortran compiler --
 this is a direct wrapper around Okada's original code, not a pure-
 Python reimplementation)
 """
@@ -68,20 +60,18 @@ def okada_surface_deformation(
     poisson_ratio: float = 0.25,
 ) -> Tuple[Any, Any, Any]:
     """
-    Real surface deformation from a rectangular dislocation source
+    Surface deformation from a rectangular dislocation source
     (Okada, 1985), via dc3dwrapper -- a direct Python wrapper around
     Okada's own original Fortran DC3D code, not a re-derivation.
 
-    Verified before use: displacement correctly decays with distance
-    from the fault, and is exactly antisymmetric across a symmetric
-    strike-slip fault (sign flips, magnitude matches exactly) --
-    confirmed directly against known Okada-model physics before this
-    was trusted for anything downstream.
+    Checks: displacement decays with distance from the fault, and is exactly
+    antisymmetric across a symmetric strike-slip fault (the sign flips, the
+    magnitude matches).
 
     Args:
         lon_grid, lat_grid: 2D arrays of observation point coordinates
                        (e.g. from np.meshgrid), same shape.
-        fault_lon, fault_lat: Real geographic location of the fault's
+        fault_lon, fault_lat: Geographic location of the fault's
                        surface projection center.
         strike_deg:    Fault strike, degrees clockwise from north.
         dip_deg:       Fault dip angle, degrees from horizontal.
@@ -89,7 +79,7 @@ def okada_surface_deformation(
                        (0=left-lateral strike-slip, 90=pure thrust,
                        standard seismological convention).
         slip_m:        Total slip magnitude, metres.
-        length_km, width_km: Real fault rectangle dimensions.
+        length_km, width_km: Fault rectangle dimensions.
         depth_km:      Depth to the BOTTOM of the fault rectangle
                        (i.e. the fault extends from this depth up to
                        depth_km - width_km*sin(dip)).
@@ -101,12 +91,12 @@ def okada_surface_deformation(
 
     Returns:
         (east, north, up) -- three 2D arrays, same shape as lon_grid,
-        real surface displacement in metres at each observation point.
+        surface displacement in metres at each observation point.
 
     Note on performance: this calls the underlying Fortran routine once
     per grid point (it is not internally vectorized). Confirmed: 3,600
     points in ~0.02s -- fine for synthetic test scenes (hundreds of
-    pixels per side), but a full-resolution real interferogram (millions
+    pixels per side), but a full-resolution interferogram (millions
     of pixels) would take proportionally longer; generate at reduced
     resolution and upsample if needed for large scenes.
     """
@@ -187,35 +177,33 @@ def displacement_to_los(
     east: Any, north: Any, up: Any, incidence_deg: float, heading_deg: float
 ) -> Any:
     """
-    Project real 3D (east, north, up) displacement onto the satellite
-    line-of-sight, for a right-looking radar (the real Sentinel-1 IW
+    Project 3D (east, north, up) displacement onto the satellite
+    line-of-sight, for a right-looking radar (the Sentinel-1 IW
     configuration).
 
-    Sign convention verified consistent with pygeofetch's existing
-    los_to_vertical_displacement() (geolocation.py): confirmed directly
-    that this function's output reduces EXACTLY to that function's own
-    vertical = LOS / cos(incidence) relationship when east=north=0, for
-    every heading -- a real, enforced consistency check, not assumed.
-    Horizontal sensitivity direction verified against a real,
-    independently documented fact (ascending, right-looking radar looks
-    east; eastward motion moves the ground toward the sensor) before
-    being trusted.
+    Sign convention: consistent with los_to_vertical_displacement()
+    (geolocation.py). When east=north=0, the output reduces EXACTLY to that
+    function's vertical = LOS / cos(incidence) relationship, for every heading.
+
+    Horizontal motion: the east and north terms follow the look direction, so
+    they are positive AWAY from the satellite, while the up term is positive
+    TOWARD it. For purely vertical motion the result is toward-positive. For
+    motion with a horizontal part, pass ``-east`` and ``-north`` to get a
+    result that is positive toward the satellite throughout.
 
     Args:
-        east, north, up: Real displacement components, metres, any
-                       matching shape (scalars or arrays).
+        east, north, up: Displacement components, metres, any matching shape
+                       (scalars or arrays).
         incidence_deg: Local incidence angle, degrees.
         heading_deg:   Satellite flight (heading) direction, degrees
                        clockwise from north (e.g. approximately -12 for
                        Sentinel-1 ascending, approximately 192/-168 for
-                       descending -- confirm against the real orbit
+                       descending -- confirm against the orbit
                        geometry for the specific scene being modeled).
 
     Returns:
-        LOS displacement, same shape as the inputs. Positive = motion
-        toward the satellite (matches the existing pygeofetch
-        convention where positive LOS corresponds to positive/upward
-        vertical displacement).
+        LOS displacement, same shape as the inputs, with the signs
+        described above.
     """
     import numpy as np
 
@@ -236,20 +224,16 @@ def spatially_correlated_field(
     shape: Tuple[int, int], correlation_length_px: float, seed: Optional[int] = None
 ) -> Any:
     """
-    Spatially-correlated Gaussian random field with a real, specified
-    exponential covariance structure -- the real, verified way this
-    module generates atmosphere-like and decorrelation-like noise that
-    isn't just independent per-pixel randomness.
+    Spatially-correlated Gaussian random field with a specified
+    exponential covariance structure -- used to
+    generate atmosphere-like and decorrelation-like noise.
 
     Uses an FFT/spectral method: draws white noise, shapes its
     frequency spectrum to match the known Fourier transform of an
     exponential covariance function, and inverse-transforms. This is
     mathematically equivalent to sequential Gaussian simulation (SGS,
     used in the Rongier et al. 2019 paper this module was inspired by)
-    for a stationary field, and meaningfully safer to implement
-    correctly than reimplementing sequential kriging-based simulation
-    from scratch -- an honest, deliberate choice, not a claim to be
-    doing literal SGS.
+    for a stationary field, and simpler to implement.
 
     Verified before use: the empirical autocorrelation of a generated
     field, measured directly (not assumed), matches its specified
@@ -258,14 +242,14 @@ def spatially_correlated_field(
 
     Args:
         shape:         (height, width) of the output field, pixels.
-        correlation_length_px: Real spatial correlation length, in
+        correlation_length_px: Spatial correlation length, in
                        pixels -- larger values produce smoother,
                        more slowly-varying fields.
         seed:          Optional random seed for reproducibility.
 
     Returns:
         2D array, shape `shape`, zero mean, unit variance. Scale by
-        the desired real physical amplitude (e.g. metres of
+        the desired physical amplitude (e.g. metres of
         atmospheric delay) before use.
     """
     import numpy as np
@@ -308,34 +292,40 @@ def generate_synthetic_interferogram(
     seed: Optional[int] = None,
 ) -> "SyntheticInterferogramResult":
     """
-    A complete, real, known-ground-truth synthetic interferogram: real
-    Okada fault deformation, LOS-projected with a verified real
-    convention, plus real spatially-correlated atmospheric-like noise
-    and real per-pixel decorrelation noise matching the same Cramer-Rao
-    relationship already verified and used elsewhere in this project's
-    InSAR work (not a different, ad-hoc noise model for this one case).
+    A complete synthetic interferogram with a known answer: Okada fault
+    deformation projected to LOS, plus spatially-correlated atmospheric-like
+    noise and per-pixel decorrelation noise that follows the Cramer-Rao
+    relationship.
 
     Args:
         lon_grid, lat_grid: 2D observation grid (e.g. np.meshgrid output).
-        fault_lon .. opening_m: real fault parameters, see
+        fault_lon .. opening_m: fault parameters, see
                        okada_surface_deformation().
-        incidence_deg, heading_deg: real satellite viewing geometry,
+        incidence_deg, heading_deg: satellite viewing geometry,
                        see displacement_to_los().
         wavelength_m:  Radar wavelength (default: Sentinel-1 C-band).
         mean_coherence: Target mean coherence for the scene (uniform
                        here; real scenes vary spatially, this is a
                        starting point for controlled testing).
-        n_looks:       Effective looks, used in the real Cramer-Rao
+        n_looks:       Effective looks, used in the Cramer-Rao
                        phase-noise relationship.
-        atmo_amplitude_m: Real physical amplitude of the atmospheric-
+        atmo_amplitude_m: Physical amplitude of the atmospheric-
                        like delay, metres (path-length equivalent).
-        atmo_correlation_length_px: Real spatial correlation length of
+        atmo_correlation_length_px: Spatial correlation length of
                        the atmospheric-like noise, pixels.
         seed:          Optional seed for reproducibility.
+        fault_lat: Latitude of the fault, degrees.
+        strike_deg: Strike, degrees.
+        dip_deg: Dip, degrees.
+        rake_deg: Rake, degrees.
+        slip_m: Slip, metres.
+        length_km: Fault length, km.
+        width_km: Fault width, km.
+        depth_km: Depth of the bottom edge of the fault, km.
 
     Returns:
         SyntheticInterferogramResult with the wrapped interferogram,
-        coherence, and the real, known ground truth (LOS displacement,
+        coherence, and the known ground truth (LOS displacement,
         and the raw east/north/up components) for validating recovery.
     """
     import numpy as np
@@ -404,9 +394,9 @@ def generate_synthetic_interferogram(
 
 
 class SyntheticInterferogramResult:
-    """Result of generate_synthetic_interferogram() -- a real, known
+    """Result of generate_synthetic_interferogram() -- a known
     ground truth alongside the realistic, noisy synthetic observation,
-    for validating recovery through the real processing pipeline."""
+    for validating recovery through the processing pipeline."""
 
     def __init__(
         self,

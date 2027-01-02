@@ -66,8 +66,8 @@ class Plotter:
         window_size: tuple = (1000, 700),
     ) -> Any:
         """
-        Real interactive 3D terrain via PyVista — rotate, zoom, and pan
-        in-browser, not a static rendered image. A genuine step up from
+        Interactive 3D terrain via PyVista — rotate, zoom, and pan
+        in-browser, not a static rendered image. A step up from
         plot_3d_terrain() when interactivity itself matters (e.g. a
         presentation where the audience explores the terrain directly),
         at the cost of a heavier optional dependency
@@ -83,7 +83,7 @@ class Plotter:
             colormap:  Colormap used for elevation when no drape is given.
             vert_exaggeration: Vertical exaggeration factor.
             max_render_dim: Downsample so the largest grid dimension
-                       doesn't exceed this — real DEMs are often far too
+                       doesn't exceed this — DEMs are often far too
                        large to mesh and render interactively at full
                        resolution without becoming unusably slow.
             output:    Path to save a standalone interactive HTML file
@@ -226,21 +226,20 @@ class Plotter:
                        elevation values.
             title:     Plot title.
             colormap:  Matplotlib colormap for the terrain surface itself.
-            drape:     Optional second array or path to overlay ON the 3D
-                       surface — e.g. a flood susceptibility classification,
-                       TWI, or observed flood extent — so risk/analysis
-                       results can be shown directly on the real terrain
-                       shape rather than as a flat 2D map. Must share the
-                       DEM's grid (same shape).
+            drape: Optional second array or path to overlay ON the 3D surface,
+                       e.g. a flood susceptibility classification, TWI, or
+                       observed flood extent, so results are shown on the
+                       terrain shape rather than as a flat 2D map. Must share
+                       the DEM's grid (same shape).
             drape_colormap: Colormap for the drape layer.
             drape_alpha: Opacity of the drape layer over the base terrain shading.
             azimuth:   Sun azimuth for surface illumination, degrees
                        (cartographic convention: 0=N, 90=E, 180=S, 270=W).
             altitude:  Sun altitude above the horizon, degrees.
-            vert_exaggeration: Vertical exaggeration factor — real terrain
-                       relief is often subtle relative to its horizontal
-                       extent; 1.5-3x is typical for a readable 3D plot
-                       without visually lying about the real proportions.
+            vert_exaggeration: Vertical exaggeration factor. Terrain relief is
+                       often subtle relative to its horizontal extent; 1.5-3x is
+                       typical for a readable 3D plot without distorting the
+                       proportions too much.
             max_render_dim: Downsample the grid so its largest dimension
                        doesn't exceed this — full-resolution DEMs (often
                        thousands of pixels per side) render extremely

@@ -1,6 +1,7 @@
 """Sphinx configuration for pygeofetch."""
 
 import os
+import re
 import sys
 
 sys.path.insert(0, os.path.abspath(".."))
@@ -43,19 +44,44 @@ myst_heading_anchors = 4
 # Read the Docs build.
 autodoc_mock_imports = [
     "rasterio",
-    "numpy",
     "scipy",
     "matplotlib",
     "boto3",
-    "keyring",
-    "cryptography",
     "leafmap",
     "rioxarray",
     "localtileserver",
     "pyvista",
     "snaphu",
     "geopandas",
+    "affine",
+    "botocore",
+    "cupy",
+    "cv2",
+    "eoreader",
+    "folium",
+    "h5py",
+    "pandas",
+    "pyproj",
+    "pyunwrap",
+    "sarxarray",
+    "shapely",
+    "skimage",
+    "sklearn",
+    "spyndex",
+    "torch",
+    "xarray",
+    "zarr",
 ]
+# numpy, cryptography and keyring are core dependencies, so they are really there.
+# The same short name (date, row, velocity) is an attribute of several classes.
+suppress_warnings = ["ref.python"]
+toc_object_entries_show_parents = "hide"
+autodoc_member_order = "bysource"
+autodoc_typehints = "description"
+autodoc_typehints_format = "short"
+autodoc_preserve_defaults = True
+napoleon_use_rtype = True
+napoleon_use_ivar = True
 
 templates_path = ["_templates"]
 exclude_patterns = ["_build", "Thumbs.db", ".DS_Store"]
@@ -67,14 +93,24 @@ source_suffix = {
 
 master_doc = "index"
 
-html_theme = "furo"
+html_theme = "sphinx_book_theme"
 html_theme_options = {
-    "source_repository": "https://github.com/EOCoreINT/pygeofetch",
-    "source_branch": "main",
-    "source_directory": "docs/",
-    "navigation_with_keys": True,
-    "announcement": "x",
-    }
+    "repository_url": "https://github.com/EOCoreINT/pygeofetch",
+    "repository_branch": "main",
+    "path_to_docs": "docs",
+    "use_repository_button": True,
+    "use_download_button": True,
+    "use_fullscreen_button": True,
+    "show_toc_level": 2,
+    "max_navbar_depth": 2,
+    "navbar_persistent": [],  # search is already in the sidebar
+    "logo": {
+        "image_light": "_static/img/logo-light.png",
+        "image_dark": "_static/img/logo-dark.png",
+        "alt_text": "pygeofetch documentation home",
+    },
+    "article_header_end": ["article-header-buttons.html", "lang-switch.html"],
+}
 html_static_path = (
     ["_static"]
     if os.path.isdir(os.path.join(os.path.dirname(__file__), "_static"))
@@ -114,6 +150,8 @@ redirects = {
     "reference/roadmap": "../project/roadmap.html",
     "contributing": "project/contributing.html",
 }
+# The old files only exist to be redirected; keep them out of the build and search.
+exclude_patterns += [name + ".md" for name in redirects]
 
 
 # ---- Internationalisation -------------------------------------------------
@@ -147,6 +185,31 @@ def setup(app):
         context["gf_t"] = lambda s: _chrome.get(s, s)
     app.connect("html-page-context", _ctx)
 
+    # The API reference is built from the code, in English HTML only. Other languages
+    # link to the English pages, which keeps those builds (and the PDF) small.
+    def _api_pages(app):
+        if language == "en" and app.builder.name == "html":
+            from gen_api_pages import generate
+
+            generate(app.srcdir)
+        else:
+            app.config.exclude_patterns.append("api/**")
+
+    def _api_links(app, docname, source):
+        if language == "en" and app.builder.name == "html":
+            return
+        url = "https://pygeofetch.readthedocs.io/en/latest/api/"
+        text = source[0].replace("API reference </api/index>", f"API reference <{url}index.html>")
+        text = text.replace(":link: api/index\n:link-type: doc", f":link: {url}index.html")
+        source[0] = re.sub(r"\]\((?:\.\./)*api/([\w/]+)\.md", rf"]({url}\1.html", text)
+
+    app.connect("builder-inited", _api_pages)
+    sys.path.insert(0, _os.path.join(str(app.srcdir), "tools"))
+    from docstring_format import process
+
+    app.connect("autodoc-process-docstring", process, priority=100)
+    app.connect("source-read", _api_links)
+
     # A plain `sphinx-build` (e.g. the default Read the Docs build) produces English at the
     # site root and then builds every other language into <outdir>/<lang>/ so the language
     # switcher works without any custom CI. Set DOCS_SUBBUILD=1 to skip (used internally).
@@ -169,8 +232,6 @@ def setup(app):
             if r.returncode:
                 print("WARNING: language build failed:", code)
     app.connect("build-finished", _all_langs)
-html_context["gf_partial"] = False
-html_context["gf_rtl"] = language in ("ar",)
 
 # --- i18n fix: MyST overwrites a document's heading-slug table every time Sphinx re-parses a
 # translated fragment, which breaks cross-page anchors in translated builds. Merge instead.

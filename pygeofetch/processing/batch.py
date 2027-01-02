@@ -140,7 +140,7 @@ class BatchProcessor:
         Apply an arbitrary function to each input file in parallel.
 
         Args:
-            func:       Function accepting (input_path, output_dir, **kwargs).
+            func:       Function accepting ``(input_path, output_dir, **kwargs)``.
             inputs:     List of input file paths.
             output_dir: Output directory.
             parallel:   Number of workers.

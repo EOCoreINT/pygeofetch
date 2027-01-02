@@ -39,19 +39,17 @@ components wherever a proven one exists:
                           selection, post-inversion temporal coherence
                           refinement, and atmospheric phase screen (APS)
                           estimation. Tested against synthetic data with
-                          known ground truth at every stage; not yet
-                          validated against a real site's real PS
-                          distribution.
+                          a known answer at every stage; not yet validated
+                          against a real site's PS distribution.
   8. Offset tracking     — amplitude cross-correlation for deformation
                           beyond phase's ambiguity limit, with sub-pixel
-                          refinement, real SNR-based quality control, and
+                          refinement, SNR-based quality control, and
                           range/azimuth-to-ENU geometric decomposition. The
-                          range-to-vertical sign convention has a dedicated
-                          regression test (see geolocation.py); the ENU
-                          solver's heading_angle_deg is NOT yet verified
-                          against real product orbit metadata — see
-                          offset_geometry.py's own docstring before using
-                          this in production.
+                          range-to-vertical sign convention is covered by a
+                          test (see geolocation.py). The ENU solver's
+                          heading_angle_deg has NOT been checked against
+                          product orbit metadata; read offset_geometry.py's
+                          docstring before using it in production.
 
 References:
   Chen, C.W. & Zebker, H.A. (2001). Two-dimensional phase unwrapping with
@@ -84,7 +82,7 @@ Usage::
     unwrapper = PhaseUnwrapper()
     unwrapped = unwrapper.unwrap(result.interferogram, result.coherence)
 
-Weighted, bridge-aware inversion with real native corrections::
+Weighted, bridge-aware inversion with native corrections::
 
     from pygeofetch.insar import DataValidator, SBASTimeSeries
 

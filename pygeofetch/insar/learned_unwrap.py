@@ -14,7 +14,7 @@ The network predicts an integer cycle map ``k``; the unwrapped phase is rebuilt 
 *observed* wrapped phase, so re-wrapping the result always returns the input.
 
 Why the tile merge here is not pyunwrap's ``PhaseUnwrapper._merge_tiles``
-------------------------------------------------------------------------
+-------------------------------------------------------------------------
 Each tile's ``k`` is only defined up to a whole number of cycles. pyunwrap's merge averages ``k`` across tiles
 without aligning them; the training run's own results table records the effect ("full-scene, no alignment":
 44.8 % against 88.2 % aligned on the easy scenes). Here every tile is shifted by the median whole-cycle
@@ -183,6 +183,9 @@ def normalize_amplitude(
     """Log-scale and percentile-clip amplitude to [0, 1]; identical to pyunwrap's when every pixel is valid.
 
     The percentiles are taken over valid pixels only, so a large no-data area does not set the scale.
+
+    Args:
+        percentile_clip: Lower and upper percentile mapped to 0 and 1.
     """
     amp = np.clip(np.asarray(amplitude, dtype=np.float64), 1e-6, None)
     log_amp = np.log1p(amp)
@@ -220,6 +223,12 @@ def build_channels(
     """Stack the network input ``[C, H, W]``: phase/pi, coherence, normalized amplitude (+ multilook channels).
 
     Pixels that are not valid get the no-data convention of the training data: phase 0, coherence 0, amplitude 0.
+
+    Args:
+        psi: Wrapped phase, radians.
+        coh: Coherence, 0 to 1.
+        amp: Amplitude.
+        sigmas: Smoothing widths of the extra multilook channels. Empty for none.
     """
     psi0 = np.where(valid, psi, 0.0)
     coh0 = np.where(valid, np.clip(coh, 0.0, 1.0), 0.0)
@@ -246,7 +255,12 @@ class Tile:
 
 
 def tile_grid(shape: Tuple[int, int], tile: int, overlap: int) -> List[Tile]:
-    """Row-major grid of full-size tiles covering ``shape`` (the last row/column is shifted inward)."""
+    """Row-major grid of full-size tiles covering ``shape`` (the last row/column is shifted inward).
+
+    Args:
+        tile: Tile size, pixels.
+        overlap: Overlap between tiles, pixels.
+    """
     rows, cols = shape
     if rows < tile or cols < tile:
         raise ValueError(f"shape {shape} is smaller than the tile ({tile}); pad first")
@@ -276,7 +290,13 @@ def _ramp(length: int, overlap: int, taper_start: bool, taper_end: bool) -> np.n
 
 
 def tile_window(t: Tile, overlap: int, shape: Tuple[int, int]) -> np.ndarray:
-    """Blend weights for one tile; only edges that border another tile are tapered."""
+    """Blend weights for one tile; only edges that border another tile are tapered.
+
+    Args:
+        t: The tile.
+        overlap: Overlap between tiles, pixels.
+        shape: ``(rows, cols)`` of the whole image.
+    """
     rows, cols = shape
     rw = _ramp(t.height, overlap, t.row > 0, t.row + t.height < rows)
     cw = _ramp(t.width, overlap, t.col > 0, t.col + t.width < cols)
@@ -413,6 +433,11 @@ def load_unwrap_model(
     ``selftest``: ``"warn"`` (default) runs one noise-light synthetic tile with known cycles and records the
     result; ``"strict"`` raises if it fails; ``"off"`` skips it. The pass level is a heuristic, not a calibrated
     threshold (see ``_selftest``).
+
+    Args:
+        device: Torch device, e.g. "cpu" or "cuda". None chooses one.
+        model_factory: Function that builds the network from the configuration. None
+            uses pyunwrap's.
     """
     if selftest not in ("off", "warn", "strict"):
         raise ValueError("selftest must be 'off', 'warn' or 'strict'")
@@ -615,7 +640,7 @@ def unwrap_diagnostics(
 
     ``gradient_violation_fraction``: share of neighbouring pixel pairs, both inside ``mask``, whose unwrapped
     difference exceeds pi. A smooth, correctly unwrapped field has almost none; a wrong cycle jump creates a line of
-    them. It is a symptom check, not an accuracy measure (a real fringe rate above pi per pixel also counts).
+    them. It is a symptom check, not an accuracy measure (a fringe rate above pi per pixel also counts).
     ``wrap_error_max``: largest deviation of ``wrap(unwrapped - wrapped)`` from zero, radians.
     """
     u = np.asarray(unwrapped, dtype=np.float64)
@@ -659,6 +684,13 @@ class LearnedUnwrapResult(UnwrapResult):
         save_png: bool = False,
         mask_unreliable: bool = True,
     ) -> Dict[str, Path]:
+        """Write the unwrapped phase files and the diagnostics.
+
+        Args:
+            output_dir: Folder for the files.
+            save_png: Also write a picture.
+            mask_unreliable: Write no-data where no connected component was found.
+        """
         paths = super().save(
             output_dir, save_png=save_png, mask_unreliable=mask_unreliable
         )
@@ -731,6 +763,13 @@ class LearnedUnwrapper:
     def from_checkpoint(
         cls, checkpoint: Union[str, Path], **kwargs: Any
     ) -> "LearnedUnwrapper":
+        """Load a checkpoint and build the unwrapper.
+
+        Other keywords go to :func:`load_unwrap_model`.
+
+        Args:
+            checkpoint: Checkpoint file.
+        """
         return cls(load_unwrap_model(checkpoint, **kwargs))
 
     # -- core -------------------------------------------------------------------------------------------
@@ -782,7 +821,14 @@ class LearnedUnwrapper:
     def predict_k(
         self, psi: np.ndarray, coh: np.ndarray, amp: np.ndarray, valid: np.ndarray
     ) -> Dict[str, Any]:
-        """Integer cycle map for one scene, tiles aligned and blended. Returns arrays cropped to the scene."""
+        """Integer cycle map for one scene, tiles aligned and blended. Returns arrays cropped to the scene.
+
+        Args:
+            psi: Wrapped phase, radians.
+            coh: Coherence, 0 to 1.
+            amp: Amplitude.
+            valid: True where a pixel may be used.
+        """
         cfg = self.config
         H, W = psi.shape
         x = build_channels(psi, coh, amp, valid, cfg.multilook_sigmas)
@@ -859,6 +905,17 @@ class LearnedUnwrapper:
         otherwise a constant (the amplitude channel is then uninformative and the result is flagged).
         ``pixel_size_m``: ``(azimuth, range)`` size of one pixel of THIS array in metres; used to warn when the
         pixels are far from what the model was trained on.
+
+        Args:
+            profile: Rasterio profile of the arrays.
+            reference_date: First date, stored with the result.
+            secondary_date: Second date, stored with the result.
+            nlooks: Equivalent number of looks, stored with the result; the network
+                ignores it.
+            looks_azimuth: Looks already applied in azimuth; scales the transform.
+            looks_range: Looks already applied in range; scales the transform.
+            mask: True where a pixel may be used. Optional.
+            min_region_size: Smallest connected region kept, pixels.
         """
         cfg = self.config
         q = QualityRecord(on_error="raise")
@@ -1058,7 +1115,14 @@ class LearnedUnwrapper:
         mask: Optional[Any] = None,
         **kwargs: Any,
     ) -> Tuple[np.ndarray, np.ndarray]:
-        """``(unwrapped, conncomp)`` like ``PhaseUnwrapper.unwrap``."""
+        """``(unwrapped, conncomp)`` like ``PhaseUnwrapper.unwrap``.
+
+        Args:
+            interferogram: Complex interferogram or wrapped phase, radians.
+            coherence: Coherence, 0 to 1.
+            amplitude: Amplitude on the same grid. Optional.
+            mask: True where a pixel may be used. Optional.
+        """
         res = self.unwrap_pair(
             interferogram, coherence, {}, amplitude=amplitude, mask=mask, **kwargs
         )
@@ -1111,6 +1175,9 @@ def unwrap_interferograms(
 
     ``on_error="raise"`` stops at the first failing pair; ``"skip"`` records it in the second return value and
     continues. Skipped pairs are never silently dropped: they are returned.
+
+    Args:
+        min_region_size: Smallest connected region kept, pixels.
     """
     if on_error not in ("raise", "skip"):
         raise ValueError("on_error must be 'raise' or 'skip'")

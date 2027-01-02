@@ -126,11 +126,9 @@ class MapViewer:
         vmax: Optional[float] = None,
     ) -> "MapViewer":
         """
-        Side-by-side draggable split comparison of two rasters — e.g. a
-        DSM against a DTM, or two independent DEM sources — directly in
-        a Jupyter notebook or exported HTML. Backed by leafmap's own
-        split_map(), the same dependency MapViewer already requires; no
-        new library needed.
+        Side-by-side draggable split comparison of two rasters, e.g. a DSM
+        against a DTM, or two independent DEM sources, in a Jupyter notebook or
+        exported HTML. Uses leafmap's split_map().
 
         Args:
             left_path:   Raster shown on the left panel.
@@ -253,15 +251,12 @@ class MapViewer:
 
         Args:
             style:       Default feature style.
-            hover_style: Real, visual highlight style applied while
+            hover_style: Visual highlight style applied while
                          hovering (e.g. {"weight": 3, "fillOpacity": 0.5}).
-                         Defaults to a real, sensible highlight if not given.
-            info_mode:   "on_hover" (default) shows each feature's real
-                         GeoJSON properties in a popup on hover; "on_click"
-                         shows it on click instead; None disables it.
-                         This is leafmap's own, already-supported
-                         capability -- previously not exposed through
-                         this wrapper.
+                         Defaults to a sensible highlight if not given.
+            info_mode: "on_hover" (default) shows each feature's GeoJSON
+                         properties in a popup on hover; "on_click" shows it on
+                         click instead; None disables it.
         """
         p = Path(path)
         name = layer_name or p.stem
@@ -295,20 +290,16 @@ class MapViewer:
         max_results: int = 50,
     ) -> "MapViewer":
         """
-        Real, reusable display of real pygeofetch search results
-        (SatelliteData objects) as footprints on this map, with real,
-        useful hover info -- collapses the repeated boilerplate every
-        InSAR project notebook this session was writing by hand into
-        one call.
+        Display pygeofetch search results (SatelliteData objects) as footprints
+        on this map, with hover info, in one call.
 
-        Handles two real, confirmed edge cases directly rather than
-        crashing: not every provider populates SatelliteData.geometry
-        (falls back to a real rectangle built from .bbox instead), and
+        Two edge cases are handled: not every provider populates SatelliteData.geometry
+        (falls back to a rectangle built from .bbox instead), and
         leafmap fails outright on an empty FeatureCollection (skips
         display with a clear message instead of raising).
 
         Args:
-            search_results: Real list of SatelliteData, e.g. from
+            search_results: List of SatelliteData, e.g. from
                              PyGeoFetch.search().
             max_results:    Caps how many footprints are drawn --
                              large result sets can make the map

@@ -52,7 +52,7 @@ def stream() -> None:
     help="Skip the real, honest pre-flight range-request support check.",
 )
 def cog_window_cmd(url, bbox, bbox_crs, bands, output, no_range_check):
-    """Read a real, spatial window from a remote COG without downloading the whole file.
+    """Read a spatial window from a remote COG without downloading the whole file.
 
     Example: pygeofetch stream cog-window https://example.com/scene.tif \\
              --bbox 36.7,-1.4,36.9,-1.2 -o window.tif
@@ -120,7 +120,7 @@ def cog_window_cmd(url, bbox, bbox_crs, bands, output, no_range_check):
 @click.argument("input_vector", type=click.Path(exists=True))
 @click.option("--output", "-o", required=True)
 def to_geoparquet_cmd(input_vector, output):
-    """Convert any real vector file to GeoParquet.
+    """Convert any vector file to GeoParquet.
 
     Example: pygeofetch stream to-geoparquet parcels.geojson -o parcels.parquet
     """
@@ -150,7 +150,7 @@ def to_geoparquet_cmd(input_vector, output):
     type=click.Choice(["zstd", "lz4", "gzip", "zlib", "none"]),
 )
 def to_zarr_cmd(input_raster, output, chunks, compressor):
-    """Convert a real GeoTIFF to a chunked Zarr store.
+    """Convert a GeoTIFF to a chunked Zarr store.
 
     Example: pygeofetch stream to-zarr velocity.tif -o velocity.zarr --chunks 512,512
     """
@@ -186,7 +186,7 @@ def to_zarr_cmd(input_raster, output, chunks, compressor):
 @click.argument("input_zarr", type=click.Path(exists=True))
 @click.option("--output", "-o", required=True)
 def zarr_to_tif_cmd(input_zarr, output):
-    """Convert a real Zarr store (written with real geo metadata) back to GeoTIFF.
+    """Convert a Zarr store (written with geo metadata) back to GeoTIFF.
 
     Example: pygeofetch stream zarr-to-tif velocity.zarr -o velocity.tif
     """
@@ -225,11 +225,11 @@ def zarr_to_tif_cmd(input_zarr, output):
 )
 @click.option("--output", "-o", required=True)
 def chunked_process_cmd(inputs, expression, tile_size, overlap, output_format, output):
-    """Process a large raster in real, memory-safe, overlap-aware tiles.
+    """Process a large raster in memory-safe, overlap-aware tiles.
 
     B[0], B[1], ... refer to each input in order. numpy is available as
     np, and scipy.ndimage's uniform_filter/median_filter/generic_filter
-    are available directly by name for real neighborhood operations.
+    are available directly by name for neighborhood operations.
 
     Examples:
 
@@ -239,7 +239,7 @@ def chunked_process_cmd(inputs, expression, tile_size, overlap, output_format, o
           -e "(B[1]-B[0])/(B[1]+B[0]+1e-6)" -o ndvi.tif
 
     \b
-      # Real neighborhood operation (needs overlap >= window_size // 2)
+      # Neighborhood operation (needs overlap >= window_size // 2)
       pygeofetch stream chunked-process large_raster.tif \\
           -e "uniform_filter(B[0], size=3, mode='nearest')" \\
           --overlap 1 -o smoothed.tif

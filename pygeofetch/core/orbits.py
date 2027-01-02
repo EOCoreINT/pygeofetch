@@ -488,6 +488,11 @@ class OrbitFile:
 
     @classmethod
     def from_path(cls, path: str | Path) -> OrbitFile:
+        """Build from an orbit file on disk.
+
+        Args:
+            path: Orbit file (.EOF).
+        """
         path = Path(path)
         m = re.match(
             r"(S1[ABCD])_OPER_AUX_(POEORB|RESORB)_.*_V(\d{8}T\d{6})_(\d{8}T\d{6})\.EOF$",

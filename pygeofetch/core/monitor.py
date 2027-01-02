@@ -1,25 +1,14 @@
 """
-Real incremental-monitoring orchestration for pygeofetch's InSAR
-pipeline — Feature 4's "incremental ingestion" and "incremental
-inversion" pieces, built on top of the already-real, already-tested
-ProjectState (state.py).
+Incremental monitoring for the InSAR pipeline: finds new dates and the pairs
+they need, using the saved ProjectState (state.py).
 
-Deliberately does NOT implement a true incremental linear-algebra
-update to the SBAS design matrix (e.g. a real rank-1 Cholesky update).
-The spec's own real requirement is narrower and more honest: don't
-reprocess the entire historical archive's raw SLC/interferogram
-formation when new scenes arrive, only form the new pairs actually
-needed to connect new dates to the existing network, then re-run the
-already-verified, already-tested invert_weighted() on the combined
-pair list. For the realistic problem sizes this pipeline already
-handles (Berardino et al. 2002's own formulation, N < 200 or so real
-dates), re-solving the full linear system is genuinely fast — the
-expensive part this feature actually saves is search, download,
-coregistration, and interferogram formation for scenes that were
-already processed, not the linear algebra itself. Building a real,
-correct incremental linear solver would be new numerical work with
-its own correctness risk, for a part of the pipeline that was never
-actually the bottleneck.
+It does not update the SBAS design matrix incrementally (e.g. a rank-1 Cholesky
+update). When new scenes arrive, only the pairs needed to connect them to the
+existing network are formed, then invert_weighted() runs on the combined pair
+list. For the usual problem size (fewer than about 200 dates, as in Berardino et
+al. 2002) solving the full linear system is fast. The time saved is in search,
+download, coregistration and interferogram formation for scenes that were
+already processed.
 """
 
 from __future__ import annotations
@@ -37,31 +26,27 @@ def generate_incremental_pairs(
     n_neighbors: int = 3,
 ) -> List[Tuple[str, str]]:
     """
-    Real, precise implementation of the spec's own stated requirement:
-    "generate only the new interferogram pairs connecting [a new
-    scene] to the 3 most recent temporal neighbors in the existing
-    network" — deliberately narrower than the existing
-    generate_candidate_pairs() (which takes every pair within a
-    temporal-baseline window), because a monitoring run's real goal is
-    connecting new dates into the network cheaply, not re-deriving the
-    full candidate pool.
+    Connects each new scene to its nearest dates in the existing network.
+    This is narrower than generate_candidate_pairs(), which takes every pair
+    within a temporal-baseline window, because a monitoring run only has to add
+    new dates to the network.
 
     Each new date is paired with its n_neighbors chronologically
-    nearest dates from the REAL UNION of existing_dates and any other
+    nearest dates from the UNION of existing_dates and any other
     new_dates that sort before it — so a batch of several new dates
     arriving together correctly connects to each other too, not just
     to the old, already-processed archive.
 
     Args:
-        new_dates: Real new acquisition dates not yet in the network.
-        existing_dates: Real dates already processed and in the
+        new_dates: New acquisition dates not yet in the network.
+        existing_dates: Dates already processed and in the
             existing network (ProjectState.processed_dates()).
         n_neighbors: How many nearest existing/earlier dates to pair
             each new date with (spec default: 3).
 
     Returns:
-        Real list of (earlier_date, later_date) pairs, each pair
-        genuinely new (never duplicating an existing_dates-only pair,
+        List of (earlier_date, later_date) pairs, each pair
+        new (never duplicating an existing_dates-only pair,
         since both existing dates were already connected in a prior run).
     """
     all_dates_sorted = sorted(set(existing_dates) | set(new_dates))
@@ -92,7 +77,7 @@ def generate_incremental_pairs(
 
 @dataclass
 class MonitoringRunResult:
-    """Real, honest outcome of one monitor() call."""
+    """Outcome of one monitor() call."""
 
     new_dates: List[str]
     new_pairs: List[Tuple[str, str]]
@@ -107,30 +92,23 @@ def plan_monitoring_run(
     n_neighbors: int = 3,
 ) -> MonitoringRunResult:
     """
-    Real, idempotent planning step for one monitoring run: given the
-    real dates a fresh search actually returned and the real state
-    from all prior runs, decides exactly what's new and exactly which
-    new pairs are needed — without downloading, processing, or
-    inverting anything itself. Separated from execution deliberately,
-    so this planning logic can be tested on its own without needing a
-    real Copernicus connection, real SLC data, or a real inversion —
-    matching how the rest of this project keeps orchestration logic
-    testable independent of expensive I/O.
+    Idempotent planning step for one monitoring run: given the dates a fresh
+    search returned and the state from all prior runs, decides what is new and
+    which new pairs are needed, without downloading, processing or inverting
+    anything. Planning is separate from execution, so it can be tested without a
+    Copernicus connection or SLC data.
 
     Args:
-        state: A real ProjectState for this monitoring project.
-        available_dates: Real dates a fresh search returned right now
-            (e.g. from client.search() against the real Copernicus API).
+        state: A ProjectState for this monitoring project.
+        available_dates: Dates a fresh search returned right now
+            (e.g. from client.search() against the Copernicus API).
         n_neighbors: Passed through to generate_incremental_pairs().
 
     Returns:
         MonitoringRunResult describing exactly what this run would do.
-        network_changed=False and ran_inversion=False with a real,
-        honest message when there's genuinely nothing new — this is
-        the case the spec's own idempotency requirement is really
-        about: running twice on the same day with no new scenes must
-        do nothing the second time, not silently re-download or
-        re-invert.
+        network_changed=False and ran_inversion=False with a
+        message when there's nothing new: running twice on the same day
+        with no new scenes does nothing the second time.
     """
     already_processed = set(state.processed_dates())
     new_dates = sorted(set(available_dates) - already_processed)

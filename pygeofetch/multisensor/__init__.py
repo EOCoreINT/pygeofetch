@@ -1,28 +1,27 @@
 """
-Five real, standard multi-sensor task pipelines for pygeofetch.
+Five standard multi-sensor task pipelines for pygeofetch.
 
-Each combines two genuinely different sensor types to do something
+Each combines two different sensor types to do something
 neither one reliably does alone -- not multi-date processing of a
 single sensor (see `pygeofetch.sar.pipelines` for that).
 
 1. `insar_optical_displacement_pipeline` -- SAR interferometry
    (precise, but blind past the coherence limit) + optical pixel
-   offset tracking (coarser, but robust exactly there). The real,
-   proven combination from this project's own Bu'ertai validation run.
+   offset tracking (coarser, but robust exactly there).
 2. `multi_sensor_flood_pipeline` -- SAR (sees through cloud) + optical
-   NDWI (cleaner water discrimination where cloud-free). The same real
+   NDWI (cleaner water discrimination where cloud-free). The same
    idea Copernicus's Emergency Management Service uses.
 3. `terrain_corrected_change_pipeline` -- DEM-derived slope/aspect +
-   real solar position per acquisition date, removing illumination
+   solar position per acquisition date, removing illumination
    artifacts from optical change detection in high-relief terrain.
-4. `dem_differencing_pipeline` -- two DEMs, real "DEM of Difference"
+4. `dem_differencing_pipeline` -- two DEMs, "DEM of Difference"
    volumetric change analysis (Brasington et al. 2000).
 5. `vegetation_disturbance_pipeline` -- optical NDVI trend + SAR
-   coherence, distinguishing visible canopy loss from real sub-canopy
+   coherence, distinguishing visible canopy loss from sub-canopy
    ground disturbance optical can't see through the canopy.
 
 Each returns a `pygeofetch.sar.pipelines.PipelineResult` -- the same
-real result type the SAR pipelines use, for a consistent interface
+result type the SAR pipelines use, for a consistent interface
 across all of pygeofetch's orchestrated pipelines.
 """
 

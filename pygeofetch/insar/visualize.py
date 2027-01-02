@@ -4,7 +4,7 @@ Automatic visualization for each step of the InSAR pipeline.
 Every function here reuses PyGeoFetch's existing Plotter — no separate
 plotting logic duplicated for InSAR specifically. Designed to be called
 automatically from InterferogramResult.save(), TimeSeriesResult.save(),
-and after PhaseUnwrapper.unwrap() via auto_visualize=True, so a real
+and after PhaseUnwrapper.unwrap() via auto_visualize=True, so a
 processing run produces both GIS-ready GeoTIFFs and immediately-viewable
 PNGs without a separate manual plotting step a user has to remember.
 
@@ -174,7 +174,7 @@ def visualize_timeseries(
         result:          A TimeSeriesResult (from SBASTimeSeries.invert()).
         output_dir:      Directory to save the PNGs into.
         max_date_panels: Cap on how many individual per-date displacement
-                        maps to render as a composite grid — real SBAS
+                        maps to render as a composite grid — SBAS
                         results can have dozens of dates, and rendering
                         every single one is rarely useful; shows an
                         evenly-spaced sample instead if there are more.

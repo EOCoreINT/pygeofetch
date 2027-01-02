@@ -118,6 +118,9 @@ def select_gunw(
     With ``track`` and ``frame`` both None, the (track, frame) with the most files is taken. Returns
     ``((track, frame), files sorted by name)``, or ``(None, [])`` if no file of that pass is present. Files whose name
     cannot be parsed are ignored.
+
+    Args:
+        direction: "A"/"ASCENDING" or "D"/"DESCENDING".
     """
     d = str(direction).upper()[:1]
     parsed = [
@@ -240,6 +243,9 @@ def read_gunw_wrapped(
     Reads ``science/LSAR/GUNW/grids/frequencyA/wrappedInterferogram/<pol>`` (20 m); ``polarisation`` None takes
     the first one present (e.g. ``HH``). Only the rows and columns covering the box (plus ``margin_m``) are read.
 
+    Args:
+        path: GUNW file.
+
     Raises:
         ValueError: the product does not cover the box, or the polarisation is not in the product.
     """
@@ -311,6 +317,10 @@ def read_gunw_unwrapped(
     or the fill value 255, or whose phase is not finite, are set to NaN. The ionospheric screen is included in the
     product but not applied to it; ``apply_ionosphere=True`` subtracts it. Troposphere and tides are not removed.
 
+    Args:
+        path: GUNW file.
+        margin_m: Margin added around the box, metres.
+
     Raises:
         ValueError: the product has no unwrapped layer, does not cover the box, or lacks the polarisation.
     """
@@ -364,6 +374,9 @@ def latest_per_pair(files: Sequence[PathLike]) -> List[Path]:
 
     ASF can hold more than one version of the same GUNW pair (reprocessed products); they share track, frame and
     dates and differ later in the name. Without this, a pair is counted, averaged and summed twice.
+
+    Args:
+        files: GUNW files.
     """
     best: dict = {}
     for f in files:
@@ -396,6 +409,11 @@ def sample_radar_grid(path: PathLike, names: Sequence[str], lon, lat, height) ->
     linearly in height, y and x, as MintPy's ``prep_nisar`` does. ``height`` is the terrain height of each point in
     metres (a DEM's heights are fine: the cubes change little over the tens of metres between geoid and ellipsoid).
     Points outside the cubes are NaN.
+
+    Args:
+        path: GUNW file.
+        names: Names of the cubes to sample.
+        lat: Latitude of each point.
 
     Raises:
         KeyError: a name is not a dataset of the product's radar grid.
@@ -469,6 +487,11 @@ def read_gunw_los(path: PathLike, lon, lat, height) -> LineOfSight:
     ``losUnitVectorX``/``losUnitVectorY`` are the east and north components of the unit vector from the target to
     the sensor (the convention MintPy's ``prep_nisar`` documents); the up component is
     ``sqrt(1 - east^2 - north^2)``. ``height`` as in :func:`sample_radar_grid`.
+
+    Args:
+        path: GUNW file.
+        lon: Longitude of each point.
+        lat: Latitude of each point.
     """
     s = sample_radar_grid(
         path, ("incidenceAngle", "losUnitVectorX", "losUnitVectorY"), lon, lat, height
@@ -481,6 +504,12 @@ def read_gunw_los(path: PathLike, lon, lat, height) -> LineOfSight:
 def troposphere_phase(path: PathLike, lon, lat, height) -> Optional[np.ndarray]:
     """The product's tropospheric phase screen (wet + hydrostatic, radians) at points, or None when the product does
     not include it. Subtract it from the unwrapped phase to correct the troposphere, as MintPy does.
+
+    Args:
+        path: GUNW file.
+        lon: Longitude of each point.
+        lat: Latitude of each point.
+        height: Height of each point, metres.
     """
     try:
         s = sample_radar_grid(path, TROPOSPHERE_LAYERS, lon, lat, height)

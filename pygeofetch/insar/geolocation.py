@@ -1,38 +1,34 @@
 """
 Orbit-based geometric coregistration for InSAR.
 
-This is the standard, proven method for Sentinel-1 TOPS initial
-coregistration — confirmed against current, TOPS-specific literature
-(Zan et al. 2018, "Investigations on the Coregistration of Sentinel-1
-TOPS with the Conventional Cross-Correlation Technique", Remote
-Sensing 10(9):1405; Yagüe-Martínez et al. 2016, already cited
-elsewhere in this module): TOPS requires 0.001-pixel coregistration
-accuracy, and "the mainstream for initial coregistration that meets
-this requirement is the geometrical approach, which accuracy mainly
-depends on the accuracy of orbits" (Zan et al. 2018). Cross-correlation
-is a real, useful *fallback* for cases without usable orbit files, not
-a replacement for this — see interferogram.py's coregister() for how
-the two are combined.
+This is the standard method for Sentinel-1 TOPS initial coregistration. TOPS
+requires 0.001-pixel coregistration accuracy, and "the mainstream for initial
+coregistration that meets this requirement is the geometrical approach, which
+accuracy mainly depends on the accuracy of orbits" (Zan et al. 2018,
+"Investigations on the Coregistration of Sentinel-1 TOPS with the Conventional
+Cross-Correlation Technique", Remote Sensing 10(9):1405; see also Yagüe-Martínez
+et al. 2016). Cross-correlation is a *fallback* for cases without usable orbit
+files; interferogram.py's coregister() shows how the two are combined.
 
 Method (following the standard SAR geolocation formulation, e.g.
 Kampes, Hanssen & Perski 2003, "Radar interferometry with public
 domain tools" — the same reference the 2019 URSI paper's equations 2-5
 are drawn from):
 
-  1. Parse orbit state vectors (position + velocity) from a real ESA
+  1. Parse orbit state vectors (position + velocity) from an ESA
      .EOF file.
   2. Interpolate the orbit to the exact acquisition time of a given
      azimuth line (Lagrange polynomial interpolation — the standard
      technique for smooth, high-accuracy satellite orbit interpolation).
   3. For a given (line, pixel) in the master image, solve for the
      ground point P on the WGS84 ellipsoid (optionally offset by a
-     real DEM height) satisfying:
+     DEM height) satisfying:
        - Zero-Doppler equation: velocity . (P - satellite_position) = 0
        - Range equation: |P - satellite_position| = range_time * c / 2
        - Height equation: P lies at the DEM height above the WGS84
          ellipsoid (exact geodetic height)
   4. Re-project P into the secondary image's own (line, pixel) system
-     using the secondary orbit file, giving the real geometric offset.
+     using the secondary orbit file, giving the geometric offset.
 """
 
 from __future__ import annotations
@@ -61,11 +57,11 @@ def _copy_orbit(v):
 @cached_file_parse(copier=_copy_orbit)
 def parse_orbit_file(eof_path: Union[str, Path]):
     """
-    Parse a real ESA .EOF precise/restituted orbit file into a time-
+    Parse an ESA .EOF precise/restituted orbit file into a time-
     ordered state vector series.
 
-    Real ESA EOF format (confirmed against the official EO Mission
-    Software File Format Specification, eop-cfi.esa.int):
+    ESA EOF format (EO Mission Software File Format Specification,
+    eop-cfi.esa.int):
 
         <Data_Block type="xml">
           <List_of_OSVs count="N">
@@ -77,7 +73,7 @@ def parse_orbit_file(eof_path: Union[str, Path]):
             ...
 
     Args:
-        eof_path: Path to a real .EOF file (from
+        eof_path: Path to an .EOF file (from
                  pygeofetch.core.orbits.fetch_orbit_file()).
 
     Parsed once per file and run: later calls with the same (unchanged)
@@ -210,33 +206,31 @@ def los_to_vertical_displacement(los_displacement, incidence_angle_deg: float = 
     Hooper et al. 2012) when only a single viewing geometry is
     available.
 
-    IMPORTANT — this is an assumption, not a measurement: LOS
-    displacement is the true 3D displacement vector (east, north, up)
-    projected onto the satellite's viewing direction. With only one
-    geometry, that's one equation with three unknowns — genuinely
-    underdetermined. This function assumes horizontal motion is
-    negligible (a real, standard, defensible assumption specifically
-    for mining subsidence, which is usually vertically dominated — but
-    not automatically true for every deformation source).
+    IMPORTANT: this is an assumption, not a measurement. LOS displacement is the
+    true 3D displacement vector (east, north, up) projected onto the satellite's
+    viewing direction. One geometry gives one equation with three unknowns, so
+    it cannot be solved on its own. This function assumes horizontal motion is
+    negligible, a standard assumption for mining subsidence, which is usually
+    mostly vertical, but not true for every deformation source.
 
     Verified: for a plausible 10mm horizontal component at a realistic
     Sentinel-1 ascending heading, ignoring it produces roughly 1.7mm of
-    error in the recovered "vertical" value — real, non-trivial, but
+    error in the recovered "vertical" value — non-trivial, but
     small relative to typical mm-cm/year subsidence rates. For a
     rigorous decomposition that doesn't require this assumption, you
     need a second, independent LOS geometry (e.g. a descending pass)
-    and a real two-geometry inversion — not provided by this function.
+    and a two-geometry inversion — not provided by this function.
 
     Args:
         los_displacement: LOS displacement or velocity, any shape
                          (metres or metres/year — units pass through
                          unchanged, only the projection is applied).
-        incidence_angle_deg: Local incidence angle, degrees. Real
+        incidence_angle_deg: Local incidence angle, degrees.
                          Sentinel-1 IW incidence ranges ~29-46° across
                          the swath (sub-swath dependent); 39° is a
                          reasonable mid-swath default, but the true
                          per-pixel value should be used when available
-                         for real accuracy.
+                         for accuracy.
 
     Returns:
         Vertical-equivalent displacement/velocity, same shape and units
@@ -266,45 +260,38 @@ def range_offset_to_vertical_displacement(
     implemented by calling that same function rather than duplicating
     its formula or assumption.
 
-    Physical reasoning, stated precisely rather than assumed: a real
+    Physical reasoning, stated precisely rather than assumed: a
     range-direction pixel offset from amplitude cross-correlation
     (OffsetTracker's own range_offset field) measures the same
     physical quantity phase-based LOS displacement does — a change in
-    real slant-range distance between the sensor and the ground point
+    slant-range distance between the sensor and the ground point
     — just recovered from amplitude structure instead of phase.
-    Converting the pixel offset to metres via the real slant-range
-    pixel spacing therefore gives a real LOS-equivalent displacement,
-    which this function hands directly to the existing, already-cited
-    los_to_vertical_displacement() rather than re-deriving or
-    re-asserting the same vertical-projection assumption a second
-    time. See that function's own docstring for the full statement of
-    what this assumption does and doesn't cover (negligible horizontal
-    motion; a real, standard, defensible assumption for vertically-
+    Converting the pixel offset to metres via the slant-range
+    pixel spacing therefore gives a LOS-equivalent displacement,
+    which this function passes to los_to_vertical_displacement().
+    See that function for what its assumption covers (negligible horizontal
+    motion; a standard, defensible assumption for vertically-
     dominated deformation sources like mining subsidence, not
     automatically true for every source).
 
-    HONEST, STATED GAP: this covers only the range direction. The
-    azimuth-direction offset (OffsetTracker's azimuth_offset field) is
-    NOT converted here — a real, precise azimuth-to-North/East
-    decomposition needs the satellite heading angle with an explicit,
-    verified sign convention, which was not found to sufficient
-    precision in the research done for this specific function (see
-    this module's own commit history / PR description for what was
-    checked and why it wasn't enough to trust). Real full 3D (East,
+    Limit: this covers only the range direction. The azimuth-direction
+    offset (OffsetTracker's azimuth_offset field) is NOT converted here,
+    because that needs the satellite heading angle and its sign convention
+    (see offset_geometry.py). Full 3D (East,
     North, Up) displacement from single-track offset tracking alone
-    is, in any case, genuinely underdetermined — two real
-    observations (range, azimuth), three real unknowns (Rocca 2003,
-    as cited in real InSAR 3D-decomposition literature) — and needs
-    either a second independent viewing geometry or a real,
+    is, in any case, underdetermined — two
+    observations (range, azimuth), three unknowns (Rocca 2003,
+    as cited in InSAR 3D-decomposition literature) — and needs
+    either a second independent viewing geometry or an
     externally-justified assumption on one component, the same
     structural limitation los_to_vertical_displacement already states
     for phase-only LOS.
 
     Args:
-        range_offset_px: Real range-direction pixel offset (e.g.
+        range_offset_px: Range-direction pixel offset (e.g.
             OffsetTracker's own range_offset field), any shape.
-        pixel_spacing_m: Real ground-projected slant-range pixel
-            spacing, metres — a real product metadata value, not a
+        pixel_spacing_m: Ground-projected slant-range pixel
+            spacing, metres — a product metadata value, not a
             constant; varies by sensor, mode, and processing level.
         incidence_angle_deg: Same meaning as
             los_to_vertical_displacement's own parameter.
@@ -319,8 +306,8 @@ def range_offset_to_vertical_displacement(
         vertical_estimate = range_offset_to_vertical_displacement(
             result.range_offset, pixel_spacing_m=2.3, incidence_angle_deg=39.0,
         )
-        # result.azimuth_offset is NOT converted -- see this function's
-        # own docstring for why that piece is deliberately not here yet.
+        # result.azimuth_offset is NOT converted -- only
+                # the range direction is.yet.
     """
     # REAL SIGN BUG FOUND AND FIXED HERE, confirmed against the actual
     # pipeline convention rather than assumed: this codebase's own
@@ -365,7 +352,7 @@ def geodetic_to_ecef(
 
     Example::
 
-        # Real ground points sampled directly from a DEM's own
+        # Ground points sampled directly from a DEM's own
         # geographic coordinates, for coregistration that never needs
         # the unreliable solve_ground_point() at all.
         ecef = geodetic_to_ecef(lat, lon, dem_height)
@@ -420,16 +407,16 @@ def find_zero_doppler_time(
     and range and solve for the ground point; here, we know the ground
     point and solve for the acquisition time.
 
-    This is what makes real coregistration possible: geolocate a pixel
-    in the reference image to a real ground point (solve_ground_point),
+    This is what makes coregistration possible: geolocate a pixel
+    in the reference image to a ground point (solve_ground_point),
     then ask "at what time does the SECONDARY orbit observe this same
     ground point" — the answer converts directly to a (row, col) in the
     secondary image via SLCGeometry.row_for_azimuth_time(), giving a
-    real, physically-grounded offset, not an assumption.
+    physically-grounded offset, not an assumption.
 
     Uses the secant method on the 1D Doppler function
     f(t) = velocity(t) . (ground_point - position(t)) — well-behaved and
-    monotonic near a real pass, unlike the 3D ground-point problem, so a
+    monotonic near a pass, unlike the 3D ground-point problem, so a
     simple derivative-free method is robust here without the
     initial-guess sensitivity that solve_ground_point() needed extra
     work to handle.
@@ -437,7 +424,7 @@ def find_zero_doppler_time(
     Args:
         orbit_times, orbit_positions, orbit_velocities: Output of
                        parse_orbit_file() for the SECONDARY image.
-        ground_point:  Real ECEF ground point (from solve_ground_point()
+        ground_point:  ECEF ground point (from solve_ground_point()
                        on the reference image).
         initial_time_guess: Starting estimate — the reference image's
                        azimuth time for this pixel is normally an
@@ -446,7 +433,7 @@ def find_zero_doppler_time(
         max_iterations, tolerance_s: Secant method controls.
 
     Returns:
-        The real acquisition datetime in the secondary orbit at which
+        The acquisition datetime in the secondary orbit at which
         this ground point is observed at zero Doppler.
 
     Raises:
@@ -517,35 +504,34 @@ def solve_ground_point(
                          at the acquisition time of this pixel.
         range_time_s:     Two-way slant range time (seconds).
         dem_height_m:     Height above the WGS84 ellipsoid at the ground
-                         point (0.0 = pure ellipsoid, no DEM). For real
+                         point (0.0 = pure ellipsoid, no DEM). For
                          accuracy over non-flat terrain, iterate this
-                         with a real DEM lookup (see geocode_pixel()).
+                         with a DEM lookup (see geocode_pixel()).
         max_iterations:   Newton iteration cap.
         tolerance_m:      Convergence tolerance on the Newton step norm.
                          Newton converges quadratically, so by the time a
                          step falls below the default 2 cm the remaining
                          error is far smaller: about 1e-7 m against an
                          independent solver, at every height.
+        initial_guess: ECEF starting point, metres. None computes one.
+        _retry: Internal; do not set.
+        _reflected: Internal; do not set.
 
     The height condition is the exact geodetic height of P,
     ``h(P) = dem_height_m``, whose gradient is the ellipsoid normal at P.
-    Earlier versions used the scaled ellipsoid with semi-axes
-    ``(a + h, b + h)``, which is not the surface of constant geodetic
-    height: it placed points up to ~6 mm too low or high at 4.5 km and
-    ~1 cm at 8 km (exact at h = 0). That bias, not floating-point
-    precision, was the "1-5 cm floor" earlier documentation described.
+    The scaled ellipsoid with semi-axes ``(a + h, b + h)`` is not the surface
+    of constant geodetic height: it would place points up to ~6 mm too low or
+    high at 4.5 km and ~1 cm at 8 km (exact at h = 0).
 
     Returns:
         (x, y, z) ECEF ground point position, metres.
 
-    Raises:
-        RuntimeError if neither the primary nor the fallback initial
-        guess converges — surfaced clearly rather than silently
-        returning a bad estimate, and if the only solution found lies on
-        the left of the ground track (see below). No failure occurred over
-        400 random geometries (500-800 km altitude, 1.05-1.6 x altitude in
-        range, heights -100 m to 8 km); if it happens on real data, check
-        the input range and orbit values for physical sanity first.
+    Raises: RuntimeError if neither the primary nor the fallback initial guess
+        converges, and if the only solution found lies on the left of the ground
+        track (see below). No failure occurred over 400 random geometries
+        (500-800 km altitude, 1.05-1.6 x altitude in range, heights -100 m to 8
+        km); if it happens on real data, check that the input range and orbit
+        values are physically sensible.
 
     The geometry is right-looking (Sentinel-1). The range sphere meets the
     zero-Doppler plane and the height surface at two points, one on each
@@ -554,8 +540,8 @@ def solve_ground_point(
     right of the track (positive along ``v x r_sat``). A point on the left
     is reflected across the vertical plane of the track and solved once
     more from there; if that also fails, the solve raises. Without this
-    check the plain-nadir fallback returned the left-side point, kilometres
-    away and silently, for about half of all geometries.
+    check, a start from the plain nadir can converge on the left-side point,
+    kilometres away.
     """
     range_m = range_time_s * SPEED_OF_LIGHT / 2.0
 
@@ -779,35 +765,27 @@ def perpendicular_baseline(
     ground_point: Tuple[float, float, float],
 ) -> float:
     """
-    Real perpendicular baseline (B_perp) between two real satellite
-    positions at a real, shared ground point — the standard SAR
+    Perpendicular baseline (B_perp) between two satellite
+    positions at a shared ground point — the standard SAR
     interferometry formulation (Kampes, Hanssen & Perski 2003; the same
     reference already used throughout this module).
 
-    Added directly in response to Foumelis et al. 2018 (IGARSS,
-    "ESA SNAP - StaMPS Integrated Processing for Sentinel-1 Persistent
-    Scatterer Interferometry"), which states plainly that reference
-    (master) scene selection to minimize geometric baselines across a
-    stack is supported by SNAP's own InSAR Stack Overview operator --
-    this project had no equivalent, reusable utility at all before this,
-    and reference/pair selection elsewhere in this project (e.g. the
-    Amatrice notebook) had no principled baseline criterion to select on.
+    Use it to choose the reference (master) scene that keeps geometric baselines
+    small across a stack, as SNAP's InSAR Stack Overview operator does (Foumelis
+    et al. 2018, IGARSS, "ESA SNAP - StaMPS Integrated Processing for Sentinel-1
+    Persistent Scatterer Interferometry").
 
     Args:
-        sat_pos_ref, sat_pos_sec: Real (x, y, z) ECEF satellite positions,
-                                   metres, at each scene's own real
-                                   zero-Doppler time for this ground point
-                                   (i.e. the output of
-                                   interpolate_orbit_state() at a real
-                                   find_zero_doppler_time() result, not
-                                   an arbitrary scene-center time -- using
-                                   scene-center time is a real, common
-                                   approximation that is fine for
-                                   reference-selection ranking purposes,
-                                   but not for per-pixel geometry).
-        ground_point:              Real (x, y, z) ECEF ground point, e.g.
-                                   the AOI centre or a real scene-centre
-                                   ground point.
+        sat_pos_ref, sat_pos_sec: (x, y, z) ECEF satellite positions, metres, at
+                                   each scene's own zero-Doppler time for this
+                                   ground point (the output of
+                                   interpolate_orbit_state() at a
+                                   find_zero_doppler_time() result).
+                                   Scene-center time is a common approximation
+                                   that is good enough for ranking references,
+                                   but not for per-pixel geometry.
+        ground_point: (x, y, z) ECEF ground point, e.g. the AOI centre or the
+                                   scene centre.
 
     Returns:
         Perpendicular baseline in metres (unsigned magnitude -- sufficient
@@ -917,26 +895,23 @@ def select_reference_minimizing_baselines(
     ground_point: Tuple[float, float, float],
 ) -> Tuple[str, dict]:
     """
-    Real reference/master scene selection that minimizes the maximum
-    perpendicular baseline against every other real scene in the stack --
-    the same real criterion SNAP's InSAR Stack Overview operator
-    supports (Foumelis et al. 2018), not just "use the earliest date"
-    (this project's own prior behaviour, e.g. throughout the Amatrice
-    notebook, which had no baseline criterion at all).
+    Choose the reference (master) scene that minimizes the largest perpendicular
+    baseline to every other scene in the stack, the same criterion as SNAP's
+    InSAR Stack Overview operator (Foumelis et al. 2018).
 
     Args:
-        candidate_positions: {label: (x, y, z)} -- real ECEF satellite
-                              position for each real candidate scene, at
-                              its own real zero-Doppler time for
+        candidate_positions: {label: (x, y, z)} -- ECEF satellite
+                              position for each candidate scene, at
+                              its own zero-Doppler time for
                               ground_point (see perpendicular_baseline()
                               docstring for the same caveat on using
                               scene-centre time as an approximation here).
-        ground_point:        Real (x, y, z) ECEF ground point (e.g. AOI
-                              centre) shared across all candidates.
+        ground_point: (x, y, z) ECEF ground point (e.g. AOI centre) shared
+                              across all candidates.
 
     Returns:
         (best_label, all_baselines) where all_baselines is
-        {label: {other_label: b_perp_metres}} for every real pair, so the
+        {label: {other_label: b_perp_metres}} for every pair, so the
         full stack geometry -- not just the winning choice -- is
         available for inspection/plotting.
     """

@@ -319,6 +319,9 @@ class AbstractBaseProvider(abc.ABC):
 
         Default: unchanged. Providers whose asset URLs need a short-lived
         token (e.g. Planetary Computer SAS) override this.
+
+        Args:
+            data: Scene the address belongs to.
         """
         return href
 

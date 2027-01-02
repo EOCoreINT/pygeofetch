@@ -2,14 +2,11 @@
 Classification — supervised (Random Forest) and unsupervised (K-means)
 pixel classification for multi-band rasters.
 
-Fills a real, verified gap: pygeofetch had no image classification
-capability at all before this module -- every spectral index and
-processing tool assumed the user would classify results with a
-separate library. This plugs directly into the existing raster I/O
+Trains and applies classifiers on raster bands. This plugs directly into the existing raster I/O
 conventions (_safe_read_band/_safe_write_band, BigTIFF-safe output)
 so a classification result is immediately usable with
-PostProcessor.vectorize() and zonal_stats(), which already expected
-"a classification raster" as real input.
+PostProcessor.vectorize() and zonal_stats(), which take
+a classification raster as input.
 """
 
 from __future__ import annotations
@@ -127,15 +124,15 @@ class Classifier:
         geometry_crs: str = "EPSG:4326",
     ) -> ProcessingResult:
         """
-        Unsupervised K-means clustering across a real multi-band stack.
+        Unsupervised K-means clustering across a multi-band stack.
         No training data needed -- groups pixels by spectral similarity
         into n_clusters classes (arbitrary integer labels; cluster 0
         has no inherent meaning like "water" until you inspect it).
 
         Args:
             inputs:     Single-band raster paths, all sharing the same
-                        real grid.
-            n_clusters: Number of real clusters to fit.
+                        grid.
+            n_clusters: Number of clusters to fit.
             output:     Output path.
             bbox, geometry, geometry_crs: Optional post-clip, same
                         handling as Preprocessor.clip().
@@ -194,25 +191,25 @@ class Classifier:
         **model_kwargs: Any,
     ) -> ProcessingResult:
         """
-        Train a real supervised classifier from labeled vector training
+        Train a supervised classifier from labeled vector training
         samples (points or polygons) and a multi-band raster stack.
 
         Args:
             inputs:        Single-band raster paths, all the same grid.
-            training_data: Path to a real vector file (GeoJSON,
+            training_data: Path to a vector file (GeoJSON,
                            Shapefile, etc.) with labeled training
                            geometries -- points sample one pixel each;
-                           polygons sample every real pixel their
+                           polygons sample every pixel their
                            footprint covers.
-            class_field:   Attribute column holding the real class
+            class_field:   Attribute column holding the class
                            label (string or integer).
             output_model:  Where to save the trained model (joblib).
             model_type:    "random_forest" (default) or "svm".
-            n_estimators:  Real Random Forest tree count (ignored for SVM).
-            test_size:     Fraction of samples held out for a real,
-                           honest accuracy report -- not used to train.
+            n_estimators:  Random Forest tree count (ignored for SVM).
+            test_size:     Fraction of samples held out for an
+                           accuracy report -- not used to train.
 
-        Returns a ProcessingResult with real accuracy metrics in
+        Returns a ProcessingResult with accuracy metrics in
         ``.metadata`` (never hidden or assumed -- computed on the
         held-out test split every time).
         """
@@ -350,8 +347,8 @@ class Classifier:
         geometry_crs: str = "EPSG:4326",
     ) -> ProcessingResult:
         """
-        Apply a previously-trained model (from .train()) to a real
-        multi-band raster stack, producing a classification map.
+        Apply a trained model (from .train()) to a multi-band raster stack,
+        producing a classification map.
 
         Raises a clear error if the model expects a different number
         of bands than `inputs` provides, rather than silently running

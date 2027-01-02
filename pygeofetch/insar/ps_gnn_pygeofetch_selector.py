@@ -33,7 +33,12 @@ SYNTHETIC_MEDIAN_AMPLITUDE = 11.0
 def rescale_amplitude(
     stack, amplitude_scale: float = SYNTHETIC_MEDIAN_AMPLITUDE
 ) -> np.ndarray:
-    """Amplitude (T, h, w) rescaled so its median is the training scale. Dates are already balanced by pygeofetch."""
+    """Amplitude (T, h, w) rescaled so its median is the training scale. Dates are already balanced by pygeofetch.
+
+    Args:
+        stack: The PSStack.
+        amplitude_scale: Median amplitude after scaling.
+    """
     amp = np.asarray(stack.amplitude, np.float32)
     return amp * (amplitude_scale / max(float(np.median(amp)), 1e-12))
 
@@ -67,6 +72,11 @@ class PSGNNSelector:
         self.seed, self.amplitude_scale = seed, amplitude_scale
 
     def select(self, stack):
+        """Select pixels with the trained network.
+
+        Args:
+            stack: The PSStack.
+        """
         import torch
 
         from pygeofetch.insar.ps_stack import PSSelection
@@ -117,6 +127,9 @@ def to_prepared_stack(stack, amplitude_scale: float = SYNTHETIC_MEDIAN_AMPLITUDE
 
     Lets ps-gnn's model-specific diagnostics (``rescue_report``, ``holdout_test``, ``feature_scan``,
     ``rescue_breakdown`` and the plots) keep working unchanged after the stack building moved to pygeofetch.
+
+    Args:
+        amplitude_scale: Median amplitude after scaling.
     """
     from ps_gnn.validation.real_stack import PreparedStack
 

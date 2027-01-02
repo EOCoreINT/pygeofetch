@@ -484,7 +484,11 @@ class SequentialClosureResult:
         return tuple(self.count_map.shape)
 
     def statistic(self, name: str = "mean_angle") -> np.ndarray:
-        """Per pixel statistic of the closures, in radians, NaN where none was counted; see the class docstring."""
+        """Per pixel statistic of the closures, in radians, NaN where none was counted; see the class docstring.
+
+        Args:
+            name: Name of the statistic, one of ``CLOSURE_STATISTICS``.
+        """
         if name not in CLOSURE_STATISTICS:
             raise ValueError(
                 f"statistic must be one of {CLOSURE_STATISTICS}, got {name!r}"
@@ -892,6 +896,9 @@ def check_reference(
 
     Every displacement is relative to the reference pixel, so a bias there is copied, with the sign reversed, to
     every pixel. ``mask`` is a :class:`ClosureMask` (full check) or a boolean array (kept or not only).
+
+    Args:
+        reference_pixel: ``(row, col)`` of the pixel to check.
 
     Raises:
         ValueError: if the pixel is outside the grid.

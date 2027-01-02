@@ -4,11 +4,10 @@ Landsat, and any other provider's SatelliteData results).
 
 Runs AFTER search, BEFORE download -- the same position in the
 pipeline as pygeofetch.insar.preflight, and built to the same
-philosophy: catch real, confirmed acquisition-planning mistakes before
-bandwidth is spent, distinguish HARD failures (reject the scene) from
-WARNINGS (log and proceed), and make every check independently
-toggleable so a user who doesn't need a given check pays nothing for
-it.
+philosophy: catch acquisition-planning mistakes before bandwidth is spent,
+distinguish HARD failures (reject the scene) from WARNINGS (log and proceed),
+and let each check be switched off, so a user who does not need a check pays
+nothing for it.
 
 Typical use:
 
@@ -23,7 +22,7 @@ Typical use:
 
     downloads = pf.download(safe_results, destination="./data")
 
-Accepts real pygeofetch `SatelliteData` objects (the normal shape
+Accepts pygeofetch `SatelliteData` objects (the normal shape
 `PyGeoFetch.search()` already returns) as well as plain STAC-like
 dicts, so it works equally well against live search results or
 against test fixtures / other catalog clients.
@@ -63,7 +62,7 @@ class OpticalValidationError(ValueError):
     """
     Raised for a HARD validation failure -- a scene that cannot be
     safely downloaded/used regardless of configuration (e.g. a
-    required band is genuinely absent, or AOI coverage is 0%).
+    required band is absent, or AOI coverage is 0%).
 
     A ValueError subclass, so existing ``except ValueError`` call
     sites keep working; carries structured attributes (``scene_id``,
@@ -218,7 +217,7 @@ class OpticalValidationConfig(BaseModel):
     check_nodata_margins : bool
         Flag scenes where the AOI sits mostly in the scene's edge
         margin (a common cause of a mostly-black/no-data clip result).
-        Default ``False`` -- a real but heuristic, geometry-only check
+        Default ``False`` -- a but heuristic, geometry-only check
         (no raster access at preflight time); off by default to avoid
         false positives on legitimately edge-adjacent AOIs.
     nodata_margin_buffer_deg : float
@@ -491,7 +490,7 @@ class OpticalPreflightValidator:
         Parameters
         ----------
         scene_footprint : shapely.geometry.Polygon
-            The scene's real footprint (or bbox rectangle fallback).
+            The scene's footprint (or bbox rectangle fallback).
         aoi : shapely.geometry.Polygon
             The user's area of interest.
 
@@ -536,7 +535,7 @@ class OpticalPreflightValidator:
             Cloud cover percentage in ``[0, 100]``. Returns ``0.0`` if
             no recognised cloud-cover field is present (treated as
             "unknown, assume clear" rather than raising, since many
-            providers simply omit this for genuinely clear scenes).
+            providers simply omit this for clear scenes).
         """
         value = _scene_cloud_cover(metadata)
         return value if value is not None else 0.0
@@ -583,15 +582,11 @@ class OpticalPreflightValidator:
 
         Notes
         -----
-        REAL BUG FIXED: this used to compare ``required_bands`` against
-        ``available_assets`` via plain case-insensitive string equality
-        only. Real STAC catalogs (Earth Search v1, AWS Earth) commonly
+        STAC catalogs (Earth Search v1, AWS Earth) commonly
         expose Sentinel-2 bands under semantic asset keys like
         ``"red"``/``"green"``/``"blue"``/``"nir"``/``"scl"`` rather than
-        ``"B04"``/``"B03"``/``"B02"``/``"B08"``/``"SCL"`` -- exact
-        matching alone rejected every one of these scenes as "missing"
-        bands that were, in reality, fully present. Now resolved
-        through pygeofetch's own real band-alias table
+        ``"B04"``/``"B03"``/``"B02"``/``"B08"``/``"SCL"``. Names are therefore
+        resolved through pygeofetch's band-alias table
         (``pygeofetch.models.satellite_data._ALIAS_TO_CANONICAL``, the
         same table ``resolve_band_keys()`` uses for downloads), so
         ``"red"`` is correctly recognised as ``"B04"``, etc.
@@ -653,7 +648,7 @@ class OpticalPreflightValidator:
         Parameters
         ----------
         scene_footprint : shapely.geometry.Polygon
-            The scene's real footprint.
+            The scene's footprint.
         aoi : shapely.geometry.Polygon
             The user's area of interest.
 
@@ -668,7 +663,7 @@ class OpticalPreflightValidator:
 
         Notes
         -----
-        This is a real but inherently approximate, geometry-only
+        This is a but inherently approximate, geometry-only
         heuristic -- it cannot see actual per-pixel no-data masks
         (those don't exist until the file is downloaded). It catches
         the common "AOI clips the corner of the swath" case, not

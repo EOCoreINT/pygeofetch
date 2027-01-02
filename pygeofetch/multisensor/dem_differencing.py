@@ -1,24 +1,20 @@
 """
 Pipeline 4: DEM Differencing / Volumetric Change.
 
-A real, standard geomorphology technique -- "DEM of Difference" (DoD),
+A standard geomorphology technique -- "DEM of Difference" (DoD),
 following Brasington et al. (2000) and Lane et al. (2003) -- comparing
-two real DEMs from different dates to quantify real elevation change
-and, from that, real volume change.
+two DEMs from different dates to quantify elevation change
+and, from that, volume change.
 
 General-purpose, not mining-specific, even though a quarry or open-pit
-mine is an obvious use case: the same real technique applies to
+mine is an obvious use case: the same technique applies to
 landslide scarp/deposit volumes, glacier mass balance, coastal dune/cliff
 erosion, and construction/earthwork progress tracking.
 
-Real, honest, commonly-omitted detail this pipeline does NOT omit: raw
-elevation differencing without a real uncertainty threshold treats
-DEM noise as real change. The real, standard fix (Brasington et al.
-2000's own real methodology) is a propagated **Level of Detection**
-(LoD) -- pixels with |real elevation difference| below the LoD are
-treated as statistically indistinguishable from noise, not as real,
-reportable change, however visually tempting a raw difference map
-might be to interpret directly.
+Raw elevation differencing without an uncertainty threshold treats DEM noise as
+real change. The standard fix (Brasington et al. 2000) is a propagated **Level
+of Detection** (LoD): pixels with |elevation difference| below the LoD are
+treated as statistically indistinguishable from noise, not as reportable change.
 """
 
 from __future__ import annotations
@@ -68,42 +64,42 @@ def dem_differencing_pipeline(
     confidence_t_value: float = 1.96,
 ) -> PipelineResult:
     """
-    Real DEM-of-Difference volumetric change analysis, following the
-    real, standard Brasington et al. (2000) / Lane et al. (2003)
+    DEM-of-Difference volumetric change analysis, following the
+    standard Brasington et al. (2000) / Lane et al. (2003)
     methodology.
 
     Parameters
     ----------
     dem_old_path, dem_new_path : str or Path
-        Real DEMs from two different real dates. Reprojected onto
-        `dem_old`'s real grid automatically if they don't already
-        match -- via the same real `rasterio.warp.reproject` pattern
+        DEMs from two different dates. Reprojected onto
+        `dem_old`'s grid automatically if they don't already
+        match -- via the same `rasterio.warp.reproject` pattern
         used by `pygeofetch.insar.advanced_safeguards.prepare_custom_dem`.
     output_dir : str or Path
     dem_old_vertical_rmse_m, dem_new_vertical_rmse_m : float
-        Real, independently-known vertical accuracy (RMSE, metres) of
+        Independently-known vertical accuracy (RMSE, metres) of
         each DEM. This is not something this function can measure --
-        it's a real, published or independently-validated property of
-        each specific DEM product (e.g. SRTM's real, published
+        it's a published or independently-validated property of
+        each specific DEM product (e.g. SRTM's published
         absolute vertical accuracy is often cited around 5-10m
         depending on terrain; a UAV photogrammetry DEM might be
-        5-20cm; check your own real DEM's documentation). Getting this
-        wrong doesn't break the pipeline, but it does make the real
+        5-20cm; check your own DEM's documentation). Getting this
+        wrong doesn't break the pipeline, but it does make the
         LoD threshold below meaningless.
     confidence_t_value : float
-        Real, standard statistical critical value for the LoD
-        threshold. `1.96` (the default) is the real, standard value
+        Standard statistical critical value for the LoD
+        threshold. `1.96` (the default) is the standard value
         for 95% confidence under a normal-error assumption.
 
     Returns
     -------
     PipelineResult
-        `final_output` is the real, raw elevation-difference raster
-        (new minus old, metres). `metadata` includes the real
-        `level_of_detection_m` actually used, the real
+        `final_output` is the raw elevation-difference raster
+        (new minus old, metres). `metadata` includes the
+        `level_of_detection_m` actually used, the
         `significant_change_mask_path` (pixels exceeding the LoD),
-        and real separated erosion/deposition volumes (cubic metres) —
-        computed only from pixels that passed the real LoD threshold,
+        and separated erosion/deposition volumes (cubic metres) —
+        computed only from pixels that passed the LoD threshold,
         not the raw, unfiltered difference.
 
     Notes
@@ -116,7 +112,7 @@ def dem_differencing_pipeline(
     Raises
     ------
     ValueError
-        If either supplied RMSE is negative -- a real, physically
+        If either supplied RMSE is negative -- a physically
         meaningless input.
     """
     import numpy as np

@@ -125,7 +125,11 @@ class ALOS2Granule:
 
     @classmethod
     def from_item(cls, item: Any) -> Optional["ALOS2Granule"]:
-        """From a pygeofetch search result (``title``/``producer_granule_id``/``id``, ``time_start``, ``granule_size``)."""
+        """From a pygeofetch search result (``title``/``producer_granule_id``/``id``, ``time_start``, ``granule_size``).
+
+        Args:
+            item: One search result.
+        """
         p = getattr(item, "properties", None) or {}
         title = str(
             p.get("title") or p.get("producer_granule_id") or getattr(item, "id", "")
@@ -152,7 +156,11 @@ class ALOS2Granule:
 
 
 def granules_from_items(items: Iterable[Any]) -> List[ALOS2Granule]:
-    """Granules of the search results whose names follow the JAXA pattern (one per name); the others are logged."""
+    """Granules of the search results whose names follow the JAXA pattern (one per name); the others are logged.
+
+    Args:
+        items: Search results.
+    """
     out, seen, skipped = [], set(), []
     for it in items:
         g = ALOS2Granule.from_item(it)
@@ -184,6 +192,9 @@ def track_summary(
     """One row per (direction, track, frame, mode): dates, dates within ``months``, first and last date, size in GB.
 
     Sorted by the number of dates within ``months`` (all dates when None), most first.
+
+    Args:
+        granules: Granules to group.
     """
     groups: Dict[Tuple, List[ALOS2Granule]] = {}
     for g in granules:
@@ -255,6 +266,9 @@ def plan_track_pairs(
     the most dates within ``months`` among those matching. ``same_year`` keeps both dates in one season (no pair
     across a winter); ``max_days`` drops longer pairs; ``max_pairs`` keeps the shortest. Returns None when no
     granule matches.
+
+    Args:
+        granules: Granules to choose from.
     """
 
     def match(g):
@@ -308,6 +322,9 @@ def keep_shortest_per_year(
     """The shortest pair(s) of each year (by the reference date's year).
 
     ``per_year`` is a number, or a mapping ``{year: n, "default": n}``. ``years`` keeps only those years.
+
+    Args:
+        pairs: Date pairs ``(earlier, later)``.
     """
     table = (
         dict(per_year) if isinstance(per_year, Mapping) else {"default": int(per_year)}
@@ -376,6 +393,9 @@ def scansar_swaths_for_box(
     the granules, widened by ``margin`` of the frame width, is split into ``n_swaths`` equal parts. Sub-swaths are
     not equally wide, so this is an estimate: if the processor finds no overlap, add the neighbouring sub-swath. None when
     no granule carries a usable footprint.
+
+    Args:
+        bbox: ``(west, south, east, north)`` in degrees.
     """
     lat0 = 0.5 * (bbox[1] + bbox[3])
     fr = []
@@ -405,7 +425,11 @@ def is_needed_member(
     swaths: Optional[Iterable[int]] = None,
 ) -> bool:
     """True for the small volume, leader and trailer files, and for the image files of the given polarisations and
-    sub-swaths (all sub-swaths when ``swaths`` is None)."""
+    sub-swaths (all sub-swaths when ``swaths`` is None).
+
+    Args:
+        name: Name of a file inside the ZIP.
+    """
     base = name.rsplit("/", 1)[-1]
     if base.startswith(("LED-", "TRL-", "VOL-")):
         return True
@@ -418,7 +442,11 @@ def is_needed_member(
 
 
 def granule_zip_url(item: Any) -> Optional[str]:
-    """The https address of a granule's ZIP, from wherever the search result keeps it."""
+    """The https address of a granule's ZIP, from wherever the search result keeps it.
+
+    Args:
+        item: One search result.
+    """
     p = getattr(item, "properties", None) or {}
     cands = [
         getattr(item, "download_url", None),
@@ -479,6 +507,11 @@ def fetch_granule_files(
     (about 8 GB instead of 60 GB for one sub-swath of a dual-polarisation ScanSAR granule). ``session`` defaults to
     :func:`~pygeofetch.providers.alaska_satellite_facility.earthdata_session`. Returns the
     :class:`~pygeofetch.utils.remote_zip.FetchReport`; finished files are skipped on a re-run.
+
+    Args:
+        dest: Folder for the files.
+        max_bytes: Refuse to start when more than this many bytes would be read. None
+            sets no limit.
     """
     from pygeofetch.utils.remote_zip import fetch_remote_zip_members
 

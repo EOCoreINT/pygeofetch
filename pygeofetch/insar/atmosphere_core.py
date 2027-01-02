@@ -1,7 +1,7 @@
 """Numerics for tropospheric (and other smooth-in-space) phase screens: estimation, validation, network consistency.
 
-Why this exists
----------------
+Why these numerics were written
+-------------------------------
 ``atmosphere.AtmosphericCorrector`` could fit a phase-versus-height slope and remove it, or subtract an ERA5/GACOS delay, and
 return the result with no check that the result was better. Reviewing it found:
 
@@ -33,6 +33,11 @@ logger = logging.getLogger("pygeofetch.insar.atmosphere_core")
 
 
 def wrap(phase):
+    """Wrap a phase to the interval from -pi to pi.
+
+    Args:
+        phase: Phase, radians.
+    """
     return np.angle(np.exp(1j * np.asarray(phase)))
 
 
@@ -44,6 +49,10 @@ def smooth_complex(phase: np.ndarray, valid: np.ndarray, sigma_px: float) -> np.
 
     Averaging the angles is wrong near +/-pi, and filling invalid pixels with zero biases every pixel near a gap.
     Returns the smoothed phase (NaN where the local weight is negligible).
+
+    Args:
+        valid: True where a pixel may be used.
+        sigma_px: Gaussian sigma, pixels.
     """
     from scipy.ndimage import gaussian_filter
 
@@ -71,6 +80,12 @@ def structure_function(
     correction that removes atmosphere lowers it at those lags. Differences are wrapped when the phase is wrapped, which
     makes the measure insensitive to ramps and to the arbitrary 2*pi offsets. Each lag uses random pixel pairs in a random
     direction (not only along rows and columns).
+
+    Args:
+        valid: True where a pixel may be used.
+        lags_px: Distances to test, pixels.
+        n_pairs: Number of random pixel pairs per distance.
+        seed: Seed of the random choice.
     """
     rng = np.random.default_rng(seed)
     h, w = phase.shape
@@ -104,6 +119,12 @@ def variance_reduction(
 
     ``reduction[lag] = 1 - D_after / D_before`` with D the structure function (squared RMS difference); positive means the
     correction removed spatially correlated phase. ``median_reduction`` over the lags is the number to gate on.
+
+    Args:
+        valid: True where a pixel may be used.
+        lags_px: Distances to test, pixels.
+        wrapped: True when the phase is wrapped.
+        seed: Seed of the random choice.
     """
     sb = structure_function(before, valid, lags_px, wrapped, seed=seed)
     sa = structure_function(after, valid, lags_px, wrapped, seed=seed)
@@ -142,6 +163,12 @@ class GeoGrid:
 
     @classmethod
     def from_raster(cls, path, band: int = 1) -> "GeoGrid":
+        """Read one band of a raster with its position.
+
+        Args:
+            path: Raster file.
+            band: Band number, from 1.
+        """
         import rasterio
 
         with rasterio.open(str(path)) as src:
@@ -152,6 +179,12 @@ class GeoGrid:
             return cls(src.read(band), src.transform, src.nodata)
 
     def sample(self, lon: np.ndarray, lat: np.ndarray) -> np.ndarray:
+        """Values at the given points by bilinear interpolation; NaN outside the grid.
+
+        Args:
+            lon: Longitudes (the grid's x coordinate).
+            lat: Latitudes (the grid's y coordinate).
+        """
         from scipy.ndimage import map_coordinates
 
         t = self.transform
@@ -172,6 +205,9 @@ def hour_weights(dt):
 
     ERA5 is hourly. Taking the hour by truncating the time (what a plain ``strftime('%H')`` does) is wrong by up to an hour;
     the delay changes by millimetres per 30 minutes in a convective atmosphere.
+
+    Args:
+        dt: Acquisition time.
     """
     from datetime import timedelta
 
@@ -186,7 +222,12 @@ def hour_weights(dt):
 def lowpass(
     phase: np.ndarray, valid: np.ndarray, sigma_px: float, wrapped: bool
 ) -> np.ndarray:
-    """Valid-pixel-normalised Gaussian low-pass of a phase screen (complex mean if wrapped, plain mean if unwrapped)."""
+    """Valid-pixel-normalised Gaussian low-pass of a phase screen (complex mean if wrapped, plain mean if unwrapped).
+
+    Args:
+        valid: True where a pixel may be used.
+        sigma_px: Gaussian sigma, pixels.
+    """
     if wrapped:
         return smooth_complex(phase, valid, sigma_px)
     from scipy.ndimage import gaussian_filter
@@ -222,7 +263,11 @@ class HeightFit:
         return self.reason == ""
 
     def component(self, heights: np.ndarray) -> np.ndarray:
-        """The height-dependent phase only (the ramp is estimated to keep it out of the height term, but is not returned)."""
+        """The height-dependent phase only (the ramp is estimated to keep it out of the height term, but is not returned).
+
+        Args:
+            heights: Terrain height of each pixel, metres.
+        """
         hk = (np.asarray(heights, dtype=np.float64) - self.h_ref_m) / 1000.0
         out = self.coefficients["h1"] * hk
         if self.degree >= 2:
@@ -295,6 +340,14 @@ def fit_height_dependence(
 
     The fit is *refused* (``usable == False`` with ``reason``) when the relief is below ``min_relief_m`` (nothing to
     correlate with), when there are too few pixels, or when it cannot be estimated.
+
+    Args:
+        heights: Terrain height of each pixel, metres.
+        valid: True where a pixel may be used.
+        wrapped: True when the phase is wrapped.
+        min_pixels: Fewest usable pixels for a fit.
+        max_pixels: Largest number of pixels used; more are thinned at random.
+        seed: Seed of the random choice.
     """
     h_, w_ = phase.shape
     ok = np.asarray(valid, dtype=bool) & np.isfinite(phase) & np.isfinite(heights)
@@ -489,6 +542,9 @@ def estimate_height_slopes_per_date(
     anything; ``DateSlopes.dem_error_suspected`` encodes that.
 
     ``pair_fits`` maps ``(ref, sec) -> (slope, standard_error)`` in rad/km; ``k1_rad_per_m`` the pairs' signed ``k1``.
+
+    Args:
+        reference_date: Date whose slope is set to zero. None uses the first date.
     """
     pairs = [
         p

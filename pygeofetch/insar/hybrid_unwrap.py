@@ -3,7 +3,7 @@
 What is different from pyunwrap's own ``HybridUnwrapper``
 ---------------------------------------------------------
 Both unwrappers return an integer cycle map ``k`` that is only defined up to a whole number of cycles, and SNAPHU
-defines it separately for every connected component (a real run on a scene split by a dead band gave two components at
+defines it separately for every connected component (on a scene split by a dead band, two components can be at
 offsets of 0 and -1 cycles from the truth). pyunwrap's hybrid picks ``k`` per pixel from one method or the other
 without removing those offsets, so every boundary between the two sources is a cycle jump, and its own "SNAPHU +
 do-nothing" control loses 15 points to SNAPHU alone on the hard scenes (47.4 % against 63.2 %).
@@ -105,6 +105,14 @@ class HybridUnwrapResult(LearnedUnwrapResult):
         save_png: bool = False,
         mask_unreliable: bool = True,
     ) -> Dict[str, Path]:
+        """Write the unwrapped phase files and ``provenance.tif``, which tells where
+        each pixel's result came from.
+
+        Args:
+            output_dir: Folder for the files.
+            save_png: Also write a picture.
+            mask_unreliable: Write no-data where no connected component was found.
+        """
         paths = super().save(
             output_dir, save_png=save_png, mask_unreliable=mask_unreliable
         )
@@ -142,6 +150,11 @@ def tie_components(
     ``trusted``: pixels where both methods may be compared. Returns ``(offsets_by_pixel, table)`` where
     ``offsets_by_pixel`` holds the offset to add to ``k_classical`` (0 for components that could not be tied) and
     ``table`` has one row per component: label, pixels, offset, agreement, tied.
+
+    Args:
+        k_learned: Cycle map of the network.
+        min_pixels: Fewest pixels to tie a component.
+        min_agreement: Smallest share of pixels that must agree on one offset.
     """
     offsets = np.zeros(k_classical.shape, dtype=np.float64)
     table: List[Dict[str, Any]] = []
@@ -172,6 +185,8 @@ def tie_components(
 
 class HybridUnwrapper:
     """SNAPHU and the network, tied into one cycle frame.
+
+    Example::
 
         hybrid = HybridUnwrapper(LearnedUnwrapper.from_checkpoint("model/best.pt", run_config="model/config.json"),
                                  PhaseUnwrapper(cost_mode="defo", init_method="mcf"))
@@ -229,6 +244,24 @@ class HybridUnwrapper:
         min_region_size: int = 100,
         min_conncomp_frac: float = 0.001,
     ) -> HybridUnwrapResult:
+        """Unwrap one pair with SNAPHU and the network, and combine the two.
+
+        Args:
+            interferogram: Complex interferogram or wrapped phase, radians.
+            coherence: Coherence, 0 to 1.
+            profile: Rasterio profile of the arrays.
+            reference_date: First date, stored with the result.
+            secondary_date: Second date, stored with the result.
+            nlooks: Equivalent number of looks, used by SNAPHU.
+            looks_azimuth: Looks already applied in azimuth; scales the transform.
+            looks_range: Looks already applied in range; scales the transform.
+            amplitude: Amplitude on the same grid. Optional.
+            mask: True where a pixel may be used. Optional.
+            pixel_size_m: Pixel size in metres. Optional.
+            min_region_size: Smallest connected region kept, pixels.
+            min_conncomp_frac: Smallest connected component of SNAPHU, as a fraction of
+                the image.
+        """
         cfg = self.config
         t0 = time.time()
         psi = _as_wrapped_phase(interferogram)

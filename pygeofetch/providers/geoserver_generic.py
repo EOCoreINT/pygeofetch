@@ -3,20 +3,15 @@ Generic GeoServer provider for PyGeoFetch.
 
 Full rewrite. This provider is fundamentally different from every
 other one in this package: it's not a specific, named vendor archive
-with one real, canonical API to research -- GeoServer is open-source
+with one canonical API to research -- GeoServer is open-source
 software that different organizations self-host, each serving their
 own layers. There's no single "GeoServer REST search API" to point at.
 
-What GeoServer *does* implement faithfully is the real, decades-old,
-standardized OGC Web Feature Service (WFS) protocol -- confirmed
-directly against GeoServer's own official documentation
-(docs.geoserver.org/main/en/user/services/wfs/reference/). The
-previous implementation ignored this entirely and instead assumed a
-fictional ``{BASE_URL}/search`` REST endpoint with
-``startDate``/``endDate``/``cloudCoverMax`` query parameters -- none of
-which exist in the real WFS spec, or in any real GeoServer deployment.
+GeoServer implements the standardized OGC Web Feature Service (WFS) protocol,
+which this provider uses
+(docs.geoserver.org/main/en/user/services/wfs/reference/).
 
-Real, confirmed WFS 2.0 GetFeature request shape:
+WFS 2.0 GetFeature request shape:
 
     ?service=WFS&version=2.0.0&request=GetFeature
      &typeNames=namespace:featuretype
@@ -24,21 +19,19 @@ Real, confirmed WFS 2.0 GetFeature request shape:
      &outputFormat=application/json
      &count=<max results>
 
-A genuine, real consequence of this being a generic client: WFS has no
+A consequence of this being a generic client: WFS has no
 concept of "search across every layer" the way a STAC catalog does --
-a caller must specify which real feature type/layer to query, the same
-way a STAC caller specifies real collections. This is configured via
+a caller must specify which feature type/layer to query, the same
+way a STAC caller specifies collections. This is configured via
 this provider's ``layer`` (or ``typeName``) config value, not inferred.
 
-Real, confirmed auth: GeoServer's standard security model protects
-layers with HTTP Basic Auth (Spring Security, configured server-side),
-not a bearer token or API key as the previous version assumed. Some
-real deployments do sit behind an OAuth2 reverse proxy instead --
-supported here too, as an explicit opt-in, since a generic client can't
-assume which one a given self-hosted instance uses.
+Authentication: GeoServer's standard security model protects layers with HTTP
+Basic Auth (Spring Security, configured server-side). Some deployments sit
+behind an OAuth2 reverse proxy instead; that is supported as an explicit opt-in,
+since a generic client cannot know which one a self-hosted instance uses.
 
 No date range or cloud-cover filtering is sent as a query parameter --
-a real, arbitrary WFS layer could be roads, parcels, or anything else
+an arbitrary WFS layer could be roads, parcels, or anything else
 with no temporal or atmospheric concept at all. Client-side
 best-effort filtering is applied only when the returned GeoJSON
 properties happen to contain a matching field.

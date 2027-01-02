@@ -127,7 +127,7 @@ class SLCExtractor:
             label:      Used to build the output filename
                        (f"{label}_{polarisation}.tif").
             resume:     If True and the expected output file already exists
-                       AND opens as a genuine, valid raster, skip extraction
+                       AND opens as a valid raster, skip extraction
                        entirely and return that existing path. A corrupted
                        or partially-written file at that path always
                        triggers a fresh extraction regardless of this flag
@@ -136,46 +136,23 @@ class SLCExtractor:
                        AdaptiveDownloader's own resume parameter. Default
                        False preserves the original always-extract
                        behaviour for existing callers.
-            preferred_swath: Real, confirmed fix, added directly in
-                       response to a real, observed pipeline failure: by
-                       default (None), this method independently
-                       re-searches EVERY call's own sub-swath footprints
-                       for whichever one overlaps the AOI -- with no
-                       awareness of which sub-swath any other date in the
-                       same real stack chose. Confirmed directly against
-                       this project's own Amatrice dataset: three
-                       real scenes acquired within an 8-minute window of
-                       each other, same real AOI, still resolved to two
-                       different sub-swaths (IW1 for two dates, IW3 for
-                       the third) purely from small, real orbit-to-orbit
-                       variation placing the AOI right at a sub-swath
-                       boundary -- and that mismatch was later confirmed,
-                       directly in this project's own real coregistration
-                       and ESD logs, to be a real, independent, direct
-                       cause of degraded results for any pair involving
-                       the odd-one-out date.
-                       ESA's own SNAP-StaMPS reference workflow avoids
-                       this by construction (Foumelis et al. 2018,
-                       IGARSS): "the selected TOPS master scene is first
-                       split by defining sub-swath... covering entirely
-                       the AOI. Then, the rest of the dataset (slave
-                       images) must also be split based only on the
-                       defined single sub-swath" -- the sub-swath is
-                       chosen ONCE, from the reference/master scene, and
-                       every other date in the stack is explicitly forced
-                       onto that same choice, not independently
-                       re-decided per date.
-                       Pass the real, matched sub-swath label from an
-                       already-extracted reference scene (e.g. via
-                       list_subswaths() or the matched_swath tag this
-                       method itself writes) to reproduce that same,
-                       deliberate behaviour here: if the named sub-swath
-                       genuinely exists in this archive, it is used
-                       directly, without the automatic per-date overlap
-                       search running at all. If it does not exist in
-                       this specific archive, falls back to the normal,
-                       automatic search with a real, explicit warning --
-                       never a silent substitution.
+            preferred_swath: Sub-swath to use, e.g. "IW1". By default (None),
+                       this method searches the scene's own sub-swath footprints
+                       for the one that overlaps the AOI, without knowing which
+                       sub-swath other dates in the stack use. When the AOI sits
+                       near a sub-swath boundary, small orbit-to-orbit variation
+                       can then give different sub-swaths for different dates,
+                       which degrades every pair that mixes them. The
+                       SNAP-StaMPS workflow (Foumelis et al. 2018, IGARSS)
+                       avoids this by choosing the sub-swath once, from the
+                       reference scene, and using it for every other date. To do
+                       the same here, pass the sub-swath of an already-extracted
+                       reference scene (from list_subswaths() or the
+                       matched_swath tag this method writes). If it exists in
+                       this archive it is used directly. If not, the automatic
+                       search runs and a warning is logged.
+            azimuth_margin_px: Extra rows kept above and below the AOI.
+            extract_full_swath: Write the whole sub-swath instead of the AOI.
 
         Returns:
             Path to the extracted GeoTIFF, or None if no sub-swath in this
@@ -347,66 +324,56 @@ class SLCExtractor:
         extract_full_swath: bool = False,
     ) -> Tuple[Dict[str, Path], Dict[str, Any]]:
         """
-        Real, combined fix, moved here directly from what was previously
-        hand-written, per-project notebook code (first built and
-        verified against this project's own Amatrice dataset): extract
-        a reference scene, force every other real scene in the stack
-        onto that same real sub-swath, and automatically reject any
-        date whose forced extraction falls back to the full, uncropped
-        swath rather than a real, genuine crop -- all in one call,
-        instead of re-deriving this same real logic by hand in every
-        new project's own notebook.
+        Extract a reference scene, put every other scene in the stack on the
+        same sub-swath, and reject any date whose extraction falls back to the
+        full, uncropped swath, all in one call.
 
         The reference scene is the first key in `scenes` (dict order is
         assumed meaningful — pass an already-ordered dict, e.g. sorted
-        by real date). It is extracted first, with no sub-swath
-        preference, letting it naturally determine its own real
+        by date). It is extracted first, with no sub-swath
+        preference, letting it naturally determine its own
         best-matching sub-swath (matching ESA's own SNAP-StaMPS
         reference workflow, Foumelis et al. 2018: the sub-swath is
         chosen once, from the master, not independently re-decided per
         date). Every other scene is then extracted with that same
         sub-swath forced via `preferred_swath`.
 
-        Real, confirmed failure mode this method also detects and
-        rejects automatically: forcing a date onto the reference's
-        sub-swath does not guarantee a real, usable crop. If that
-        date's real orbit geometry genuinely places the AOI outside
-        real coverage in that sub-swath, extract_scene() falls back to
-        the full, uncropped swath instead of failing outright — a real,
-        valid file, but not a safe, reliable basis for a real
-        interferogram (the actual ground area of interest is very
-        likely still not reliably present in it). Detected here by real
-        output row count: a genuine crop stays close to the reference's
-        row count; a silent full-swath fallback is dramatically larger
-        (more than `max_crop_ratio` times the reference), not a
-        borderline case that could be mistaken for real variation
-        between dates.
+        Forcing a date onto the reference's sub-swath does not guarantee a
+        usable crop. If that date's orbit geometry places the AOI outside
+        coverage in that sub-swath, extract_scene() falls back to the full,
+        uncropped swath: a valid file, but not a reliable basis for an
+        interferogram, because the area of interest is probably not in it. Such
+        dates are detected by output row count (a crop stays close to the
+        reference's row count, a full-swath fallback is more than
+        `max_crop_ratio` times larger) and rejected.
 
         Args:
-            scenes:          {label: zip_path} for every real, already-
-                              downloaded scene to extract, in the real
+            scenes:          {label: zip_path} for every already-
+                              downloaded scene to extract, in the
                               order the reference should be picked from
                               (first key = reference).
-            aoi:              Real BoundingBox to crop to.
-            output_dir:       Real base output directory; each date's
-                              real crop is written to
+            aoi:              BoundingBox to crop to.
+            output_dir:       Base output directory; each date's
+                              crop is written to
                               output_dir / label / f"{label}_{pol}.tif".
-            resume:           Passed straight through to each real
+            resume:           Passed straight through to each
                               extract_scene() call.
-            max_crop_ratio:   A real extraction is rejected as an
-                              unreliable full-swath fallback if its real
+            max_crop_ratio:   An extraction is rejected as an
+                              unreliable full-swath fallback if its
                               row count exceeds this multiple of the
-                              reference's real row count.
+                              reference's row count.
+            azimuth_margin_px: Extra rows kept above and below the AOI.
+            extract_full_swath: Write the whole sub-swath instead of the AOI.
 
         Returns:
-            (kept, report) where kept is {label: Path} for every real,
+            (kept, report) where kept is {label: Path} for every
             reliable extraction (reference plus every date that matched
-            and produced a genuine crop), and report is a dict with:
-                "reference": the real reference label used
-                "matched_swath": the real sub-swath forced across the
+            and produced a crop), and report is a dict with:
+                "reference": the reference label used
+                "matched_swath": the sub-swath forced across the
                                   stack
-                "reference_rows": the real reference crop's row count
-                "excluded": {label: real reason string} for every real
+                "reference_rows": the reference crop's row count
+                "excluded": {label: reason string} for every
                              date dropped, whether from no overlap at
                              all or a rejected full-swath fallback.
         """
@@ -517,17 +484,15 @@ class SLCExtractor:
         opacity: float = 0.85,
     ) -> Any:
         """
-        Display an extracted SLC/amplitude GeoTIFF on a real,
-        georeferenced satellite basemap, using the same MapViewer
-        infrastructure already proven earlier this session (real
-        coherence and location maps).
+        Display an extracted SLC/amplitude GeoTIFF on a georeferenced satellite
+        basemap, using MapViewer.
 
-        Real amplitude data has an extreme dynamic range (a handful of
+        Amplitude data has an extreme dynamic range (a handful of
         very bright, isolated returns next to a broad, dim background),
-        so this reads real percentile bounds from the actual raster
+        so this reads percentile bounds from the actual raster
         before display rather than using a fixed, likely-wrong vmin/vmax
         — a raw min/max would let a few bright outliers wash out
-        everything else, an easy, real mistake to make with SAR
+        everything else, an easy, mistake to make with SAR
         amplitude specifically (unlike more evenly-distributed data).
 
         Args:
@@ -539,7 +504,7 @@ class SLCExtractor:
             opacity:        Layer opacity, 0-1.
 
         Returns:
-            The real MapViewer instance (call .show() in a notebook,
+            The MapViewer instance (call .show() in a notebook,
             or it can be displayed directly if that's the last
             expression in a cell).
         """
@@ -749,6 +714,9 @@ class SLCExtractor:
         """
         List the measurement TIFF entries for the configured polarisation
         inside an SLC .SAFE zip, without extracting anything.
+
+        Args:
+            zip_path: SAFE zip.
         """
         return self._find_subswaths(Path(zip_path))
 
@@ -759,6 +727,9 @@ class SLCExtractor:
 
         Reads only the measurement TIFFs' ground control points (no pixel data). Sub-swaths whose GCPs cannot be
         read are left out. See :func:`locate_in_swath` for the accuracy of the position.
+
+        Args:
+            zip_path: SAFE zip.
         """
         zip_path = Path(zip_path)
         out = []
@@ -780,12 +751,23 @@ class SLCExtractor:
 
         When two sub-swaths overlap at the point, the one where it lies farthest from the image's left and right
         edges is chosen, so the area around the point is least likely to be cut by the sub-swath edge.
+
+        Args:
+            zip_path: SAFE zip.
+            lon: Longitude, degrees.
+            lat: Latitude, degrees.
         """
         inside = [loc for loc in self.locate(zip_path, lon, lat) if loc.inside]
         return max(inside, key=lambda loc: loc.edge_margin_px).swath if inside else None
 
     def covers(self, zip_path: Union[str, Path], lon: float, lat: float) -> bool:
-        """True if any sub-swath of the archive contains the point (False also for unreadable archives)."""
+        """True if any sub-swath of the archive contains the point (False also for unreadable archives).
+
+        Args:
+            zip_path: SAFE zip.
+            lon: Longitude, degrees.
+            lat: Latitude, degrees.
+        """
         try:
             return self.swath_containing(zip_path, lon, lat) is not None
         except Exception:
@@ -950,6 +932,13 @@ def subset_continuous_raster(
     """
     Apply AOI crop to a continuous, debursted SLC (or coherence/interferogram).
     Uses GCPs to find the correct pixel window.
+
+    Args:
+        continuous_raster_path: Raster with ground control points.
+        aoi: Area to keep (BoundingBox).
+        output_path: GeoTIFF to write.
+        margin_frac: Margin on each side, as a fraction of the window (at least 50
+            pixels).
     """
     import logging
 
@@ -1044,6 +1033,12 @@ def aoi_crop_window(
     raster in whole pixels. Shared with :mod:`pygeofetch.insar.burst_access`, which needs to know before any pixel is
     downloaded which rows the crop will read. Returns ``(window, transform)``, or None when the window falls entirely
     outside the raster.
+
+    Args:
+        gcps: Ground control points of the TIFF.
+        raster_width: Number of columns.
+        raster_height: Number of rows.
+        aoi_tuple: ``(min_lon, min_lat, max_lon, max_lat)``.
     """
     from rasterio.transform import from_gcps
     from rasterio.windows import Window

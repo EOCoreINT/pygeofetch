@@ -117,7 +117,7 @@ def offset_track_cmd(
 
     \b
     Examples:
-      # Basic: two co-registered scenes, real cloud masking via SCL
+      # Basic: two co-registered scenes, cloud masking via SCL
       pygeofetch optical offset-track \\
           --ref before.tif --sec after.tif \\
           --cloud-mask before_SCL.tif \\

@@ -696,7 +696,7 @@ class Preprocessor:
                         standard CRS for GeoJSON per RFC 7946, and the
                         overwhelmingly common case for AOI/boundary data.
                         If the raster's own CRS differs (true for almost
-                        all real satellite imagery, which is delivered in
+                        all satellite imagery, which is delivered in
                         a projected UTM CRS in metres, not lat/lon
                         degrees), the geometry is automatically
                         reprojected to match before clipping. Set this to
@@ -932,10 +932,9 @@ class Preprocessor:
         output: str | None = None,
     ) -> ProcessingResult:
         """
-        Compute the Topographic Wetness Index (TWI) — a standard,
-        real hydrological index (Beven & Kirkby, 1979) used in genuine
-        flood susceptibility and soil moisture mapping, not a novel or
-        approximate substitute for one.
+        Compute the Topographic Wetness Index (TWI), a standard hydrological
+        index (Beven & Kirkby, 1979) used in flood susceptibility and soil
+        moisture mapping.
 
         TWI = ln(specific catchment area / tan(slope))
 
@@ -1171,14 +1170,14 @@ class Preprocessor:
         """
         Identify enclosed depressions (local basins with no downhill
         outlet) via morphological reconstruction (fill-then-diff) —
-        real locations where standing water physically has nowhere to
+        locations where standing water physically has nowhere to
         drain to, distinct from TWI's flow-convergence zones (which
         still have an outlet, just a large contributing area). Verified
         against a known synthetic basin (exact depth recovered) before use.
 
         Args:
             input:       DEM raster (elevation in metres).
-            min_depth_m: Minimum fill depth to count as a real depression
+            min_depth_m: Minimum fill depth to count as a depression
                         (filters out sub-metre noise/artifacts rather
                         than flagging every tiny numerical dip).
             output:      Output path (depression depth in metres, 0
@@ -1241,14 +1240,13 @@ class Preprocessor:
         output: str | None = None,
     ) -> ProcessingResult:
         """
-        Extract a real drainage/stream network from a DEM by thresholding
+        Extract a drainage/stream network from a DEM by thresholding
         D8 flow accumulation — cells where enough upslope area drains
         through them to represent a channel, not just diffuse overland
         flow.
 
         Uses the same D8 flow accumulation as topographic_wetness_index()
-        (O'Callaghan & Mark, 1984) — genuine hydrographic analysis, not a
-        cosmetic visualization derived some other way.
+        (O'Callaghan & Mark, 1984).
 
         Args:
             input:      DEM raster (elevation in metres).
@@ -1467,7 +1465,7 @@ class Preprocessor:
                           resampled to "the same resolution" can still have
                           different origins/extents and fail to line up
                           pixel-for-pixel; `reference` guarantees they do.
-                          The real, common case this solves: combining
+                          The common case this solves: combining
                           results from two different sensors (e.g. Sentinel-1
                           SAR at ~10m native resolution and Landsat optical
                           at 30m) that need to sit on identical pixels before
@@ -1724,8 +1722,7 @@ class Preprocessor:
                          on another pixel grid are warped onto the output
                          grid. ``"strict"``: refuse them.
 
-        Inputs in another CRS used to be placed as if they were in the first
-        input's CRS; they are now reprojected. See
+        Inputs in another CRS are reprojected. See
         :mod:`pygeofetch.processing.mosaic`.
 
         Example::

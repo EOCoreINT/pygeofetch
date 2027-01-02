@@ -1,16 +1,11 @@
 """
 Alaska Satellite Facility (ASF) provider for PyGeoFetch.
 
-Full rewrite against ASF's real, documented Search API (confirmed
-directly at docs.asf.alaska.edu/api/) -- the previous implementation
-assumed a fictional ``{BASE_URL}/search`` REST endpoint with
-``startDate``/``endDate``/``cloudCoverMax`` query parameters that don't
-match ASF's real API at all. Worth stating plainly: ``cloudCoverMax``
-never made sense here regardless of the URL -- ASF serves SAR data
-(Sentinel-1, ALOS PALSAR, ERS, JERS), and SAR imagery isn't affected by
-cloud cover; there is no such property on a real ASF search result.
+Uses ASF's documented Search API (docs.asf.alaska.edu/api/). Cloud cover filters
+do not apply: ASF serves SAR data (Sentinel-1, ALOS PALSAR, ERS, JERS), which
+cloud cover does not affect, and its search results have no such property.
 
-The real, verified Search API:
+The Search API:
 
     GET https://api.daac.asf.alaska.edu/services/search/param
         ?platform=Sentinel-1A,Sentinel-1B
@@ -19,24 +14,23 @@ The real, verified Search API:
         &start=2019-04-01T00:00:00UTC&end=2019-05-05T00:00:00UTC
         &output=geojson
 
-confirmed against ASF's own documented example query and its "Search
-API Keywords & Endpoints" reference. Real, load-bearing details:
+See ASF's "Search API Keywords & Endpoints" reference. Details that matter:
 
 - Geometry is supplied as a WKT string via ``intersectsWith``, not a
   plain ``bbox=`` parameter.
-- Real param names are ``platform``, ``processingLevel``, ``start``/
+- Param names are ``platform``, ``processingLevel``, ``start``/
   ``end`` (not ``startDate``/``endDate``), and ``maxResults`` (not
   ``limit``).
-- The search endpoint itself is real, verified public -- ASF's own
+- The search endpoint is public -- ASF's own
   documented example curl/browser queries carry no authentication at
-  all. Only *downloading* the actual data requires a real NASA
+  all. Only *downloading* the actual data requires a NASA
   Earthdata Login (EDL) account -- the same EDL system
   ``pygeofetch.providers.nasa_earthdata`` already authenticates
-  against, reused here via the same real, verified pattern (HTTP Basic
+  against, reused here via the same verified pattern (HTTP Basic
   Auth against ``urs.earthdata.nasa.gov/api/users/user`` to confirm the
-  credentials are genuinely valid before proceeding) rather than a
+  credentials are valid before proceeding) rather than a
   second, independent implementation of EDL auth. ASF's own
-  ``ASFSession`` client additionally documents a real
+  ``ASFSession`` client additionally documents a
   ``Authorization: Bearer {EDL token}`` alternative to username/
   password for downloads, also supported here.
 """
@@ -498,6 +492,9 @@ class AlaskaSatelliteFacilityProvider(AbstractBaseProvider):
         kept for the Earthdata login host only, and dropped everywhere else (S3).
         A bearer token (``api_key``) works the same way. Files are written to
         ``<name>.part`` and renamed when complete; finished files are skipped.
+
+        Args:
+            options: Download settings; the timeout and chunk size are used.
         """
         self.require_auth()
         if self._session is None:

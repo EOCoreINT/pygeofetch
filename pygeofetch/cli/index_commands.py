@@ -109,7 +109,7 @@ def ndvi_cmd(red, nir, output, chunked, tile_size, bbox, geometry, geometry_crs)
 
     Pass the SAME path to --red and --nir to auto-detect both bands from
     one merged multi-band image (e.g. a drone orthomosaic), using its
-    real, embedded band descriptions.
+    embedded band descriptions.
     """
     e = _engine()
     r = e.indices.ndvi(

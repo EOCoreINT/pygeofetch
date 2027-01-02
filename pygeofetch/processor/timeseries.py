@@ -7,7 +7,7 @@ trend for my AOI" required manually looping: compute the index yourself
 for each date, write each result to disk, call zonal_stats() once per
 date, and hand-assemble the results into something plottable. The
 existing pieces (SpectralIndex, BandStacker.time_stack(),
-Plotter.plot_timeseries()) are each real and useful, but nothing tied
+Plotter.plot_timeseries()) are each and useful, but nothing tied
 them together into an actual time-series workflow — BandStacker only
 stacks rasters that are already single-band index values; it never
 computes the index; Plotter only plots values that are already extracted
@@ -86,9 +86,8 @@ class IndexTimeStack:
         )
 
     def as_xarray(self) -> Any:
-        """Convert to an xarray DataArray with a real time coordinate, CRS
-        and transform preserved as attrs (unlike BandStacker.time_stack(),
-        which only preserves attrs.source_files)."""
+        """Convert to an xarray DataArray with a time coordinate. CRS and transform are kept
+        as attrs (BandStacker.time_stack() only keeps attrs.source_files)."""
         import pandas as pd
         import xarray as xr
 
@@ -131,7 +130,7 @@ class TimeSeriesAnalyzer:
     ) -> IndexTimeStack:
         """
         Compute the configured index for every date and stack the results
-        into a single (time, H, W) array with real georeferencing.
+        into a single (time, H, W) array with georeferencing.
 
         Args:
             date_bands: {date_string: {band_name: path}} for each date, OR
@@ -145,7 +144,7 @@ class TimeSeriesAnalyzer:
             align_grids: If a date's raster doesn't share the first date's
                        grid (different shape, transform, or CRS), reproject
                        it onto the first date's grid automatically rather
-                       than raising. Default True. This is a real, common
+                       than raising. Default True. This is a common
                        case: different acquisitions of the same AOI can
                        come from different satellite scene footprints
                        (tile boundaries, orbit tracks), especially for
@@ -321,9 +320,8 @@ class TimeSeriesAnalyzer:
         stat: str = "mean",
     ) -> Any:
         """
-        Extract a per-zone value at every date — the "give me the time
-        series for this AOI" operation that previously required manually
-        calling zonal_stats() once per date and assembling the results
+        Extract a per-zone value at every date: the time series for your AOI,
+        without calling zonal_stats() once per date and joining the results
         yourself.
 
         Args:

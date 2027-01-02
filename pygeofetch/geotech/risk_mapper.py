@@ -1,46 +1,38 @@
 """
 Domain-specific geotechnical risk mapping.
 
-Extends this project's existing strain calculation
-(`pygeofetch.optical.offset_tracking.compute_horizontal_strain`) with
-curvature -- the real, standard second spatial derivative of a
-displacement field -- and combines both with velocity into a single,
-normalized, physically-capped risk index.
+Extends the strain calculation in
+`pygeofetch.optical.offset_tracking.compute_horizontal_strain` with curvature,
+the standard second spatial derivative of a displacement field, and combines
+both with velocity into a single, normalized, physically capped risk index.
 
-Real, standard geotechnical grounding: curvature of the ground surface
-is a real, long-established predictor of structural damage in mining
+Standard geotechnical grounding: curvature of the ground surface
+is a long-established predictor of structural damage in mining
 subsidence engineering (National Coal Board, 1975, *Subsidence
 Engineering Handbook*) -- a curved ground surface bends whatever rigid
 structure sits on it, and that bending strain is what actually cracks
 foundations and walls, not subsidence magnitude alone. The NCB's own
-real, cited strain-based damage categories are reused here as the real
+cited strain-based damage categories are reused here as the
 reference scale for this module's strain sub-score (see
 `compute_geotechnical_risk_index`'s own docstring).
 
-Real, honest note on `compute_curvature`'s two real inputs: the
+Note on `compute_curvature`'s two inputs: the
 standard subsidence-engineering convention computes curvature from a
 *single* vertical displacement/subsidence field, not two horizontal
 components. This module's own `compute_curvature(dx, dy, ...)`
 generalizes that to accept displacement magnitude
-(sqrt(dx^2 + dy^2)) computed from two real horizontal components -- a
-real, honest extension for this project's own broader, multi-modal
+(sqrt(dx^2 + dy^2)) computed from two horizontal components -- an
+extension for broader, multi-modal
 scope (lateral landslide movement, co-seismic horizontal slip), not
 identical to the classic vertical-subsidence-only NCB convention. Pass
-the same real array for both `dx` and `dy=0` (a real zero array, same
+the same array for both `dx` and `dy=0` (a zero array, same
 shape) to reproduce standard single-field vertical curvature exactly.
 
-Real, direct connection to a previously-found bug, stated explicitly
-rather than left implicit: this project's own real, live Bu'ertai
-validation run produced a genuine 617% strain artifact from a small
-number of spurious optical correlator matches -- caught and fixed with
-real outlier protection in `compute_horizontal_strain` itself. The
-"strict, physically plausible capping" this module applies on top of
-that is a second, independent real safeguard: even a genuinely
-outlier-filtered strain value should never be allowed to dominate a
-risk score computed from it, since real ground strain at the level
-mining-subsidence engineering considers "very severe" is on the order
-of 1% (NCB, 1975) -- several orders of magnitude below any of the
-617%-class artifacts this project has directly, empirically observed.
+Why strain is capped: a few spurious optical matches can produce strain values
+of several hundred percent. `compute_horizontal_strain` filters such outliers,
+and the cap applied here is a second, independent safeguard, so that no single
+strain value can dominate a risk score. For scale, mining-subsidence engineering
+calls ground strain "very severe" at the order of 1% (NCB, 1975).
 """
 
 from __future__ import annotations
@@ -55,24 +47,20 @@ logger = logging.getLogger("pygeofetch.geotech.risk_mapper")
 
 class RiskMapperConfig(BaseModel):
     """
-    Real, configurable reference scales for
+    Configurable reference scales for
     `compute_geotechnical_risk_index`.
 
-    Real, cited defaults for strain (National Coal Board, 1975): the
+    Cited defaults for strain (National Coal Board, 1975): the
     NCB's own published damage categories place "very severe" damage
-    at real ground strains at or above 1.0% (0.01) -- used here as the
-    real strain value that alone saturates this sub-score to 100.
+    at ground strains at or above 1.0% (0.01) -- used here as the
+    strain value that alone saturates this sub-score to 100.
 
-    Real, honest note on the velocity and curvature defaults: unlike
-    strain, there is no single, universally-cited numeric threshold
-    for "high-risk" velocity or curvature across all real deformation
-    contexts (mining, landslide, urban subsidence each have their own
-    real, site-specific conventions) -- the defaults below are
-    reasonable, real, commonly-encountered reference points (matching
-    the same order of magnitude routinely reported in real InSAR
-    mining-subsidence literature this project's own Bu'ertai/Mexico
-    City validation work references), not a cited universal standard
-    the way the strain threshold is. Override them with a real,
+    The velocity and curvature defaults: unlike strain, no single, widely cited
+    threshold defines "high-risk" velocity or curvature for all kinds of
+    deformation (mining, landslide and urban subsidence each have their own
+    site-specific conventions). The defaults below are reasonable reference
+    points, of the same order of magnitude as values reported in the InSAR
+    mining-subsidence literature, not a cited standard. Override them with a
     site-specific reference value whenever one is available.
     """
 
@@ -104,40 +92,39 @@ class RiskMapperConfig(BaseModel):
 
 def compute_curvature(dx: Any, dy: Any, pixel_size_m: float) -> dict:
     """
-    Real curvature (second spatial derivative) of a displacement
-    field -- see this module's own docstring for the real, important
+    Curvature (second spatial derivative) of a displacement
+    field -- see this module's own docstring for the important
     distinction between this generalized, magnitude-based computation
     and the classic, single-field vertical-subsidence convention.
 
-    Real, standard central finite-difference implementation: computes
-    `np.gradient` twice (first derivative, then the derivative of that)
-    on the real displacement magnitude field, matching the exact same
-    real numerical approach `compute_horizontal_strain` already uses
-    for its own first-derivative strain tensor.
+    Standard central finite differences: computes `np.gradient` twice (first
+    derivative, then the derivative of that) on the displacement magnitude
+    field, the same numerical approach `compute_horizontal_strain` uses for its
+    first-derivative strain tensor.
 
     Parameters
     ----------
     dx, dy : np.ndarray
-        Real horizontal displacement components, metres, same shape
-        (e.g. from `compute_pixel_offsets`). Pass a real zero array for
+        Horizontal displacement components, metres, same shape
+        (e.g. from `compute_pixel_offsets`). Pass a zero array for
         `dy` to compute standard single-field curvature on `dx` alone.
     pixel_size_m : float
-        Real ground distance between adjacent grid samples, metres.
+        Ground distance between adjacent grid samples, metres.
 
     Returns
     -------
     dict
-        Real keys: ``"curvature_xx"``, ``"curvature_yy"`` (the two real
+        Keys: ``"curvature_xx"``, ``"curvature_yy"`` (the two
         principal second-derivative components of displacement
-        magnitude), and ``"curvature_max"`` (real, per-pixel maximum
-        absolute value of the two -- the real, standard single scalar
+        magnitude), and ``"curvature_max"`` (per-pixel maximum
+        absolute value of the two -- the standard single scalar
         used as the risk-relevant curvature magnitude in mining
         subsidence engineering).
 
     Raises
     ------
     ValueError
-        If `dx`/`dy` don't share a real, identical shape.
+        If `dx`/`dy` don't share an identical shape.
     """
     import numpy as np
 
@@ -173,52 +160,50 @@ def compute_geotechnical_risk_index(
     config: "RiskMapperConfig | None" = None,
 ) -> dict:
     """
-    Real, normalized (0-100) geotechnical risk index combining
-    velocity, strain, and curvature -- with real, physically-plausible
+    Normalized (0-100) geotechnical risk index combining
+    velocity, strain, and curvature -- with physically-plausible
     capping on strain before it enters the index at all.
 
     Parameters
     ----------
-    velocity : np.ndarray
-        Real displacement velocity magnitude, m/yr (vertical InSAR
-        velocity, fused multi-modal velocity, or horizontal magnitude
-        -- whichever real quantity is the relevant risk driver for
-        your specific site).
+    velocity : np.ndarray || Displacement velocity magnitude, m/yr (vertical
+        InSAR velocity, fused multi-modal velocity, or horizontal magnitude:
+        whichever quantity drives the risk at your site).
     max_shear_strain : np.ndarray
-        Real max shear strain (fraction, not %) -- e.g. from
-        `compute_horizontal_strain`'s own `exy` output, or a real,
+        Max shear strain (fraction, not %) -- e.g. from
+        `compute_horizontal_strain`'s own `exy` output, or an
         independently-computed principal shear strain.
     curvature : np.ndarray
-        Real curvature magnitude (1/m) -- e.g.
+        Curvature magnitude (1/m) -- e.g.
         `compute_curvature(...)["curvature_max"]`.
     config : RiskMapperConfig, optional
-        Real, configurable reference scales and combination method.
+        Configurable reference scales and combination method.
 
     Returns
     -------
     dict
-        Real keys: ``"risk_index"`` (0-100, per-pixel), ``"velocity_score"``,
-        ``"strain_score"``, ``"curvature_score"`` (each 0-100, the real
+        Keys: ``"risk_index"`` (0-100, per-pixel), ``"velocity_score"``,
+        ``"strain_score"``, ``"curvature_score"`` (each 0-100, the
         per-factor sub-scores before combination), and
-        ``"n_strain_capped"`` (real count of pixels where the real,
+        ``"n_strain_capped"`` (count of pixels where the
         physical plausibility cap in `config.strain_cap` actually
         triggered -- inspect this; a large number here means a lot of
         your input strain is implausible and worth investigating at
-        its real source before trusting this risk map).
+        its source before trusting this risk map).
 
     Notes
     -----
-    Real, deliberate combination logic (`config.combination`):
+    Deliberate combination logic (`config.combination`):
 
     - ``"max_weighted"`` (default): the risk index is dominated by
-      whichever single real factor is worst, not diluted by averaging
-      it with two moderate ones -- matching real geotechnical practice,
+      whichever single factor is worst, not diluted by averaging
+      it with two moderate ones -- matching geotechnical practice,
       where one severe factor (e.g. curvature alone, even with modest
-      velocity and strain) is a real, standalone reason for concern.
+      velocity and strain) is a standalone reason for concern.
       Computed as `0.6 * max(scores) + 0.4 * mean(scores)`.
-    - ``"mean"``: a plain, equal-weighted average of the three real
-      sub-scores -- provided as a simpler, real alternative, but will
-      understate risk in a real scenario where only one factor is
+    - ``"mean"``: a plain, equal-weighted average of the three
+      sub-scores -- provided as a simpler, alternative, but will
+      understate risk in a scenario where only one factor is
       severe.
     """
     import numpy as np

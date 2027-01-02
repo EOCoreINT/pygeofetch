@@ -1,19 +1,19 @@
 """
 Pipeline 2: SAR + Optical Flood/Water Mapping.
 
-Real, well-established technique matching the same logic Copernicus's
+Well-established technique matching the same logic Copernicus's
 Emergency Management Service uses for its own flood extent products:
 SAR sees through the cloud cover that almost always accompanies flood
-events (a real, physical property of radar, not marketing); optical
+events (a physical property of radar, not marketing); optical
 gives cleaner, more precise spectral water discrimination (NDWI)
 wherever clouds do clear. Neither alone is as complete as the two
 combined.
 
-Reuses `pygeofetch.sar.pipelines.flood_mapping_pipeline` for the real
-SAR side (which itself already enforces the real calibrate+despeckle
+Reuses `pygeofetch.sar.pipelines.flood_mapping_pipeline` for the
+SAR side (which itself already enforces the calibrate+despeckle
 prerequisite chain) rather than reimplementing SAR flood detection --
-this pipeline's own, new contribution is the real optical NDWI side
-and the real, physically-motivated fusion logic between the two.
+this pipeline's own, new contribution is the optical NDWI side
+and the physically-motivated fusion logic between the two.
 """
 
 from __future__ import annotations
@@ -46,46 +46,45 @@ def multi_sensor_flood_pipeline(
     sar_despeckle_num_looks: float = 1,
 ) -> PipelineResult:
     """
-    Real, end-to-end SAR + optical flood/water extent mapping.
+    End-to-end SAR + optical flood/water extent mapping.
 
     Parameters
     ----------
     sar_processor : pygeofetch.sar.SARProcessor
     sar_input_path : str or Path
-        Real, raw (DN) SAR GRD raster during/after the flood event.
+        Raw (DN) SAR GRD raster during/after the flood event.
     optical_green_path, optical_nir_path : str or Path
-        Real optical green and near-infrared bands (e.g. Sentinel-2
-        B03/B08), same real date range as the SAR scene, for NDWI.
-        Must already share the SAR scene's real grid -- reproject
+        Optical green and near-infrared bands (e.g. Sentinel-2
+        B03/B08), same date range as the SAR scene, for NDWI.
+        Must already share the SAR scene's grid -- reproject
         first if not (see `pygeofetch.insar.advanced_safeguards.prepare_custom_dem`
-        for the same real reproject pattern applied to a raster instead
+        for the same reproject pattern applied to a raster instead
         of a DEM).
     output_dir : str or Path
     sar_reference_path : str or Path, optional
-        Passed to the real SAR `flood_mapping_pipeline` for
+        Passed to the SAR `flood_mapping_pipeline` for
         change-based (rather than fixed-threshold) SAR water detection.
     sar_threshold : float
-        Passed to the real SAR `flood_mapping_pipeline`.
+        Passed to the SAR `flood_mapping_pipeline`.
     optical_ndwi_threshold : float
-        Real NDWI threshold above which a pixel is optical-water.
-        `0.0` is McFeeters (1996)'s own original, real, standard
+        NDWI threshold above which a pixel is optical-water.
+        `0.0` is McFeeters (1996)'s own original, standard
         threshold.
     cloud_mask_path, cloud_mask_scl_classes : optional
-        A real Sentinel-2 SCL raster (or similar) and the real class
-        values that mean "cloud" -- pixels under cloud have no real
+        A Sentinel-2 SCL raster (or similar) and the class
+        values that mean "cloud" -- pixels under cloud have no
         optical water signal and are excluded from the optical side
         before fusion, not silently treated as "not water."
     fusion_mode : str
-        - `"cloud_aware"` (default): trust optical wherever it has a
-          real, cloud-free reading; fall back to SAR wherever clouded.
-          The real, physically-motivated default -- optical is more
-          precise where it has genuine signal, SAR is the only real
-          signal where it doesn't.
-        - `"union"`: water if *either* real source says water,
-          wherever both have real coverage. More sensitive -- the real,
+        - `"cloud_aware"` (default): trust optical wherever it has a cloud-free
+          reading; fall back to SAR wherever clouded. Optical is more precise
+          where it can see the ground, and SAR is the only signal where it
+          cannot.
+        - `"union"`: water if *either* source says water,
+          wherever both have coverage. More sensitive -- the
           standard choice in disaster response where missing flooded
           area is a worse error than a false positive.
-        - `"intersection"`: water only where *both* real sources agree.
+        - `"intersection"`: water only where *both* sources agree.
           Higher-confidence, fewer false positives, less complete
           coverage.
 
@@ -108,14 +107,14 @@ def multi_sensor_flood_pipeline(
     Returns
     -------
     PipelineResult
-        `final_output` is the real fused binary water mask (1=water,
-        0=land). `metadata` includes the real SAR-only and optical-only
-        masks' paths for comparison, and real per-source pixel counts.
+        `final_output` is the fused binary water mask (1=water,
+        0=land). `metadata` includes the SAR-only and optical-only
+        masks' paths for comparison, and per-source pixel counts.
 
     Raises
     ------
     ValueError
-        If `fusion_mode` isn't one of the three real, documented modes.
+        If `fusion_mode` isn't one of the three documented modes.
     """
     import numpy as np
     import rasterio

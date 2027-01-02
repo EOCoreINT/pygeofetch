@@ -1,20 +1,15 @@
 """
-zarr_io.py — chunked Zarr storage for large raster outputs (InSAR
-velocity maps, UQ rasters, risk maps), enabling real, genuine
-out-of-core access: reading a small real window from a huge array
-without ever loading the whole thing into memory.
+zarr_io.py — chunked Zarr storage for large raster outputs (InSAR velocity maps,
+UQ rasters, risk maps). A small window can be read from a huge array without
+loading the whole array into memory.
 
-Written and tested against zarr's real, current v3 API specifically
--- v3 introduced real, significant breaking changes from v2 (a
-different array-creation and attrs-access surface). Confirmed
-directly against a real, live zarr v3 array before writing this
-module, not assumed from familiarity with the older v2 API.
+Written for zarr's v3 API, which differs from v2 in how arrays are created and
+attributes are accessed.
 
-Zarr has no native geospatial awareness -- real transform and CRS
-metadata are stored as plain Zarr array attributes, following the
-same real convention this project already uses for its own raster
-profiles (a dict of real, standard keys), so the geo information
-travels with the array rather than needing a separate sidecar file.
+Zarr has no native geospatial awareness, so transform and CRS metadata are
+stored as plain Zarr array attributes, using the same standard keys as
+pygeofetch's raster profiles. The geo information travels with the array, with
+no separate sidecar file.
 """
 
 from __future__ import annotations
@@ -58,32 +53,32 @@ def write_raster_to_zarr(
     compressor: str = "zstd",
 ) -> Path:
     """
-    Real, chunked Zarr write for a large raster array -- the
+    Chunked Zarr write for a large raster array -- the
     out-of-core-friendly alternative to a single, full-array GeoTIFF
     write, for cases (e.g. a 10,000x10,000 InSAR velocity map) where
     even the *output* array is too large to comfortably hold in memory
-    all at once alongside everything else a real pipeline is doing.
+    all at once alongside everything else a pipeline is doing.
 
     Args:
-        data:        A real numpy array, or anything array-like Zarr
+        data:        A numpy array, or anything array-like Zarr
                      accepts (2D single-band, or 3D band-first).
-        output:      Output `.zarr` store path (a real directory,
+        output:      Output `.zarr` store path (a directory,
                      Zarr's own native on-disk format -- not a single
                      file).
-        transform:   The real affine transform, if this data is
-                     georeferenced -- stored as a real attribute
+        transform:   The affine transform, if this data is
+                     georeferenced -- stored as an attribute
                      (a flat 6-tuple), not a separate sidecar file.
-        crs:         The real CRS, stored as its real WKT string.
-        nodata:      Real nodata value, if any.
-        chunks:      Real per-dimension chunk shape. None lets Zarr
-                     choose a real, sensible default based on the
+        crs:         The CRS, stored as its WKT string.
+        nodata:      Nodata value, if any.
+        chunks:      Per-dimension chunk shape. None lets Zarr
+                     choose a sensible default based on the
                      array's own shape and dtype.
-        compressor:  Real Zarr compressor name -- "zstd" (default,
-                     a real, modern, fast, high-ratio choice), "lz4",
+        compressor:  Zarr compressor name -- "zstd" (default,
+                     a modern, fast, high-ratio choice), "lz4",
                      "gzip", "zlib", or "none" for uncompressed.
 
     Returns:
-        The real output path.
+        The output path.
     """
     zarr = _require_zarr()
     import numpy as np
@@ -162,19 +157,19 @@ def read_zarr_window(
     window: tuple[slice, ...] | None = None,
 ) -> Any:
     """
-    Real, genuinely out-of-core windowed read -- only the real Zarr
+    out-of-core windowed read -- only the Zarr
     chunks overlapping `window` are actually read from disk, never the
-    full array, regardless of the real array's total size.
+    full array, regardless of the array's total size.
 
     Args:
-        path:   Real `.zarr` store path.
-        window: A real tuple of `slice` objects, one per array
+        path: `.zarr` store path.
+        window: A tuple of `slice` objects, one per array
                 dimension (e.g. `(slice(100, 200), slice(300, 400))`
-                for a 2D array). None reads the entire real array --
+                for a 2D array). None reads the entire array --
                 only do this if it's known to actually fit in memory.
 
     Returns:
-        A real, materialized numpy array for just the requested window.
+        A materialized numpy array for just the requested window.
     """
     zarr = _require_zarr()
 
@@ -186,10 +181,13 @@ def read_zarr_window(
 
 def read_zarr_geo_metadata(path: str | Path) -> dict[str, Any]:
     """
-    Real read of the georeferencing attributes written by
-    `write_raster_to_zarr()` -- a real transform (as a 6-tuple, ready
-    to pass to `rasterio.Affine(*transform)`), real CRS (as WKT), and
-    real nodata, without reading any real pixel data.
+    Read of the georeferencing attributes written by
+    `write_raster_to_zarr()` -- a transform (as a 6-tuple, ready
+    to pass to `rasterio.Affine(*transform)`), CRS (as WKT), and
+    nodata, without reading any pixel data.
+
+    Args:
+        path: Zarr store to read.
     """
     zarr = _require_zarr()
 
@@ -206,10 +204,14 @@ def read_zarr_geo_metadata(path: str | Path) -> dict[str, Any]:
 
 def zarr_to_geotiff(path: str | Path, output: str | Path) -> Path:
     """
-    Real, direct Zarr -> GeoTIFF conversion, using the real
+    Direct Zarr -> GeoTIFF conversion, using the
     georeferencing attributes `write_raster_to_zarr()` wrote --
     raises a clear error if they're missing, rather than writing a
-    real but meaningless, unreferenced GeoTIFF.
+    but meaningless, unreferenced GeoTIFF.
+
+    Args:
+        path: Zarr store to convert.
+        output: GeoTIFF to write; its folder is created if needed.
     """
     import rasterio
     from rasterio.transform import Affine

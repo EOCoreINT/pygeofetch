@@ -779,8 +779,7 @@ class CopernicusProvider(AbstractBaseProvider):
         """
         Download a Copernicus product via authenticated HTTPS.
 
-        Handles CDSE-specific quirks confirmed against the current official
-        documentation and community-reported issues:
+        Handles these CDSE specifics:
           - Downloads use a DIFFERENT host (download.dataspace.copernicus.eu)
             from the catalogue search host — mixing them up is the single
             most common cause of 401/403/404 errors on CDSE downloads.

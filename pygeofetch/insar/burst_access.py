@@ -67,7 +67,11 @@ _TYPE_SIZE = {1: 1, 2: 1, 3: 2, 4: 4, 5: 8, 7: 1, 11: 4, 12: 8, 16: 8}
 
 
 def asf_scene_url(product_name: str) -> str:
-    """ASF download address of a Sentinel-1 SLC (``S1A_IW_SLC__…``, with or without ``-SLC`` / ``.zip``)."""
+    """ASF download address of a Sentinel-1 SLC (``S1A_IW_SLC__…``, with or without ``-SLC`` / ``.zip``).
+
+    Args:
+        product_name: Sentinel-1 SLC product name.
+    """
     name = re.sub(r"(-SLC)?(\.zip)?$", "", Path(product_name).name)
     platform = {"S1A": "SA", "S1B": "SB", "S1C": "SC", "S1D": "SD"}[name[:3]]
     return ASF_SLC_URL.format(platform=platform, name=name)
@@ -138,6 +142,9 @@ def gcps_from_annotation(xml: Union[str, bytes]):
     """The image's GCPs as rasterio ``GroundControlPoint``\\ s, from the annotation's geolocation grid.
 
     ESA writes these same points as the TIFF's tiepoints (pixel, line → longitude, latitude, height).
+
+    Args:
+        xml: Content of the annotation XML.
     """
     from rasterio.control import GroundControlPoint
 
@@ -207,6 +214,7 @@ def plan_scene_bursts(
             :meth:`~pygeofetch.insar.SLCExtractor.extract_scene` / ``extract_consistent_stack`` (their defaults:
             1000 and 200 lines; 0.15). Rows are fetched up to the end of the burst holding the crop's last row.
         session: a logged-in session (default: :func:`~pygeofetch.providers.alaska_satellite_facility.earthdata_session`).
+        subswaths: Sub-swaths to plan for.
 
     Raises:
         ValueError: a sub-swath or polarisation is not in the scene, or the AOI misses a sub-swath.
@@ -455,10 +463,14 @@ def fetch_scene_bursts(
 ) -> Path:
     """
     Write ``<out_dir>/<scene>.zip``: the scene's annotation and other small files as they are, and the planned
-    sub-swath images with real rows up to their last needed burst and zeros after it.
+    sub-swath images with rows up to their last needed burst and zeros after it.
 
     An existing zip for the same plan (same sub-swaths, rows and polarisation) is kept unless ``overwrite``.
     The file is written to ``.part`` and renamed when complete. Returns its path.
+
+    Args:
+        session: Signed-in HTTP session. None creates one.
+        chunk_size: Bytes read per request.
     """
     from pygeofetch.utils.remote_zip import RemoteFile
 
@@ -550,7 +562,11 @@ def _check_written(path: Path, plan: ScenePlan) -> None:
 
 
 def burst_subset_info(zip_path: PathLike) -> Optional[Dict[str, Any]]:
-    """What :func:`fetch_scene_bursts` recorded in a zip, or None for a full scene (or an unreadable file)."""
+    """What :func:`fetch_scene_bursts` recorded in a zip, or None for a full scene (or an unreadable file).
+
+    Args:
+        zip_path: Zip to inspect.
+    """
     try:
         with zipfile.ZipFile(zip_path) as zf:
             if INFO_MEMBER not in zf.namelist():

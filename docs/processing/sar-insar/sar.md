@@ -696,7 +696,7 @@ Every step above (`calibrate`, `despeckle`, `multilook`, `flood_map`, `coherence
 `preprocess.collocate`, `GRDExtractor.extract_sigma0`) and every mask a pipeline writes gets a
 JSON sidecar next to its output, named `<output>.json` (`flood.tif` → `flood.tif.json`):
 
-```json
+```text
 {
   "schema": "pygeofetch.provenance/1",
   "operation": "sar.despeckle",

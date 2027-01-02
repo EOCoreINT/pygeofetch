@@ -15,7 +15,7 @@ Usage::
     from pygeofetch.analysis import RiskMapper
     from pygeofetch.insar.timeseries import TimeSeriesResult
 
-    # ts_result is a real TimeSeriesResult from SBASTimeSeries.invert()
+    # ts_result is a TimeSeriesResult from SBASTimeSeries.invert()
     mapper = RiskMapper(ts_result)
 
     # Generate risk maps with uncertainty
@@ -79,7 +79,11 @@ class RiskMap:
     crs: Any = None  # CRS
 
     def export_geotiff(self, path: str | Path, **kwargs) -> str:
-        """Export risk map as GeoTIFF with uncertainty bands."""
+        """Export risk map as GeoTIFF with uncertainty bands.
+
+        Args:
+            path: GeoTIFF to write.
+        """
         try:
             import rasterio
             from rasterio.transform import Affine
@@ -130,7 +134,11 @@ class RiskMap:
         return str(path)
 
     def export_uncertainty(self, path: str | Path) -> str:
-        """Export uncertainty metrics as separate GeoTIFF."""
+        """Export uncertainty metrics as separate GeoTIFF.
+
+        Args:
+            path: GeoTIFF to write.
+        """
         try:
             import rasterio
             from rasterio.transform import Affine
@@ -187,7 +195,15 @@ class RiskMap:
         add_uncertainty_hatch: bool = True,
         **kwargs,
     ) -> str:
-        """Create publication-quality risk map visualization."""
+        """Create publication-quality risk map visualization.
+
+        Args:
+            path: Image to write.
+            cmap: Matplotlib colour map of the risk panel.
+            dpi: Resolution of the image.
+            add_uncertainty_hatch: Mark the tenth of the area with the highest
+                uncertainty.
+        """
         import matplotlib
 
         matplotlib.use("Agg")
@@ -334,7 +350,7 @@ class RiskMapper:
     Comprehensive risk mapping with uncertainty quantification.
 
     Supports multiple methods:
-    - Bayesian inference (real conjugate Normal-Normal update on the
+    - Bayesian inference (conjugate Normal-Normal update on the
       trend/slope -- see _bayesian_linear_regression's docstring)
     - Monte Carlo simulation
     - Bootstrap resampling (residual bootstrap, not naive time-index
@@ -457,7 +473,7 @@ class RiskMapper:
             Number of Monte Carlo/bootstrap simulations.
         risk_function : callable
             Function (data_array, time_years) -> risk_array to compute
-            risk from a (time, y, x) array and its matching real
+            risk from a (time, y, x) array and its matching
             elapsed-time-in-years axis. Default: trend magnitude /
             variability ratio (see _default_risk_function).
 

@@ -1,11 +1,11 @@
 """
 Native InSAR figures for pygeofetch.
 
-Every figure the Silesia case study shows (footprints, baseline network, DEM,
-SLC amplitude and tiles, interferogram sheets, tile quality, pyunwrap tile
-windows, stack diagnostics, fringe profiles, unwrapping panels, velocity) is a
-method of :class:`InSARFigures`. Each method takes the data it draws as
-arguments (no notebook globals), saves a ``.png`` and returns its path.
+Every figure type (footprints, baseline network, DEM, SLC amplitude and tiles,
+interferogram sheets, tile quality, pyunwrap tile windows, stack diagnostics,
+fringe profiles, unwrapping panels, velocity) is a method of
+:class:`InSARFigures`. Each method takes the data it draws as arguments, saves a
+``.png`` and returns its path.
 
 Usage::
 

@@ -1,34 +1,26 @@
 """
 Maxar GBDX provider for PyGeoFetch.
 
-Real, confirmed finding: GBDX (Geospatial Big Data platform) was
-deprecated and shut down on January 4, 2022 -- confirmed directly from
-Maxar's own archived GBDXtools SDK README ("GBDX is deprecated and no
-longer available as of January 4, 2022. This repository has been
-archived.") and a real 2021 Maxar announcement retiring GBDX in favor
-of a new subscription service. The previous implementation's
-``https://api.platform.maxar.com`` endpoint and its
-``startDate``/``endDate``/``cloudCoverMax`` query parameters do not
-match any real, current Maxar API -- they don't match GBDX's own real
-historical API either, for what it's worth.
+GBDX (Geospatial Big Data platform) was shut down on January 4, 2022, according
+to Maxar's archived GBDXtools SDK README. This provider keeps the old name but
+uses its replacement.
 
-The real, current, live replacement -- confirmed directly against
-Maxar's own developer documentation -- is the **Discovery API**, a
-genuine STAC-compliant search API:
+The replacement, described in Maxar's developer documentation, is the
+**Discovery API**, a STAC-compliant search API:
 
     https://api.maxar.com/discovery/v1/search
 
-One more real, current detail worth knowing: Maxar has corporately
+One more current detail worth knowing: Maxar has corporately
 rebranded to **Vantor** (developers.maxar.com now canonically redirects
 to developers.vantor.com, and the account/admin portals are under
 vantor.com), though the live API domain itself is still
 ``api.maxar.com`` at the time of this writing -- ``PROVIDER_ID`` is
 kept as ``maxar_gbdx`` for backward compatibility with existing user
-configs, but ``DISPLAY_NAME``/``DESCRIPTION`` reflect the real current
+configs, but ``DISPLAY_NAME``/``DESCRIPTION`` reflect the current
 product.
 
-Real, confirmed auth: Discovery API requires "a valid bearer token"
-(Maxar's own API reference, verbatim) -- a real API key/token issued
+Authentication: Discovery API requires "a valid bearer token"
+(Maxar's own API reference, verbatim) -- an API key/token issued
 via the Vantor/Maxar account portal, supplied directly as
 ``Authorization: Bearer {token}``. There is no username+password
 token-exchange flow for pygeofetch to implement here; the token itself

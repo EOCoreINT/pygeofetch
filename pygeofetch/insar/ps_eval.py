@@ -80,7 +80,9 @@ def compare_velocity_maps(
     residual_new: Optional[np.ndarray] = None,
     window: int = 7,
 ) -> Tuple[Dict[str, Any], np.ndarray]:
-    """Did the extra pixels add useful velocities, or noise? No ground truth, so three honest checks.
+    """Did the extra pixels add useful velocities, or noise?
+
+    Without ground truth, three checks help.
 
     1. Coverage: pixels gained / lost against the baseline map.
     2. Unchanged where it should be: on pixels both maps have, the velocities should agree.
@@ -90,6 +92,13 @@ def compare_velocity_maps(
        inversion residual if given.
 
     Returns ``(summary, gained_mask)``.
+
+    Args:
+        base: Baseline velocity map; NaN where there is no value.
+        new: Velocity map with the extra pixels, same shape.
+        residual_base: Inversion residual of the baseline map. Optional.
+        residual_new: Inversion residual of the new map. Optional.
+        window: Width of the neighbourhood, pixels.
     """
     base, new = np.asarray(base, float), np.asarray(new, float)
     fb, fn = np.isfinite(base), np.isfinite(new)

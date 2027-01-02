@@ -2,7 +2,7 @@
 SpectralIndex — 232+ indices via spyndex, with numpy fallback for 23 built-in ones.
 
 Install spyndex for the full catalogue: pip install "pygeofetch[processor]"
-Without spyndex, the 23 built-in indices (NDVI, EVI, NDWI, plus 6 real geology/mineral-exploration indices from Geopera, etc.) still work.
+Without spyndex, the 23 built-in indices (NDVI, EVI, NDWI, plus 6 geology/mineral-exploration indices from Geopera, etc.) still work.
 """
 
 from __future__ import annotations
@@ -217,14 +217,9 @@ class SpectralIndex:
         """
         Return list of all available index names.
 
-        Real, verified fix: previously returned *either* spyndex's index
-        list *or* `_BUILTIN`'s, never both -- meaning that with spyndex
-        installed, the 6 real geology indices (FOX, AKP, ALT, FEI, GOS,
-        AMP) were invisible here even though `compute()` can still run
-        them (spyndex genuinely has none of Geopera's 19 geology indices,
-        confirmed directly against spyndex's real 280-index catalogue).
-        Now returns the real union, so nothing computable is hidden from
-        discovery.
+        Returns the union of spyndex's index list and the built-in ones, because
+        spyndex does not include the 6 geology indices (FOX, AKP, ALT, FEI, GOS,
+        AMP) that `compute()` can run.
         """
         sx = self._get_spyndex()
         names = set(_BUILTIN.keys())
@@ -233,7 +228,7 @@ class SpectralIndex:
         return sorted(names)
 
     def info(self, index: str) -> Optional[Dict]:
-        """Return metadata for an index (spyndex indices, plus real,
+        """Return metadata for an index (spyndex indices, plus
         specific metadata for the built-in geology indices below)."""
         sx = self._get_spyndex()
         if sx and index in sx.indices:

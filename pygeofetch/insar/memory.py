@@ -39,7 +39,11 @@ def available_gb() -> Optional[float]:
 
 
 def image_bytes(path: Union[str, Path]) -> Optional[int]:
-    """Size of the image as complex64, from its header (None if it cannot be opened)."""
+    """Size of the image as complex64, from its header (None if it cannot be opened).
+
+    Args:
+        path: Raster file.
+    """
     try:
         import rasterio
 
@@ -52,6 +56,13 @@ def image_bytes(path: Union[str, Path]) -> Optional[int]:
 def estimate_peak_gb(
     reference: Union[str, Path], secondary: Union[str, Path], chunked: bool
 ) -> Optional[float]:
+    """Estimated peak memory of one pair, GB.
+
+    Args:
+        reference: Reference SLC.
+        secondary: Secondary SLC.
+        chunked: True when the pair is processed in chunks.
+    """
     sizes = [s for s in (image_bytes(reference), image_bytes(secondary)) if s]
     if not sizes:
         return None
@@ -67,6 +78,11 @@ def check_memory(
 
     Returns (estimated_peak_gb, available_gb). Raises MemoryError in "raise" mode when the estimate exceeds what is
     available, with the numbers and what to do about it.
+
+    Args:
+        reference: Reference SLC.
+        secondary: Secondary SLC.
+        chunked: True when the pair is processed in chunks.
     """
     if mode == "off":
         return None, None

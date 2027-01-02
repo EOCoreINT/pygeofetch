@@ -1,12 +1,9 @@
 """
-stream_options.py — real pydantic v2 configuration models for the
+stream_options.py — pydantic v2 configuration models for the
 stac_compute and chunked-processing modules.
 
-Uses pydantic v2 natively (model_config = ConfigDict(...), field
-validators via @field_validator) -- not the deprecated v1-style
-class-based Config this project has elsewhere flagged as a real,
-pending deprecation warning to fix. New code should not repeat that
-same real issue.
+Uses pydantic v2 natively (model_config = ConfigDict(...), field validators via
+@field_validator), not the deprecated v1-style class-based Config.
 """
 
 from __future__ import annotations
@@ -18,7 +15,7 @@ from pydantic import BaseModel, ConfigDict, Field, field_validator, model_valida
 
 class StreamOptions(BaseModel):
     """
-    Real configuration for a remote, windowed COG read
+    Configuration for a remote, windowed COG read
     (`stac_compute.cog_streamer`).
     """
 
@@ -58,7 +55,7 @@ class StreamOptions(BaseModel):
 
 class ChunkConfig(BaseModel):
     """
-    Real configuration for tiled raster processing
+    Configuration for tiled raster processing
     (`core.chunked_processor.ChunkedProcessor`).
     """
 
@@ -105,7 +102,7 @@ class ChunkConfig(BaseModel):
 
 
 class GeoParquetExportOptions(BaseModel):
-    """Real configuration for GeoParquet export (`core.data_formats.geoparquet_io`)."""
+    """Configuration for GeoParquet export (`core.data_formats.geoparquet_io`)."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 
@@ -120,7 +117,7 @@ class GeoParquetExportOptions(BaseModel):
 
 
 class ZarrExportOptions(BaseModel):
-    """Real configuration for Zarr export (`core.data_formats.zarr_io`)."""
+    """Configuration for Zarr export (`core.data_formats.zarr_io`)."""
 
     model_config = ConfigDict(frozen=True, extra="forbid")
 

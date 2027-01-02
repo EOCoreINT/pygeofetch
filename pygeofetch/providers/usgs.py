@@ -111,25 +111,21 @@ class USGSProvider(AbstractBaseProvider):
         Authenticate with the USGS M2M API using the login-token endpoint.
 
         IMPORTANT: USGS deprecated the password-based `/login` endpoint on
-        February 26, 2025 (confirmed via the official USGS M2M Application
-        Token Documentation and multiple downstream project breakages —
-        landsatxplore, rslearn, and others all required this same fix).
-        Authentication now REQUIRES an M2M Application Token, not your ERS
-        account password. The token replaces the password — USGS's own
-        real documentation states the token authenticates "instead of
-        your ERS password," not in addition to it.
+        February 26, 2025 (see the USGS M2M Application Token Documentation).
+        Authentication now REQUIRES an M2M Application Token, which replaces
+        your ERS account password.
 
-        Two real, separate steps are needed, in order — a real, common
+        Two separate steps are needed, in order — a common
         point of confusion, since skipping step 1 means step 2's token
         won't actually work even though it was generated successfully:
 
-        1. Request real M2M API access for your account (a one-time
-           approval, confirmed to take "a couple of days" for real
+        1. Request M2M API access for your account (a one-time
+           approval, confirmed to take "a couple of days" for
            accounts) at:
                https://ers.cr.usgs.gov/profile/access
            Log in, click "Request Access," select "MACHINE" as the
            access type, and fill out the short data-use survey.
-        2. Once approved, generate a real Application Token:
+        2. Once approved, generate an Application Token:
              a. Sign in at https://ers.cr.usgs.gov
              b. Go to your profile -> "Application Token"
              c. Click "Generate Application Token"

@@ -1,15 +1,15 @@
 """
-geoparquet_io.py — real, GeoParquet 1.0-compliant export for
+geoparquet_io.py — GeoParquet 1.0-compliant export for
 pygeofetch's search results, vectorized features, and point-based
 InSAR time series.
 
-Deliberately uses geopandas' own real `to_parquet()`/`read_parquet()`
+Deliberately uses geopandas' own `to_parquet()`/`read_parquet()`
 (backed by pyarrow) rather than hand-rolling Parquet's `geo` metadata
 key -- modern geopandas (>=0.11) already writes spec-compliant
 GeoParquet 1.0 (WKB geometry encoding, PROJJSON CRS, correct bbox
 metadata) correctly. Reimplementing that by hand would be solving an
-already-solved problem, and more likely to introduce a real spec
-compliance bug than to improve on a mature, widely-used real writer.
+already-solved problem, and more likely to introduce a spec
+compliance bug than to improve on a mature, widely-used writer.
 """
 
 from __future__ import annotations
@@ -52,29 +52,29 @@ def satellite_data_to_geoparquet(
     partition_by: str | None = None,
 ) -> Path:
     """
-    Real GeoParquet export of federated search results.
+    GeoParquet export of federated search results.
 
     Args:
-        results:      A list of real SatelliteData objects (from
+        results:      A list of SatelliteData objects (from
                       `client.search(...)`).
         output:       Output `.parquet` path, or a directory if
                       `partition_by` is set.
-        partition_by: A real SatelliteData attribute name (e.g.
-                      `"provider"`, `"satellite"`) to write real,
+        partition_by: A SatelliteData attribute name (e.g.
+                      `"provider"`, `"satellite"`) to write
                       separate Hive-style partitioned Parquet files
                       under `output/`, rather than one flat file --
                       useful for large, multi-provider result sets
                       queried later by a single partition without
-                      reading the whole real dataset.
+                      reading the whole dataset.
 
     Returns:
-        The real output path (the file, or the partition directory).
+        The output path (the file, or the partition directory).
 
     Raises:
         MissingDependencyError: if pyarrow or geopandas aren't
-        installed -- a clear, actionable message naming the real,
+        installed -- a clear, actionable message naming the
         specific extra to install, not a bare ImportError.
-        ValueError: if `results` is empty, or a scene has no real
+        ValueError: if `results` is empty, or a scene has no
         `bbox`/`geometry` to build a geometry column from.
     """
     _require_pyarrow()
@@ -144,11 +144,14 @@ def satellite_data_to_geoparquet(
 
 def vector_to_geoparquet(input_vector: str | Path, output: str | Path) -> Path:
     """
-    Real, general GeoParquet export for any vector file GeoPandas can
+    General GeoParquet export for any vector file GeoPandas can
     read (GeoJSON, Shapefile, GeoPackage) -- e.g. output from
     `client.post.vectorize()`, `overlay()`, or `dissolve()`, when a
     GeoParquet copy is wanted for large-scale downstream analytics
-    rather than GeoJSON's real, comparatively heavy text encoding.
+    rather than GeoJSON's comparatively heavy text encoding.
+
+    Args:
+        input_vector: Vector file to convert.
     """
     _require_pyarrow()
     gpd = _require_geopandas_for_parquet()
@@ -168,24 +171,23 @@ def points_to_geoparquet(
     crs: str = "EPSG:4326",
 ) -> Path:
     """
-    Real GeoParquet export for point-based data -- built specifically
-    for large Persistent Scatterer point sets or per-pixel InSAR time
-    series, where millions of real points make GeoJSON genuinely
-    impractical (both to write and to later read back).
+    GeoParquet export for point data, such as large Persistent Scatterer sets or
+    per-pixel InSAR time series, where millions of points make GeoJSON too slow
+    to write and read back.
 
     Args:
-        points:     Real (x, y) or (lon, lat) coordinate pairs, one
-                    per point, in `crs`'s real units.
-        attributes: Real column name -> list of per-point values,
+        points: (x, y) or (lon, lat) coordinate pairs, one per point, in `crs`'s
+                    units.
+        attributes: Column name -> list of per-point values,
                     e.g. {"velocity_mm_yr": [...], "coherence": [...]}.
-                    Every list must have the same real length as
+                    Every list must have the same length as
                     `points`.
         output:     Output `.parquet` path.
-        crs:        Real CRS the coordinates are in.
+        crs:        CRS the coordinates are in.
 
     Raises:
-        ValueError: if any attribute list's real length doesn't match
-        `len(points)` -- a real, common, easy mistake to make when
+        ValueError: if any attribute list's length doesn't match
+        `len(points)` -- a common, easy mistake to make when
         building this from separate numpy arrays.
     """
     _require_pyarrow()
@@ -211,6 +213,10 @@ def points_to_geoparquet(
 
 
 def read_geoparquet(path: str | Path) -> Any:
-    """Real, thin read wrapper -- returns a real GeoDataFrame."""
+    """Read a GeoParquet file and return a GeoDataFrame.
+
+    Args:
+        path: GeoParquet file to read.
+    """
     gpd = _require_geopandas_for_parquet()
     return gpd.read_parquet(path)

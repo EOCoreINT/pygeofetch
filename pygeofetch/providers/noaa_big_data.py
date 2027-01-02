@@ -1,12 +1,11 @@
 """
 NOAA Big Data provider for PyGeoFetch.
 
-GOES-16/17/18 imagery on AWS Open Data -- real, public, unsigned S3
+GOES-16/17/18 imagery on AWS Open Data -- public, unsigned S3
 buckets, no account or API key needed.
 
-Real, verified structure (confirmed against AWS's own
-awslabs/open-data-docs and the registry.opendata.aws listing for
-noaa-goes16/17/18):
+Structure (see AWS's awslabs/open-data-docs and the registry.opendata.aws
+listing for noaa-goes16/17/18):
 
 - Buckets: noaa-goes16, noaa-goes17, noaa-goes18 (us-east-1), fully
   public, listable and downloadable with UNSIGNED (anonymous) requests.
@@ -17,13 +16,8 @@ noaa-goes16/17/18):
   https://<bucket>.s3.amazonaws.com/<key> -- no signing needed for
   reads either.
 
-REAL BUG FIXED: the previous implementation invented a fictional
-"/search" REST endpoint on the bucket's own hostname (which is a plain
-S3 bucket, not a search API) and never populated any downloadable
-asset -- so download() always failed with "No assets downloaded". GOES
-data isn't discoverable via a search API at all; it's discoverable by
-listing real S3 keys under a real date/hour prefix, which is what this
-rewrite actually does.
+GOES data has no search API. Scenes are found by listing S3 keys under a
+date/hour prefix, which is what this provider does.
 """
 
 from __future__ import annotations
@@ -129,8 +123,11 @@ class NoaaBigDataProvider(AbstractBaseProvider):
 
     def search(self, query: SearchQuery) -> list[SatelliteData]:
         """
-        List real objects from the real, public GOES S3 bucket for the
+        List objects from the public GOES S3 bucket for the
         requested date range -- there is no search API to call.
+
+        Args:
+            query: What to search for.
         """
         try:
             import boto3
@@ -229,10 +226,15 @@ class NoaaBigDataProvider(AbstractBaseProvider):
         self, data: SatelliteData, destination: Path, options: DownloadOptions
     ) -> DownloadResult:
         """
-        Download the real object over plain HTTPS -- these public
+        Download the object over plain HTTPS -- these public
         buckets need no request signing for GET either, so this is a
-        normal streaming download once given a real href (which
+        normal streaming download once given a href (which
         search() now actually provides).
+
+        Args:
+            data: Scene to download, from :meth:`search`.
+            destination: Folder for the file.
+            options: Download settings.
         """
         import httpx
 

@@ -1,12 +1,12 @@
 """
-Real, persistent state tracking for turning pygeofetch's InSAR pipeline
+Persistent state tracking for turning pygeofetch's InSAR pipeline
 from a batch tool into a continuous monitoring system — Feature 4 from
 the InSAR innovations spec.
 
-Backed by real SQLite (not a hand-rolled JSON-with-file-locking
+Backed by SQLite (not a hand-rolled JSON-with-file-locking
 scheme), specifically so concurrent access (a scheduled cron run
 starting while a previous run is still finishing) fails safely via
-SQLite's own real transaction semantics rather than a corrupted
+SQLite's own transaction semantics rather than a corrupted
 partial JSON write.
 """
 
@@ -49,16 +49,14 @@ CREATE TABLE IF NOT EXISTS run_log (
 
 def network_topology_hash(dates: List[str], pairs: List[tuple]) -> str:
     """
-    Real, deterministic hash of a real SBAS network's structure — used
+    Deterministic hash of an SBAS network's structure — used
     to detect whether the network actually changed between runs
     (rather than assuming it did every time), so an idempotent
     incremental run can skip re-inverting a network that's identical
     to what was already solved.
 
-    Deterministic: sorts dates and pairs before hashing, so the same
-    real network always hashes identically regardless of the order it
-    was constructed or iterated in — verified directly in this
-    module's own tests, not assumed.
+    Deterministic: sorts dates and pairs before hashing, so the same network
+    always gives the same hash, whatever order it was built or iterated in.
     """
     canonical = json.dumps(
         {"dates": sorted(dates), "pairs": sorted(tuple(sorted(p)) for p in pairs)},
@@ -69,7 +67,7 @@ def network_topology_hash(dates: List[str], pairs: List[tuple]) -> str:
 
 @dataclass
 class RunSummary:
-    """Real outcome of one real monitoring run, written to run_log."""
+    """Outcome of one monitoring run, written to run_log."""
 
     status: str  # "success", "no_new_scenes", "failed"
     n_new_scenes: int = 0
@@ -78,20 +76,18 @@ class RunSummary:
 
 class ProjectState:
     """
-    Real, persistent state for one InSAR monitoring project, backed by
-    a real SQLite database file.
+    Persistent state for one InSAR monitoring project, backed by
+    a SQLite database file.
 
-    Tracks exactly what the spec asks for: processed_dates,
-    last_successful_run, network_topology_hash, reference_pixel_coords,
-    and last_download_timestamp — plus a real run_log for auditability
-    (so "did last night's cron run actually succeed" has a real,
-    persistent answer, not just an assumption).
+    Tracks processed_dates, last_successful_run, network_topology_hash,
+    reference_pixel_coords and last_download_timestamp, plus a run_log that
+    answers "did last night's run succeed?".
 
     Example::
 
         state = ProjectState(Path("./mining_site_a/state.db"))
         new_since = state.last_download_timestamp
-        # ... real search for scenes newer than new_since ...
+        # ... search for scenes newer than new_since ...
         state.mark_dates_processed(["2024-03-01", "2024-03-13"])
         state.set_reference_pixel(120, 340)
         state.record_run(RunSummary(status="success", n_new_scenes=2))
@@ -130,7 +126,12 @@ class ProjectState:
     def mark_dates_processed(
         self, dates: List[str], scene_ids: Optional[List[Optional[str]]] = None
     ):
-        """Real, idempotent insert -- re-marking an already-processed date is a no-op, not an error."""
+        """Idempotent insert: re-marking an already-processed date is a no-op, not an error.
+
+        Args:
+            dates: Acquisition dates, ``YYYY-MM-DD``.
+            scene_ids: Scene id of each date, in the same order. Optional.
+        """
         now = datetime.now(timezone.utc).isoformat()
         scene_ids = scene_ids or [None] * len(dates)
         with self._connect() as conn:
@@ -147,6 +148,11 @@ class ProjectState:
         return [r[0] for r in rows]
 
     def is_date_processed(self, date: str) -> bool:
+        """True if the date has been marked as processed.
+
+        Args:
+            date: Acquisition date, ``YYYY-MM-DD``.
+        """
         with self._connect() as conn:
             row = conn.execute(
                 "SELECT 1 FROM processed_dates WHERE date = ?", (date,)
@@ -175,6 +181,11 @@ class ProjectState:
         return self._get_meta("last_download_timestamp")
 
     def set_last_download_timestamp(self, ts: str):
+        """Store the time of the last download.
+
+        Args:
+            ts: Time stamp as text.
+        """
         self._set_meta("last_download_timestamp", ts)
 
     @property
@@ -186,6 +197,11 @@ class ProjectState:
         return self._get_meta("network_topology_hash")
 
     def set_network_topology_hash(self, h: str):
+        """Store the hash that identifies the current interferogram network.
+
+        Args:
+            h: Hash as text.
+        """
         self._set_meta("network_topology_hash", h)
 
     @property
@@ -198,20 +214,29 @@ class ProjectState:
 
     def set_reference_pixel(self, row: int, col: int):
         """
-        Real, deliberate persistence of the reference pixel across
-        runs. This matters for real correctness, not just convenience:
+        Deliberate persistence of the reference pixel across
+        runs. This matters for correctness, not just convenience:
         SBASTimeSeries.invert()'s own docstring is explicit that
         automatic reference-pixel selection can pick a different point
         each run if the coherence pattern shifts slightly, and a
-        genuinely continuous time series needs the SAME reference
+        continuous time series needs the SAME reference
         point held fixed across every incremental run, or displacement
         values from different runs aren't comparable to each other.
+
+        Args:
+            row: Row of the reference pixel.
+            col: Column of the reference pixel.
         """
         self._set_meta("reference_pixel_coords", json.dumps([row, col]))
 
     # ── run log ──────────────────────────────────────────────────────
 
     def record_run(self, summary: RunSummary):
+        """Add one run to the run log.
+
+        Args:
+            summary: Status, number of new scenes and detail of the run.
+        """
         now = datetime.now(timezone.utc).isoformat()
         with self._connect() as conn:
             conn.execute(
@@ -227,6 +252,11 @@ class ProjectState:
                 )
 
     def run_history(self, limit: int = 20) -> List[dict]:
+        """The most recent runs in the run log.
+
+        Args:
+            limit: Maximum number of runs returned.
+        """
         with self._connect() as conn:
             rows = conn.execute(
                 "SELECT run_id, started_at, finished_at, status, n_new_scenes, detail "

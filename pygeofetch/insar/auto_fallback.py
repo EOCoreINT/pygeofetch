@@ -1,41 +1,33 @@
 """
-The "honest fallback" multi-modal deformation router.
+The multi-modal deformation router.
 
-`run_multi_modal_deformation()` wraps two already-verified,
-already-tested real capabilities --
+`run_multi_modal_deformation()` wraps two functions --
 `pygeofetch.optical.offset_tracking.compute_pixel_offsets` and
-`fuse_insar_optical` -- with real, threshold-gated decision logic, so
+`fuse_insar_optical` -- with threshold-gated decision logic, so
 a caller doesn't have to manually run InSAR, notice it failed, and
 separately run optical themselves.
 
-This module deliberately does NOT reimplement fusion. Its real,
+This module deliberately does NOT reimplement fusion. Its
 distinct value is the *decision* of whether optical processing is
-even worth running at all: if InSAR's own real quality metrics already
-clear the bar, this skips the optical chain entirely (a genuine
+even worth running at all: if InSAR's own quality metrics already
+clear the bar, this skips the optical chain entirely (a
 compute/bandwidth saving over always running both), rather than
 fusing unconditionally the way
 `pygeofetch.multisensor.insar_optical_displacement_pipeline` does.
 
-Real, honest design principle stated explicitly, matching this
-project's own established priority: **report a confident failure, not
-confident garbage**. When InSAR's real reliable-pixel fraction and
-mean coherence both collapse (a real, physical consequence of phase
-gradients exceeding the interferometric limit -- not a bug), this
-router does not paper over that with a single blended number. It
-reports the real InSAR result AS-IS (including its real, honest
-near-zero coverage), and separately reports what optical offset
-tracking found, with a real, explicit source mask showing which
-technique produced which pixel.
+Design principle: **report a clear failure, not a misleading number**. When
+InSAR's reliable-pixel fraction and mean coherence both collapse (a physical
+consequence of phase gradients exceeding the interferometric limit, not a bug),
+this router does not hide that behind a single blended value. It reports the
+InSAR result AS-IS (including its near-zero coverage), and separately reports
+what optical offset tracking found, with a source mask showing which technique
+produced which pixel.
 
-Real, important naming note to avoid confusing this with the existing
-`fuse_insar_optical`'s own output: that function's
-`reliability_source` uses 2=InSAR-dominant, 1=transition,
-0=optical-dominant (a continuous coherence-weighted blend). This
-router's own `processing_source_mask` uses **0=Optical Fallback,
-1=InSAR Valid, 2=Blended** -- a deliberately different, coarser,
-threshold-based classification matching this exact prompt's own
-requested contract. The two are not interchangeable; do not assume one
-function's mask means the same thing as the other's.
+Note on the masks: `fuse_insar_optical`'s `reliability_source` uses
+2=InSAR-dominant, 1=transition, 0=optical-dominant (a continuous
+coherence-weighted blend). This router's `processing_source_mask` uses
+**0=Optical Fallback, 1=InSAR Valid, 2=Blended**, a coarser classification by
+thresholds. The two are not interchangeable.
 """
 
 from __future__ import annotations
@@ -57,7 +49,7 @@ SOURCE_BLENDED = 2
 
 @dataclass
 class MultiModalResult:
-    """Real, unified output of `run_multi_modal_deformation()`."""
+    """Output of `run_multi_modal_deformation()`."""
 
     success: bool
     insar_reliable_fraction: float
@@ -123,38 +115,37 @@ def run_multi_modal_deformation(
     snr_threshold: float = 3.0,
 ) -> MultiModalResult:
     """
-    Real, threshold-gated multi-modal deformation router.
+    Threshold-gated multi-modal deformation router.
 
-    Runs no new InSAR processing itself -- takes an already-computed
-    real `velocity` raster (e.g. `TimeSeriesResult.velocity`) and the
-    real `pairs` list used to build it, evaluates real, honest quality
-    metrics, and only triggers real optical offset tracking if InSAR's
-    own real coverage or coherence falls below the given thresholds.
+    Runs no new InSAR processing itself: takes an already-computed `velocity`
+    raster (e.g. `TimeSeriesResult.velocity`) and the `pairs` list used to build
+    it, evaluates quality metrics, and only triggers optical offset tracking if
+    InSAR's own coverage or coherence falls below the given thresholds.
 
     Parameters
     ----------
     velocity : np.ndarray
-        Real InSAR velocity raster.
+        InSAR velocity raster.
     pairs : list
-        Real interferogram pairs (each with a real `.coherence`
+        Interferogram pairs (each with a `.coherence`
         array) used to build `velocity`.
     optical_reference_path, optical_secondary_path : str or Path, optional
-        Real, raw optical rasters for the fallback. Required only if
-        the real InSAR metrics actually fall below threshold --
+        Raw optical rasters for the fallback. Required only if
+        the InSAR metrics actually fall below threshold --
         deliberately not required otherwise, since the whole point of
         this router is to avoid needless optical processing when
         InSAR is already good enough.
     reference_transform : Affine, optional
-        The optical reference raster's real transform (needed to
+        The optical reference raster's transform (needed to
         regrid optical's sparse offset grid onto the InSAR grid -- same
-        real approach as
+        approach as
         `pygeofetch.multisensor.insar_optical_fusion._build_offset_grid_transform`).
         Required if optical fallback triggers.
     insar_transform, insar_crs : optional
-        The real InSAR grid's transform/CRS, for reprojecting optical
+        The InSAR grid's transform/CRS, for reprojecting optical
         onto it. Required if optical fallback triggers.
     reliable_fraction_threshold, mean_coherence_threshold : float
-        Real thresholds. If InSAR's own computed reliable_fraction OR
+        Thresholds. If InSAR's own computed reliable_fraction OR
         mean_coherence falls below its threshold, optical fallback
         triggers -- an OR, not an AND, matching this being a
         conservative "trust InSAR only when it's unambiguously good"
@@ -177,7 +168,7 @@ def run_multi_modal_deformation(
     Raises
     ------
     ValueError
-        If quality falls below threshold but the real optical inputs
+        If quality falls below threshold but the optical inputs
         needed for fallback weren't supplied.
     """
     import numpy as np

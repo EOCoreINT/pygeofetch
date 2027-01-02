@@ -61,7 +61,10 @@ class DataValidator:
           - no NaN or Inf values
           - not all-zero (a common signature of a failed/empty read)
           - dynamic range isn't degenerate (near-constant amplitude
-            usually means corrupted or placeholder data, not a real SLC)
+            usually means corrupted or placeholder data, not an SLC)
+
+        Args:
+            name: Name used in the messages.
         """
         np = _require_numpy()
         errors: List[str] = []
@@ -129,10 +132,14 @@ class DataValidator:
     @staticmethod
     def validate_coherence(data: Any, name: str = "coherence") -> ValidationResult:
         """
-        Sanity-check a coherence map. Real coherence is bounded [0, 1]
+        Sanity-check a coherence map. Coherence is bounded [0, 1]
         by definition (Touzi et al. 1999) — any value outside that
         range means an upstream computation error, not a legitimate
         edge case to silently clip and ignore.
+
+        Args:
+            data: Coherence map.
+            name: Name used in the messages.
         """
         np = _require_numpy()
         errors: List[str] = []
@@ -264,24 +271,19 @@ class DataValidator:
         coherence_threshold: float = 0.3,
     ) -> "PairClassification":
         """
-        Classify SBAS pairs into good/bridge/excluded, using real graph
+        Classify SBAS pairs into good/bridge/excluded, using graph
         theory rather than a heuristic.
 
-        A "bridge" here is the standard graph-theoretic definition: an
-        edge whose removal increases the number of connected components.
-        A low-coherence pair that is ALSO a bridge is topologically
-        necessary — removing it would fracture the network into
-        disconnected islands, the exact failure mode this project has
-        directly hit and diagnosed before (a real network reported as
-        "58/64 dates connected" by its own coherence-based selection
-        step fractured into 17 pieces the moment a handful of
-        low-quality pairs were removed naively). A low-coherence pair
-        that is NOT a bridge is safe to drop outright — other paths
-        already connect its endpoints.
+        A "bridge" here is the standard graph-theoretic definition: an edge
+        whose removal increases the number of connected components. A
+        low-coherence pair that is ALSO a bridge is topologically necessary:
+        removing it would break the network into disconnected islands. A
+        low-coherence pair that is NOT a bridge is safe to drop, because other
+        paths already connect its endpoints.
 
         Args:
             pairs: Sequence of pair objects with .reference_date,
-                  .secondary_date, and .coherence (a real coherence
+                  .secondary_date, and .coherence (a coherence
                   array — its spatial mean is used as this pair's
                   scalar quality summary).
             dates: All acquisition dates expected in the network.
@@ -289,7 +291,7 @@ class DataValidator:
                   are always "good", regardless of bridge status.
 
         Returns:
-            PairClassification with three real, disjoint lists:
+            PairClassification with three disjoint lists:
             good_pairs, bridge_pairs, excluded_pairs. Every input pair
             appears in exactly one of the three.
         """
@@ -316,7 +318,7 @@ class DataValidator:
         all_edges = [pair_dates(p) for p in pairs]
 
         def is_connected(edges):
-            """Real union-find connectivity check over the given edge list."""
+            """Union-find connectivity check over the given edge list."""
             parent = {d: d for d in date_set}
 
             def find(x):
@@ -359,8 +361,8 @@ class DataValidator:
 @dataclass
 class PairClassification:
     """
-    Real output of DataValidator.classify_pairs() — every input pair
-    appears in exactly one list. bridge_pairs are real, measured
+    Output of DataValidator.classify_pairs() — every input pair
+    appears in exactly one list. bridge_pairs are measured
     low-coherence pairs kept only because removing them would
     disconnect the network (see classify_pairs' own docstring for the
     exact graph-theoretic definition used).

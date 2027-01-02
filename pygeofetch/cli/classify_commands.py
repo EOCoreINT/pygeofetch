@@ -155,7 +155,7 @@ def train_cmd(
 @click.option("--output", "-o", default=None)
 # @clip_options
 def predict_cmd(inputs, model, output, bbox, geometry, geometry_crs):
-    """Apply a trained model to a real raster stack, producing a classification map.
+    """Apply a trained model to a raster stack, producing a classification map.
 
     Example: pygeofetch classify predict B02.tif B03.tif B04.tif B08.tif -m model.joblib
     """

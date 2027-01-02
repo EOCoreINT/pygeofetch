@@ -1,28 +1,22 @@
 """
-InSAR feasibility assessment -- checks whether a real, connected SBAS
-network is achievable for an AOI and date range, across every real
+InSAR feasibility assessment -- checks whether a connected SBAS
+network is achievable for an AOI and date range, across every
 track available, before committing to any download.
 
-This exists because of real, hard-won experience earlier in this
-project: determining whether Bu'ertai (China) or the Upper Silesian
-Coal Basin (Poland) had usable Sentinel-1 coverage took extensive
-manual investigation -- checking tracks, temporal gaps, burst-sync
-screening, and connected-component analysis by hand, across many
-separate steps. This module automates that same real process into one
-call, so the next AOI doesn't need the same manual investigation
-redone from scratch.
+It replaces the manual work of checking tracks, temporal gaps, burst
+synchronization and connected components one by one.
 
-Two real tiers, deliberately kept separate:
+Two tiers, deliberately kept separate:
 
-  Tier 1 (cheap): groups all real candidate scenes by track, and for
-  each one, computes the real largest-connected-component size from
+  Tier 1 (cheap): groups all candidate scenes by track, and for
+  each one, computes the largest-connected-component size from
   dates alone -- no additional network calls beyond the initial
-  search. Fast enough to run across every real track at once.
+  search. Fast enough to run across every track at once.
 
-  Tier 2 (expensive, opt-in): runs the real, full PreflightGate
-  checks (which do real, live burst-sync screening via annotation XML
-  fetches) against the single best real candidate track from Tier 1.
-  Not run automatically, since it costs real network calls per
+  Tier 2 (expensive, opt-in): runs the full PreflightGate
+  checks (which do live burst-sync screening via annotation XML
+  fetches) against the single best candidate track from Tier 1.
+  Not run automatically, since it costs network calls per
   candidate pair.
 """
 
@@ -40,20 +34,14 @@ logger = logging.getLogger(__name__)
 @dataclass
 class TrackFeasibility:
     """
-    Real, per-track connectivity assessment from dates alone.
+    Per-track connectivity assessment from dates alone.
 
-    This is deliberately a Tier-1, temporal-baseline-only estimate --
-    confirmed directly against generate_candidate_pairs()'s own real
-    docstring, it is explicitly a pre-filter meant to run before real
-    burst-sync screening and coherence-based pair selection. That
-    means this number is a real, honest UPPER BOUND, not a final
-    answer: the real Bu'ertai case earlier in this project found a
-    Tier-1 estimate of 12/15 connected dates, but the real, full
-    pipeline (after real orbit-based baselines and measured coherence
-    were also applied) found only 8. Never treat a "strong" Tier-1
-    verdict alone as confirmation InSAR will actually work -- it means
-    "not obviously doomed by the calendar alone," which is a real,
-    useful, but limited signal.
+    This is a Tier-1 estimate from the temporal baselines only. It runs
+    before burst-sync screening and coherence-based pair selection, so the
+    number is an UPPER BOUND, not a final answer: once orbit baselines and
+    measured coherence are applied, fewer dates may stay connected (12 of 15
+    became 8 in one case). A "strong" verdict means "not ruled out by the
+    calendar", not that InSAR will work.
     """
 
     track: Any
@@ -67,7 +55,7 @@ class TrackFeasibility:
 
     @property
     def verdict(self) -> str:
-        """A real, honest one-word summary of this track alone."""
+        """A one-word summary of this track alone."""
         if self.largest_component_fraction >= 0.8:
             return "strong"
         if self.largest_component_fraction >= 0.4:
@@ -77,7 +65,7 @@ class TrackFeasibility:
 
 @dataclass
 class FeasibilityReport:
-    """Real, complete feasibility assessment across every candidate track."""
+    """Feasibility assessment across every candidate track."""
 
     aoi_bbox: Any
     start_date: str
@@ -89,8 +77,7 @@ class FeasibilityReport:
     deep_check: Any | None = None
 
     def print_summary(self) -> None:
-        """Real, human-readable report -- the direct output of this
-        whole tool's purpose: an honest answer before any download."""
+        """Print a readable report: is InSAR worth trying here, before any download?"""
         print(
             f"InSAR feasibility for {self.aoi_bbox}, {self.start_date} to {self.end_date}"
         )
@@ -158,10 +145,15 @@ def analyze_track_dates(
     max_temporal_baseline_days: int = 72,
 ) -> TrackFeasibility:
     """
-    Real, standalone Tier-1 analysis for one track's real date list --
+    Standalone Tier-1 analysis for one track's date list --
     the core, independently testable logic. Takes plain date strings
-    so it can be tested against known, real historical cases without
+    so it can be tested against known, historical cases without
     needing a live search connection.
+
+    Args:
+        dates: Acquisition dates, ``YYYY-MM-DD``.
+        orbit_direction: Orbit direction, copied to the result.
+        max_temporal_baseline_days: Longest time between two dates of a pair, days.
     """
     dates_sorted = sorted(set(dates))
     dts = [datetime.fromisoformat(d) for d in dates_sorted]
@@ -198,26 +190,26 @@ def assess_insar_feasibility(
     deep_check: bool = False,
 ) -> FeasibilityReport:
     """
-    Real, complete InSAR feasibility assessment -- searches every real
+    Complete InSAR feasibility assessment -- searches every
     track available for this AOI and date range, computes Tier-1
-    connectivity for each, and returns an honest recommendation before
-    any real download happens.
+    connectivity for each, and returns a recommendation before
+    any download happens.
 
     Args:
-        client:      A real, authenticated PyGeoFetch instance.
-        aoi_bbox:    Real BoundingBox or (min_lon, min_lat, max_lon, max_lat).
-        start_date, end_date: Real ISO date strings.
-        satellites:  Real satellite filter, default ["Sentinel-1A", "Sentinel-1B"].
-        max_temporal_baseline_days: Real SBAS pair temporal limit.
-        max_results: Real search result cap -- set well above the
-                     expected real archive size to avoid needing the
+        client:      An authenticated PyGeoFetch instance.
+        aoi_bbox:    BoundingBox or (min_lon, min_lat, max_lon, max_lat).
+        start_date, end_date: ISO date strings.
+        satellites:  Satellite filter, default ["Sentinel-1A", "Sentinel-1B"].
+        max_temporal_baseline_days: SBAS pair temporal limit.
+        max_results: Search result cap -- set well above the
+                     expected archive size to avoid needing the
                      search's own truncation retry logic to kick in.
-        deep_check:  If True, additionally runs the real, full
-                     PreflightGate checks (real, live burst-sync
-                     screening) against the single best real candidate
-                     track. Costs real network calls; off by default.
+        deep_check:  If True, additionally runs the full
+                     PreflightGate checks (live burst-sync
+                     screening) against the single best candidate
+                     track. Costs network calls; off by default.
 
-    Returns a FeasibilityReport with a real, honest verdict:
+    Returns a FeasibilityReport with a verdict:
     "likely_viable", "partial_optical_fallback_expected", or
     "not_viable_no_usable_track".
     """

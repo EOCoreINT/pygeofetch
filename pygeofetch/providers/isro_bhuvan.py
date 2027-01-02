@@ -1,44 +1,34 @@
 """
 ISRO satellite data provider for PyGeoFetch.
 
-Full rewrite -- the previous implementation's
-``https://bhuvan-app1.nrsc.gov.in/api`` is a real ISRO/NRSC endpoint,
-but for the wrong service: it's the Bhuvan thematic/GIS API (district
-codes, boundary layers, map overlays), not a satellite imagery search
-or download API. Its own real landing page confirms this directly
-("Welcome to Bhuvan API... different themes and resources... District
-Codes").
+The Bhuvan API (``https://bhuvan-app1.nrsc.gov.in/api``) serves thematic GIS
+layers (district codes, boundary layers, map overlays), not satellite imagery,
+so it is not used here.
 
-The real, current, first-party system for searching and downloading
-ISRO/NRSC satellite imagery (ResourceSat, EOS-04/06, a Sentinel-1A
-mirror, NISAR) is a separate, newer portal called **Bhoonidhi**, which
-superseded the older NOEDA archive. Its full API specification is
-public (bhoonidhi.nrsc.gov.in/bhoonidhi-api/) and is used directly
-here -- real, confirmed endpoints, auth flow, and parameters, not
-inferred from a wrapper library.
+ISRO/NRSC satellite imagery (ResourceSat, EOS-04/06, a Sentinel-1A mirror,
+NISAR) is searched and downloaded through a separate portal called
+**Bhoonidhi**, which superseded the older NOEDA archive. Its public API
+specification (bhoonidhi.nrsc.gov.in/bhoonidhi-api/) is used directly here.
 
-Real, confirmed API surface:
+API:
 
 - Auth:     POST https://bhoonidhi-api.nrsc.gov.in/auth/token
             {"userId", "password", "grant_type": "password"} ->
             {"access_token", "token_type": "Bearer", "expires_in", "refresh_token"}
-            (a real JWT; used as ``Authorization: Bearer {access_token}``
+            (a JWT; used as ``Authorization: Bearer {access_token}``
             on every subsequent request)
 - Search:   GET/POST https://bhoonidhi-api.nrsc.gov.in/data/search
-            Real STAC-compliant params: collections, datetime (RFC3339
+            STAC-compliant params: collections, datetime (RFC3339
             interval), bbox or intersects (GeoJSON), filter (CQL2-JSON),
             limit (max 500).
 - Download: GET https://bhoonidhi-api.nrsc.gov.in/download?id=<id>&collection=<collection>
 
-Real, confirmed collections (a materially different, more current list
-than the previous version's ``["ResourceSat-2", "ResourceSat-2A",
-"Cartosat-2", "Oceansat-2"]`` -- Cartosat-2 and Oceansat-2 aren't real
-Bhoonidhi collections at all; they've been superseded by EOS-04/EOS-06):
-ResourceSat-2/2A (AWIFS, LISS3, LISS4), EOS-04 SAR products, EOS-06
-OCM/SCAT products, a real Sentinel-1A mirror, CartoSat-1 DEM, and NISAR.
+Collections: ResourceSat-2/2A (AWIFS, LISS3, LISS4), EOS-04 SAR products, EOS-06
+OCM/SCAT products, a Sentinel-1A mirror, CartoSat-1 DEM, and NISAR. Cartosat-2
+and Oceansat-2 are not Bhoonidhi collections; EOS-04 and EOS-06 have superseded
+them.
 
-Real, confirmed rate limits, worth knowing rather than discovering via
-429s: 20 auth requests/hour/IP, 3 search requests/second/IP, 3
+Rate limits: 20 auth requests/hour/IP, 3 search requests/second/IP, 3
 concurrent downloads/user/IP.
 """
 

@@ -1,13 +1,13 @@
 """
-Common, real, standard SAR processing pipelines for pygeofetch.
+Common, standard SAR processing pipelines for pygeofetch.
 
-These orchestrate the existing, already-implemented atomic operations
+These orchestrate the existing operations
 on pygeofetch.sar.SARProcessor (despeckle, calibrate, flood_map,
-coherence) into five real, widely-used end-to-end workflows, rather
-than leaving callers to remember and correctly order the real
+coherence) into five widely-used end-to-end workflows, rather
+than leaving callers to remember and correctly order the
 prerequisite steps each analysis actually needs (e.g. flood mapping on
 raw, uncalibrated, non-despeckled DN values gives poor, unreliable
-results -- a real, common mistake this module's pipelines prevent by
+results -- a common mistake this module's pipelines prevent by
 construction).
 
 Each pipeline takes a SARProcessor instance (`pygeofetch.sar.SARProcessor`,
@@ -35,9 +35,8 @@ logger = logging.getLogger("pygeofetch.sar.pipelines")
 
 @dataclass
 class PipelineResult:
-    """Real, aggregated outcome of a multi-stage pipeline -- every real
-    stage's own result is kept (not just the final one), so a caller
-    can see exactly which step produced what, or which step failed."""
+    """Outcome of a multi-stage pipeline. Every stage's own result is kept, not just the
+    final one, so you can see which step produced what, or which step failed."""
 
     success: bool
     final_output: Path | None = None
@@ -126,8 +125,8 @@ def standard_grd_preprocessing_pipeline(
     despeckle_num_looks: float = 1,
 ) -> PipelineResult:
     """
-    The real, standard Sentinel-1 GRD preprocessing chain nearly every
-    real SAR analysis starts with: radiometric calibration (DN ->
+    The standard Sentinel-1 GRD preprocessing chain nearly every
+    SAR analysis starts with: radiometric calibration (DN ->
     sigma0/gamma0/beta0), then speckle filtering.
 
     This is the textbook order (calibrate before despeckle, not the
@@ -140,16 +139,16 @@ def standard_grd_preprocessing_pipeline(
     Parameters
     ----------
     processor : pygeofetch.sar.SARProcessor
-        A real, already-configured processor instance (any backend).
+        An already-configured processor instance (any backend).
     input_path : str or Path
-        Real SAR raster in DN.
+        SAR raster in DN.
     output_type : str
         Passed through to calibrate() -- "sigma0" (default), "gamma0",
         or "beta0".
     despeckle_filter, despeckle_window
         Passed through to despeckle().
     output_dir : str or Path, optional
-        Real directory for intermediate + final outputs. Defaults to
+        Directory for intermediate + final outputs. Defaults to
         the input file's own directory.
     input_is_calibrated : bool, optional
         Skip calibration because the input is already a backscatter
@@ -164,12 +163,12 @@ def standard_grd_preprocessing_pipeline(
         Equivalent number of looks of the calibrated input, passed to
         despeckle() as ``num_looks``. Default 1 (single-look). Sentinel-1
         IW GRDH is about 4.4 per the product specification; too low a
-        value makes Lee-type filters smooth across real edges.
+        value makes Lee-type filters smooth across edges.
 
     Returns
     -------
     PipelineResult
-        `final_output` is the real, calibrated-and-despeckled raster,
+        `final_output` is the calibrated-and-despeckled raster,
         ready for further analysis (thresholding, classification,
         visual interpretation).
     """
@@ -261,7 +260,7 @@ def flood_mapping_pipeline(
     despeckle_num_looks: float = 1,
 ) -> PipelineResult:
     """
-    Real, standard flood mapping: calibrate + despeckle the flood-event
+    Standard flood mapping: calibrate + despeckle the flood-event
     image (and the reference pre-event image, if doing change-based
     detection), then run flood_map() on the properly prepared rasters
     -- not on raw DN, which flood_map()'s own dB-scale threshold
@@ -271,11 +270,11 @@ def flood_mapping_pipeline(
     ----------
     processor : pygeofetch.sar.SARProcessor
     input_path : str or Path
-        Real, raw (DN) SAR raster during/after the flood event.
+        Raw (DN) SAR raster during/after the flood event.
     reference_path : str or Path, optional
-        Real, raw pre-event SAR raster, for change-based detection
+        Raw pre-event SAR raster, for change-based detection
         (more reliable than a fixed threshold alone -- distinguishes
-        real flooding from permanently-low-backscatter surfaces like
+        flooding from permanently-low-backscatter surfaces like
         bare sand or smooth pavement).
     threshold : float
         Passed through to flood_map() (absolute water threshold, dB).
@@ -291,7 +290,7 @@ def flood_mapping_pipeline(
         Equivalent number of looks of the calibrated input, passed to
         despeckle() as ``num_looks``. Default 1 (single-look). Sentinel-1
         IW GRDH is about 4.4 per the product specification; too low a
-        value makes Lee-type filters smooth across real edges.
+        value makes Lee-type filters smooth across edges.
 
     Returns
     -------
@@ -364,32 +363,32 @@ def change_detection_pipeline(
     despeckle_num_looks: float = 1,
 ) -> PipelineResult:
     """
-    Real, standard bi-temporal SAR amplitude change detection: calibrate
+    Standard bi-temporal SAR amplitude change detection: calibrate
     and despeckle both dates, then flag pixels whose backscatter
     changed by more than `change_threshold_db` between them.
 
-    General-purpose, broader than flood mapping specifically -- real,
+    General-purpose, broader than flood mapping specifically --
     common uses include burn-scar mapping after a wildfire,
     deforestation/clear-cut detection, construction/urban change, and
-    disaster damage assessment (collapsed structures show a real,
+    disaster damage assessment (collapsed structures show a
     sharp change in backscatter and surface roughness).
 
-    Real, standard math: since both calibrated rasters are already in
+    Standard math: since both calibrated rasters are already in
     dB (calibrate()'s in_db=True default), the log-ratio change metric
     reduces to a simple subtraction (log(a/b) = log(a) - log(b)) --
-    the change map itself is `post_dB - pre_dB`, and the real detection
+    the change map itself is `post_dB - pre_dB`, and the detection
     threshold is applied to its absolute value.
 
     Parameters
     ----------
     processor : pygeofetch.sar.SARProcessor
     pre_path, post_path : str or Path
-        Real, raw (DN) SAR rasters, same area, before/after the event.
+        Raw (DN) SAR rasters, same area, before/after the event.
     change_threshold_db : float
-        Real minimum |change| (dB) to flag as genuine change, not
-        speckle/calibration noise. 3 dB is a common, real, moderate
-        default -- lower values are more sensitive but more prone to
-        false positives from residual speckle even after filtering.
+        Minimum |change| (dB) to flag as change rather than speckle or
+        calibration noise. 3 dB is a common, moderate default; lower values
+        are more sensitive but give more false positives from residual
+        speckle, even after filtering.
     output_dir : str or Path, optional
     input_is_calibrated : bool, optional
         Passed to standard_grd_preprocessing_pipeline() for both dates.
@@ -397,13 +396,13 @@ def change_detection_pipeline(
         Equivalent number of looks of the calibrated input, passed to
         despeckle() as ``num_looks``. Default 1 (single-look). Sentinel-1
         IW GRDH is about 4.4 per the product specification; too low a
-        value makes Lee-type filters smooth across real edges.
+        value makes Lee-type filters smooth across edges.
 
     Returns
     -------
     PipelineResult
-        `final_output` is a real GeoTIFF with the raw dB change map;
-        `metadata["change_mask_path"]` points to the real thresholded
+        `final_output` is a GeoTIFF with the raw dB change map;
+        `metadata["change_mask_path"]` points to the thresholded
         binary change mask.
     """
     import numpy as np
@@ -508,28 +507,28 @@ def coherence_disturbance_pipeline(
     output_dir: str | Path | None = None,
 ) -> PipelineResult:
     """
-    Real, standard coherence-based disturbance monitoring: compute
+    Standard coherence-based disturbance monitoring: compute
     interferometric coherence between two co-registered SLC
-    acquisitions, then flag LOW-coherence pixels as a real disturbance
+    acquisitions, then flag LOW-coherence pixels as a disturbance
     mask.
 
-    Real, common uses: deforestation and selective logging (vegetation
+    Common uses: deforestation and selective logging (vegetation
     disturbance decorrelates radar phase almost immediately), new
     construction, and general surface disturbance monitoring --
-    genuinely complementary to `change_detection_pipeline` above, which
+    complementary to `change_detection_pipeline` above, which
     needs GRD (amplitude) data and detects backscatter magnitude
     change, versus this one, which needs SLC (phase-preserving) data
-    and detects phase-stability loss -- some real disturbances show up
+    and detects phase-stability loss -- some disturbances show up
     strongly in one and only weakly in the other.
 
     Parameters
     ----------
     processor : pygeofetch.sar.SARProcessor
     slc_path_1, slc_path_2 : str or Path
-        Real, co-registered complex SLC rasters (not GRD).
+        Co-registered complex SLC rasters (not GRD).
     coherence_threshold : float
-        Real coherence value below which a pixel is flagged as
-        disturbed. 0.3 is a common, real, moderate default for
+        Coherence value below which a pixel is flagged as
+        disturbed. 0.3 is a common, moderate default for
         Sentinel-1 (well below typical stable-surface coherence of
         0.5-0.8+, but above the near-zero noise floor of fully
         decorrelated vegetation).
@@ -540,8 +539,8 @@ def coherence_disturbance_pipeline(
     Returns
     -------
     PipelineResult
-        `final_output` is the real coherence raster;
-        `metadata["disturbance_mask_path"]` points to the real
+        `final_output` is the coherence raster;
+        `metadata["disturbance_mask_path"]` points to the
         thresholded binary disturbance mask.
     """
     import numpy as np
@@ -611,25 +610,25 @@ def bright_target_detection_pipeline(
     output_dir: str | Path | None = None,
 ) -> PipelineResult:
     """
-    Real, standard CFAR-style (Constant False Alarm Rate) bright-target
+    Standard CFAR-style (Constant False Alarm Rate) bright-target
     detection: calibrate (but deliberately do NOT despeckle -- speckle
     filtering would smooth away exactly the small, bright targets this
     pipeline looks for), then flag pixels significantly brighter than
-    their real local background.
+    their local background.
 
-    Real, common uses: ship/vessel detection (maritime surveillance,
+    Common uses: ship/vessel detection (maritime surveillance,
     illegal fishing monitoring), and more generally any small, strongly
     radar-reflective object against a comparatively uniform background
-    (metal structures, vehicles, equipment) -- a real, complementary
-    technique to optical detection (this project's own YOLOv8-based
+    (metal structures, vehicles, equipment) -- a complementary
+    technique to optical detection (YOLOv8-based
     equipment detection elsewhere) for conditions optical can't cover:
     cloud cover, and night-time passes.
 
-    Real, standard CA-CFAR (cell-averaging CFAR) structure: for each
-    pixel (the "cell under test"), estimate the real local background
+    Standard CA-CFAR (cell-averaging CFAR) structure: for each
+    pixel (the "cell under test"), estimate the local background
     level from an annulus of pixels between `guard_window` and
     `background_window` (excluding the guard region immediately around
-    the cell, so a real target's own bright halo doesn't inflate its
+    the cell, so a target's own bright halo doesn't inflate its
     own background estimate), then flag the cell if it exceeds
     background_mean + k_factor * background_std.
 
@@ -637,25 +636,25 @@ def bright_target_detection_pipeline(
     ----------
     processor : pygeofetch.sar.SARProcessor
     input_path : str or Path
-        Real, raw (DN) SAR raster.
+        Raw (DN) SAR raster.
     guard_window : int
-        Real guard-band size (pixels) immediately around each cell,
+        Guard-band size (pixels) immediately around each cell,
         excluded from the background estimate.
     background_window : int
-        Real total window size (pixels) used to estimate local
+        Total window size (pixels) used to estimate local
         background statistics -- must be larger than `guard_window`.
     k_factor : float
-        Real detection sensitivity -- how many standard deviations
+        Detection sensitivity -- how many standard deviations
         above the local background mean a pixel must exceed to be
-        flagged. 3.0 is a common, real, moderate default.
+        flagged. 3.0 is a common, moderate default.
     output_dir : str or Path, optional
 
     Returns
     -------
     PipelineResult
-        `final_output` is the real calibrated raster used for
+        `final_output` is the calibrated raster used for
         detection; `metadata["detection_mask_path"]` points to the
-        real binary target mask.
+        binary target mask.
 
     Raises
     ------

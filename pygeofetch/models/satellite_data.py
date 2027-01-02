@@ -101,8 +101,8 @@ class SatelliteAsset(BaseModel):
         """
         Return True if this asset is a downloadable raster data file.
 
-        The previous implementation required "data" in roles, which wrongly
-        excluded valid bands from providers that use different role conventions:
+        Requiring "data" in roles would wrongly exclude valid bands from
+        providers that use different role conventions:
           - AWS Earth:          roles=[]            (no roles at all)
           - Some providers:     roles=["eo:band"]
           - Planetary Computer: roles=["data"]  (correct)

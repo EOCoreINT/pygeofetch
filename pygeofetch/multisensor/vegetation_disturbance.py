@@ -1,27 +1,27 @@
 """
 Pipeline 5: Vegetation Health + Sub-Canopy Disturbance Monitoring.
 
-Combines real optical NDVI trend (vegetation health/canopy greenness)
-with real SAR interferometric coherence (ground-level phase stability)
+Combines optical NDVI trend (vegetation health/canopy greenness)
+with SAR interferometric coherence (ground-level phase stability)
 to catch something neither sensor reliably does alone: disturbance
 happening *under* a forest canopy that's still visually intact from
 above.
 
-The real, physical reasoning: optical sensors see the top of the
+The physical reasoning: optical sensors see the top of the
 canopy. Selective logging, understory clearing, or early-stage
 construction under a still-standing canopy can leave the visible
 crown largely unchanged (a small or nonexistent NDVI drop), while the
-real ground-level disturbance is severe enough to decorrelate SAR
+ground-level disturbance is severe enough to decorrelate SAR
 phase almost immediately (SAR coherence loss doesn't require visible
 change from above -- it only requires the physical scatterers within
-each resolution cell to have moved or changed between the two real
+each resolution cell to have moved or changed between the two
 acquisitions). Distinguishing "both dropped" (visible disturbance,
 canopy loss) from "only coherence dropped" (sub-canopy disturbance,
-real but currently invisible from above) is the actual, real value
+but currently invisible from above) is the actual, value
 this pipeline adds over either sensor's disturbance detection alone.
 
 Reuses `pygeofetch.utils.sar_math.estimate_interferometric_coherence`
-(the same real, canonical coherence formula
+(the same canonical coherence formula
 `pygeofetch.sar.pipelines.coherence_disturbance_pipeline` and
 `client.sar.coherence()` both already use) rather than a third,
 independent implementation.
@@ -60,39 +60,39 @@ def vegetation_disturbance_pipeline(
     optical_scale: float = 1.0,
 ) -> PipelineResult:
     """
-    Real, combined optical NDVI + SAR coherence disturbance
+    Combined optical NDVI + SAR coherence disturbance
     classification.
 
     Parameters
     ----------
     optical_red_pre_path, optical_nir_pre_path : str or Path
-        Real red/NIR bands, pre-period optical date, for NDVI.
+        Red/NIR bands, pre-period optical date, for NDVI.
     optical_red_post_path, optical_nir_post_path : str or Path
-        Real red/NIR bands, post-period optical date, same real grid.
+        Red/NIR bands, post-period optical date, same grid.
     sar_slc_pre_path, sar_slc_post_path : str or Path
-        Real, co-registered complex SLC rasters spanning roughly the
-        same real period as the optical pair -- must already share a
-        real grid with each other (see [InSAR Processing] for
+        Co-registered complex SLC rasters spanning roughly the
+        same period as the optical pair -- must already share a
+        grid with each other (see [InSAR Processing] for
         coregistration) and, for the classification to be spatially
-        meaningful, roughly the same real area as the optical pair
+        meaningful, roughly the same area as the optical pair
         (this pipeline does not itself reproject SAR onto optical or
         vice versa, since SLC data can't be resampled without
-        corrupting its real phase -- see the real, documented
+        corrupting its phase -- see the documented
         constraint in `pygeofetch.sar.pipelines.coherence_disturbance_pipeline`).
     output_dir : str or Path
     ndvi_drop_threshold : float
-        Real, minimum NDVI decrease (pre minus post) to call a pixel
-        "visibly disturbed." `0.15` is a real, moderate, commonly-used
-        threshold in real deforestation-detection literature -- tune
-        to your own real vegetation baseline (a threshold appropriate
+        Minimum NDVI decrease (pre minus post) to call a pixel
+        "visibly disturbed." `0.15` is a moderate, commonly-used
+        threshold in deforestation-detection literature -- tune
+        to your own vegetation baseline (a threshold appropriate
         for dense tropical canopy may be too strict for sparse
         savanna).
     coherence_threshold : float
-        Real coherence value below which a pixel is considered
-        ground-disturbed, matching the same real default used in
+        Coherence value below which a pixel is considered
+        ground-disturbed, matching the same default used in
         `coherence_disturbance_pipeline`.
     coherence_window : int
-        Passed to the real, shared coherence estimator.
+        Passed to the shared coherence estimator.
     optical_offset, optical_scale : float
         Applied as ``(DN + optical_offset) * optical_scale`` to every optical
         band before NDVI. Sentinel-2 L2A at processing baseline >= 04.00
@@ -101,22 +101,24 @@ def vegetation_disturbance_pipeline(
         makes ``ndvi_drop_threshold`` fire less often than intended. Pass
         ``optical_offset=-1000, optical_scale=1e-4`` for such data.
 
+    Returns
+    -------
+    PipelineResult
+        `final_output` is a classification raster with three
+        classes plus 255 = unclassified (no usable data) (see `CLASS_NO_DISTURBANCE`,
+        `CLASS_VISIBLE_DISTURBANCE`, `CLASS_SUBCANOPY_DISTURBANCE`
+        module constants). `metadata` includes per-class pixel
+        counts and the NDVI-difference and coherence rasters'
+        paths for independent inspection.
+
+    Notes
+    -----
     Pixels without usable optical data (declared nodata, both bands 0, or a
     non-finite NDVI) are never labelled "no disturbance" or "sub-canopy":
     sub-canopy disturbance is *defined* as coherence loss with no NDVI drop,
     and without optical data there is no evidence that NDVI did not drop.
     They are written as 255 (unclassified); SAR-only nodata (zero SLC pixels)
     is handled the same way for the classes that need coherence.
-
-    Returns
-    -------
-    PipelineResult
-        `final_output` is a real classification raster with three
-        real classes plus 255 = unclassified (no usable data) (see `CLASS_NO_DISTURBANCE`,
-        `CLASS_VISIBLE_DISTURBANCE`, `CLASS_SUBCANOPY_DISTURBANCE`
-        module constants). `metadata` includes real per-class pixel
-        counts and the real NDVI-difference and coherence rasters'
-        paths for independent inspection.
     """
     import numpy as np
     import rasterio

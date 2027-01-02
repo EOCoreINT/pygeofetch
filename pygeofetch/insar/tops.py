@@ -99,6 +99,11 @@ class TopsRamp:
         return len(self.burst_times)
 
     def burst_mid_time(self, b: int) -> datetime:
+        """Centre time of a burst.
+
+        Args:
+            b: Burst number, from 0.
+        """
         from datetime import timedelta
 
         return self.burst_times[b] + timedelta(
@@ -166,6 +171,9 @@ class TopsRamp:
 
         A ground point at absolute time T is seen at ``eta = T - mid_b`` in each burst, so the difference is
         ``k_t (mid_i - mid_{i+1})``: about -k_t times the burst cycle time, roughly -4.5 kHz for IW.
+
+        Args:
+            cols: Full-swath columns to evaluate. None uses 16 across the swath.
         """
         if self.n_bursts < 2:
             return float("nan")
@@ -210,7 +218,12 @@ class TopsRamp:
         inverse: bool = False,
         chunk_rows: int = 512,
     ) -> np.ndarray:
-        """Multiply ``data`` (a crop whose row 0/col 0 are full-swath row_offset/col_offset) by exp(-+ i psi), in place."""
+        """Multiply ``data`` (a crop whose row 0/col 0 are full-swath row_offset/col_offset) by exp(-+ i psi), in place.
+
+        Args:
+            inverse: Put the ramp back instead of removing it.
+            chunk_rows: Number of rows processed at a time.
+        """
         h, w = data.shape
         cols = np.arange(w, dtype=np.float64) + col_offset
         s = 1.0 if inverse else -1.0
@@ -233,6 +246,11 @@ class TopsRamp:
         azimuth correlation ``|sum z[r+1] conj(z[r])| / sum |z|^2``. A baseband signal of ~2/3 of the sampling
         bandwidth gives roughly 0.3-0.5; a signal whose Doppler still sweeps (no deramp, or the wrong sign, which
         doubles the sweep) averages to near 0. Sets ``self.sign`` and returns the scores.
+
+        Args:
+            row_offset: Full-swath row of the data's first row.
+            col_offset: Full-swath column of the data's first column.
+            n_cols: Number of columns tested.
         """
         h, w = data.shape
         lpb = self.lines_per_burst
@@ -406,7 +424,13 @@ def parse_tops_ramp(
     safe_zip_path: Union[str, Path, Any], member_hint: Optional[str] = None
 ) -> TopsRamp:
     """Parse the TOPS azimuth ramp parameters of one sub-swath from a SAFE zip (same member selection as
-    :func:`pygeofetch.insar.annotation.parse_slc_geometry`)."""
+    :func:`pygeofetch.insar.annotation.parse_slc_geometry`).
+
+    Args:
+        safe_zip_path: SAFE zip.
+        member_hint: Text that the annotation file name must contain, e.g. "iw2" or
+            "vv".
+    """
     ramp = tops_ramp_from_root(_annotation_root(safe_zip_path, member_hint))
     logger.info(
         "TOPS ramp parameters: %d bursts, %d lines/burst, steering %.4f deg/s, k_t %.0f Hz/s",
@@ -435,6 +459,10 @@ def shift_azimuth_tops(
     positions. Each burst segment (rows of one full-swath burst, located with ``row_offset``) is deramped,
     shifted with a Fourier phase ramp (now valid: the signal is at baseband) and reramped with the phase at the
     positions it came from, ``r - shift_px``. Segments are shifted separately so no burst leaks into the next.
+
+    Args:
+        lines_per_burst: Rows in one burst.
+        col_block: Number of columns processed at a time.
     """
     h, w = data.shape
     out = (
@@ -486,6 +514,13 @@ def shift_azimuth_tops_field(
     Fourier shift, the small remainder d(r, c) with a second-order Taylor step, s(r - m - d) ~ g - d g' + d^2/2 g''
     with g the Fourier-shifted segment and g', g'' its Fourier derivatives (error O(d^3), negligible for the
     hundredths of a pixel ESD fields carry). The data are reramped with the phase at the positions they came from.
+
+    Args:
+        content_phase: Function giving the ramp phase of the data, as in
+            shift_azimuth_tops().
+        lines_per_burst: Rows in one burst.
+        row_offset: Full-swath row of the data's first row.
+        col_block: Number of columns processed at a time.
     """
     h, w = data.shape
     out = (

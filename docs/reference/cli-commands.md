@@ -891,7 +891,7 @@ NDVI — Normalized Difference Vegetation Index. Range: -1 to +1. Vegetation > 0
 ```text
 Pass the SAME path to --red and --nir to auto-detect both bands from
 one merged multi-band image (e.g. a drone orthomosaic), using its
-real, embedded band descriptions.
+embedded band descriptions.
 ```
 
 ```text
@@ -1280,7 +1280,7 @@ Unsupervised and supervised classification.
 |---|---|
 | [`classify kmeans`](#classify-kmeans) | Unsupervised K-means clustering. No training data needed. |
 | [`classify train`](#classify-train) | Train a supervised classifier from labeled vector training samples. |
-| [`classify predict`](#classify-predict) | Apply a trained model to a real raster stack, producing a classification map. |
+| [`classify predict`](#classify-predict) | Apply a trained model to a raster stack, producing a classification map. |
 
 ### `classify kmeans`
 
@@ -1332,7 +1332,7 @@ pygeofetch classify train [OPTIONS] [INPUTS]...
 
 ### `classify predict`
 
-Apply a trained model to a real raster stack, producing a classification map.
+Apply a trained model to a raster stack, producing a classification map.
 
 ```text
 Example: pygeofetch classify predict B02.tif B03.tif B04.tif B08.tif -m model.joblib
@@ -1366,9 +1366,9 @@ Vector and raster post-processing.
 | [`post geometry-metrics`](#post-geometry-metrics) | Add area, perimeter, and compactness columns to vector file. |
 | [`post compress`](#post-compress) | Apply lossless compression to a GeoTIFF. |
 | [`post cog`](#post-cog) | Convert to Cloud Optimized GeoTIFF (COG) with internal tiling and overviews. |
-| [`post overlay`](#post-overlay) | Real polygon overlay between two vector layers. |
+| [`post overlay`](#post-overlay) | Polygon overlay between two vector layers. |
 | [`post dissolve`](#post-dissolve) | Merge polygons sharing the same attribute value into single geometries. |
-| [`post spatial-join`](#post-spatial-join) | Attach attributes from one vector layer to another by real spatial relationship. |
+| [`post spatial-join`](#post-spatial-join) | Attach attributes from one vector layer to another by spatial relationship. |
 | [`post clean-mask`](#post-clean-mask) | Clean a binary mask (1/0/255): morphology, then minimum mapping unit. |
 | [`post rasterize`](#post-rasterize) | Burn VECTOR onto the grid of LIKE. |
 | [`post accuracy`](#post-accuracy) | Accuracy of PREDICTION against REFERENCE (matrix in km², OA, kappa, F1, IoU). |
@@ -1536,7 +1536,7 @@ pygeofetch post cog [OPTIONS] INPUT
 
 ### `post overlay`
 
-Real polygon overlay between two vector layers.
+Polygon overlay between two vector layers.
 
 ```text
 Example: pygeofetch post overlay flood.geojson parcels.geojson -o flooded_parcels.geojson --how intersection
@@ -1580,7 +1580,7 @@ pygeofetch post dissolve [OPTIONS] INPUT
 
 ### `post spatial-join`
 
-Attach attributes from one vector layer to another by real spatial relationship.
+Attach attributes from one vector layer to another by spatial relationship.
 
 ```text
 Example: pygeofetch post spatial-join points.geojson zones.geojson -o joined.geojson --predicate within
@@ -2050,7 +2050,7 @@ Measure 2D ground displacement between two optical scenes via image correlation.
 
 ```text
 Examples:
-  # Basic: two co-registered scenes, real cloud masking via SCL
+  # Basic: two co-registered scenes, cloud masking via SCL
   pygeofetch optical offset-track \
       --ref before.tif --sec after.tif \
       --cloud-mask before_SCL.tif \
@@ -2090,9 +2090,9 @@ Multi-sensor pipelines.
 |---|---|
 | [`multisensor insar-optical-fusion`](#multisensor-insar-optical-fusion) | Fuse InSAR displacement with optical pixel offset tracking. |
 | [`multisensor flood-map`](#multisensor-flood-map) | Fuse SAR and optical NDWI for flood/water extent mapping. |
-| [`multisensor terrain-change`](#multisensor-terrain-change) | Terrain-corrected optical change detection (removes real |
+| [`multisensor terrain-change`](#multisensor-terrain-change) | Terrain-corrected optical change detection (removes |
 | [`multisensor dem-diff`](#multisensor-dem-diff) | DEM-of-Difference volumetric change analysis. |
-| [`multisensor vegetation-disturbance`](#multisensor-vegetation-disturbance) | Classify visible canopy loss vs. real sub-canopy ground |
+| [`multisensor vegetation-disturbance`](#multisensor-vegetation-disturbance) | Classify visible canopy loss vs. sub-canopy ground |
 
 ### `multisensor insar-optical-fusion`
 
@@ -2138,7 +2138,7 @@ pygeofetch multisensor flood-map [OPTIONS]
 
 ### `multisensor terrain-change`
 
-Terrain-corrected optical change detection (removes real     illumination artifacts using each date's own solar position).
+Terrain-corrected optical change detection (removes     illumination artifacts using each date's own solar position).
 
 ```text
 pygeofetch multisensor terrain-change [OPTIONS]
@@ -2175,7 +2175,7 @@ pygeofetch multisensor dem-diff [OPTIONS]
 
 ### `multisensor vegetation-disturbance`
 
-Classify visible canopy loss vs. real sub-canopy ground     disturbance, from optical NDVI + SAR coherence.
+Classify visible canopy loss vs. sub-canopy ground     disturbance, from optical NDVI + SAR coherence.
 
 ```text
 pygeofetch multisensor vegetation-disturbance [OPTIONS]
@@ -2200,15 +2200,15 @@ Windowed COG reads and cloud-native format conversion.
 
 | Command | Purpose |
 |---|---|
-| [`stream cog-window`](#stream-cog-window) | Read a real, spatial window from a remote COG without downloading the whole file. |
-| [`stream to-geoparquet`](#stream-to-geoparquet) | Convert any real vector file to GeoParquet. |
-| [`stream to-zarr`](#stream-to-zarr) | Convert a real GeoTIFF to a chunked Zarr store. |
-| [`stream zarr-to-tif`](#stream-zarr-to-tif) | Convert a real Zarr store (written with real geo metadata) back to GeoTIFF. |
-| [`stream chunked-process`](#stream-chunked-process) | Process a large raster in real, memory-safe, overlap-aware tiles. |
+| [`stream cog-window`](#stream-cog-window) | Read a spatial window from a remote COG without downloading the whole file. |
+| [`stream to-geoparquet`](#stream-to-geoparquet) | Convert any vector file to GeoParquet. |
+| [`stream to-zarr`](#stream-to-zarr) | Convert a GeoTIFF to a chunked Zarr store. |
+| [`stream zarr-to-tif`](#stream-zarr-to-tif) | Convert a Zarr store (written with geo metadata) back to GeoTIFF. |
+| [`stream chunked-process`](#stream-chunked-process) | Process a large raster in memory-safe, overlap-aware tiles. |
 
 ### `stream cog-window`
 
-Read a real, spatial window from a remote COG without downloading the whole file.
+Read a spatial window from a remote COG without downloading the whole file.
 
 ```text
 Example: pygeofetch stream cog-window https://example.com/scene.tif \
@@ -2233,7 +2233,7 @@ pygeofetch stream cog-window [OPTIONS] URL
 
 ### `stream to-geoparquet`
 
-Convert any real vector file to GeoParquet.
+Convert any vector file to GeoParquet.
 
 ```text
 Example: pygeofetch stream to-geoparquet parcels.geojson -o parcels.parquet
@@ -2253,7 +2253,7 @@ pygeofetch stream to-geoparquet [OPTIONS] INPUT_VECTOR
 
 ### `stream to-zarr`
 
-Convert a real GeoTIFF to a chunked Zarr store.
+Convert a GeoTIFF to a chunked Zarr store.
 
 ```text
 Example: pygeofetch stream to-zarr velocity.tif -o velocity.zarr --chunks 512,512
@@ -2275,7 +2275,7 @@ pygeofetch stream to-zarr [OPTIONS] INPUT_RASTER
 
 ### `stream zarr-to-tif`
 
-Convert a real Zarr store (written with real geo metadata) back to GeoTIFF.
+Convert a Zarr store (written with geo metadata) back to GeoTIFF.
 
 ```text
 Example: pygeofetch stream zarr-to-tif velocity.zarr -o velocity.tif
@@ -2295,12 +2295,12 @@ pygeofetch stream zarr-to-tif [OPTIONS] INPUT_ZARR
 
 ### `stream chunked-process`
 
-Process a large raster in real, memory-safe, overlap-aware tiles.
+Process a large raster in memory-safe, overlap-aware tiles.
 
 ```text
 B[0], B[1], ... refer to each input in order. numpy is available as
 np, and scipy.ndimage's uniform_filter/median_filter/generic_filter
-are available directly by name for real neighborhood operations.
+are available directly by name for neighborhood operations.
 
 Examples:
 
@@ -2310,7 +2310,7 @@ Examples:
       -e "(B[1]-B[0])/(B[1]+B[0]+1e-6)" -o ndvi.tif
 
 
-  # Real neighborhood operation (needs overlap >= window_size // 2)
+  # Neighborhood operation (needs overlap >= window_size // 2)
   pygeofetch stream chunked-process large_raster.tif \
       -e "uniform_filter(B[0], size=3, mode='nearest')" \
       --overlap 1 -o smoothed.tif
@@ -2483,7 +2483,7 @@ pygeofetch geocode [OPTIONS] QUERY
 
 ### `reverse-geocode`
 
-Look up the real place name at a coordinate.
+Look up the place name at a coordinate.
 
 ```text
 Example: pygeofetch reverse-geocode -1.286389 36.817223
@@ -2506,8 +2506,8 @@ Assess InSAR feasibility for an AOI before downloading anything.
 Example: pygeofetch assess-feasibility --bbox 18.85,50.15,19.15,50.35 \
          --start-date 2016-01-01 --end-date 2021-06-30
 
-Reports the real, largest temporally-connected component per track
--- an honest upper bound, not a guarantee InSAR will work.
+Reports the largest temporally-connected component per track
+-- an upper bound, not a guarantee InSAR will work.
 ```
 
 ```text

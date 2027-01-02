@@ -1,35 +1,31 @@
 """
 Pipeline 3: Terrain-Corrected Optical Change Detection.
 
-Extends the real slope/aspect physics already built for InSAR
-layover/shadow masking
-(`pygeofetch.insar.advanced_safeguards.slope_aspect_degrees`) into
-optical illumination correction. In mountainous or high-relief
-terrain, raw optical change detection confuses real land-cover change
-with shadow/illumination artifacts from the terrain itself -- a slope
-facing the sun looks brighter, a slope facing away looks darker,
-independent of anything actually changing on the ground, and if the
-sun's position differs between your two acquisition dates (a near
-certainty for any two real, different overpass times), that
-illumination difference alone can look exactly like real change.
+Uses the slope/aspect calculation from InSAR layover/shadow masking
+(`pygeofetch.insar.advanced_safeguards.slope_aspect_degrees`) for optical
+illumination correction. In high-relief terrain, raw optical change detection
+confuses land-cover change with illumination: a slope facing the sun looks
+brighter and a slope facing away looks darker, with no change on the ground. The
+sun's position almost always differs between two acquisition dates, and that
+difference alone can look exactly like real change.
 
 General-purpose: this applies to any high-relief change-detection task
 -- mountainous deforestation, volcanic edifice monitoring, alpine
 landslide scarps -- not a domain-specific technique.
 
-Real, standard cosine topographic correction (Teillet et al. 1982):
+Standard cosine topographic correction (Teillet et al. 1982):
 
     L_corrected = L_observed * cos(solar_zenith) / cos(local_illumination_angle)
 
-where the local illumination angle (the real angle between the sun's
+where the local illumination angle (the angle between the sun's
 rays and the surface normal at each pixel) is:
 
     cos(i) = cos(slope)*cos(solar_zenith) + sin(slope)*sin(solar_zenith)*cos(solar_azimuth - aspect)
 
-Real solar position (Spencer 1971's simplified Fourier-series
-approximation, the same real, standard approximation used throughout
-real remote-sensing topographic-correction literature and NOAA's own
-solar calculator) is computed directly from each real acquisition
+Solar position (Spencer 1971's simplified Fourier-series
+approximation, the same standard approximation used throughout
+remote-sensing topographic-correction literature and NOAA's own
+solar calculator) is computed directly from each acquisition
 date/time -- not assumed to be the same for both dates, since it
 practically never is.
 """
@@ -49,30 +45,29 @@ def solar_position(
     dt: datetime, lat_deg: float, lon_deg: float
 ) -> "tuple[float, float]":
     """
-    Real solar zenith and azimuth (degrees) at a given real UTC
+    Solar zenith and azimuth (degrees) at a given UTC
     datetime and location, via Spencer (1971)'s simplified Fourier
     series approximation.
 
-    Verified directly against real, known physical reference points
-    before use in this module: equator at the equinox at solar noon
+    Tested against known reference points: equator at the equinox at solar noon
     gives zenith ~0 deg (sun overhead); the Tropic of Cancer at the
     June solstice at solar noon gives zenith ~0 deg and declination
     ~23.44 deg; 45N at the equinox at solar noon gives zenith
-    matching the real, expected `|latitude - declination|` relationship
+    matching the expected `|latitude - declination|` relationship
     to within 0.03 deg.
 
     Parameters
     ----------
     dt : datetime
-        Real acquisition datetime, UTC (a naive datetime is treated as
+        Acquisition datetime, UTC (a naive datetime is treated as
         already UTC).
     lat_deg, lon_deg : float
-        Real observer location, degrees (lon positive east).
+        Observer location, degrees (lon positive east).
 
     Returns
     -------
     zenith_deg, azimuth_deg : float
-        Real solar zenith (0 = directly overhead) and azimuth (degrees
+        Solar zenith (0 = directly overhead) and azimuth (degrees
         clockwise from north).
     """
     import numpy as np
@@ -185,11 +180,10 @@ def terrain_corrected_change_pipeline(
     change_threshold: float = 0.1,
 ) -> PipelineResult:
     """
-    Real terrain-corrected optical change detection: apply real cosine
-    topographic correction (using each date's own real solar position)
-    to both dates before differencing, so flagged change reflects real
-    ground change rather than the sun having moved between the two
-    real acquisition times.
+    Terrain-corrected optical change detection: apply cosine topographic
+    correction (using each date's own solar position) to both dates before
+    differencing, so flagged change reflects change on the ground rather than
+    the sun having moved between the two acquisitions.
 
     Parameters
     ----------
@@ -203,29 +197,29 @@ def terrain_corrected_change_pipeline(
         excluded from the change map, as are pixels whose slope cannot be
         computed because the DEM is nodata there.
     dem_path : str or Path
-        Real DEM, same real grid as the optical rasters.
+        DEM, same grid as the optical rasters.
     pre_datetime, post_datetime : datetime
-        Real UTC acquisition datetime for each date -- used to compute
-        each date's own real, independent solar position. Practically
-        never identical between two real acquisitions, which is
-        exactly why both dates need their own real correction rather
+        UTC acquisition datetime for each date -- used to compute
+        each date's own independent solar position. Practically
+        never identical between two acquisitions, which is
+        exactly why both dates need their own correction rather
         than one shared assumption.
     latitude, longitude : float
-        Real scene-center location, degrees, for solar position.
+        Scene-center location, degrees, for solar position.
     output_dir : str or Path
     change_threshold : float
-        Real minimum absolute difference (in the corrected image's own
-        units) to flag as genuine change.
+        Minimum absolute difference (in the corrected image's own units) to
+        flag as change.
 
     Returns
     -------
     PipelineResult
-        `final_output` is the real terrain-corrected change map (post
+        `final_output` is the terrain-corrected change map (post
         minus pre, in corrected units).
-        `metadata["change_mask_path"]` is the real thresholded binary
+        `metadata["change_mask_path"]` is the thresholded binary
         change mask.
         `metadata["solar_position_pre"]`/`["solar_position_post"]` are
-        the real `(zenith_deg, azimuth_deg)` used for each date --
+        the `(zenith_deg, azimuth_deg)` used for each date --
         inspect these if a correction looks wrong; a near-identical
         solar position between two dates months apart would itself be
         a sign something's off with the supplied datetimes.

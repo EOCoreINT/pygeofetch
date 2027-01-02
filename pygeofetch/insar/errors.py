@@ -118,25 +118,55 @@ class QualityRecord:
 
     # -- recording ---------------------------------------------------------------------------------
     def ok(self, stage: str, detail: str = "", **data) -> None:
+        """Record a step that worked.
+
+        Args:
+            stage: Name of the step.
+            detail: Short explanation.
+        """
         self.stages.append(StageRecord(stage, "ok", detail, data))
 
     def skipped(
         self, stage: str, detail: str, flag: Optional[str] = None, **data
     ) -> None:
+        """Record a step that was not run.
+
+        Args:
+            stage: Name of the step.
+            detail: Why it was skipped.
+            flag: Quality flag to add. Optional.
+        """
         self.stages.append(StageRecord(stage, "skipped", detail, data))
         if flag:
             self.flags.append(flag)
 
     def failed(self, stage: str, detail: str, flag: str, **data) -> None:
+        """Record a step that failed, and add a quality flag.
+
+        Args:
+            stage: Name of the step.
+            detail: What went wrong.
+            flag: Quality flag to add.
+        """
         self.stages.append(StageRecord(stage, "failed", detail, data))
         self.flags.append(flag)
 
     def flag(self, name: str) -> None:
+        """Add a quality flag once.
+
+        Args:
+            name: Name of the flag.
+        """
         if name not in self.flags:
             self.flags.append(name)
 
     # -- reading -----------------------------------------------------------------------------------
     def status_of(self, stage: str) -> Optional[str]:
+        """Status recorded for a step.
+
+        Args:
+            stage: Name of the step.
+        """
         for s in reversed(self.stages):
             if s.stage == stage:
                 return s.status

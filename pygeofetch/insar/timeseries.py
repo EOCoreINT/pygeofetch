@@ -83,12 +83,12 @@ class InterferogramPair:
 @dataclass
 class PairCandidate:
     """
-    One candidate interferometric pair with its real, measured quality
+    One candidate interferometric pair with its measured quality
     metrics -- everything build_sbas_network() needs to judge whether a
     pair is worth including in the SBAS network, beyond geometric
     baseline alone.
 
-    coherence should be the pair's REAL, MEASURED mean coherence (e.g.
+    coherence should be the pair's MEASURED mean coherence (e.g.
     InterferogramResult.coherence.mean()), not a modeled/predicted
     value. Perpendicular baseline is only a geometric proxy for
     expected decorrelation; measured coherence is the actual, direct
@@ -246,43 +246,38 @@ def build_sbas_network(
 ) -> Tuple[List[Tuple[str, str]], Dict[str, Any]]:
     """
     Select which candidate pairs to actually use for an SBAS network,
-    weighing REAL measured coherence -- not just geometric perpendicular
+    weighing Measured coherence -- not just geometric perpendicular
     baseline -- and building in redundancy rather than a bare minimum
     spanning tree.
 
     Why this exists: a network chosen purely by minimizing baseline
     (e.g. a greedy union-find spanning tree over sorted b_perp) has no
-    way to know that two dates happen to coregister badly for a real,
+    way to know that two dates happen to coregister badly for an
     independent reason (a bad sub-swath/crop-window match, TOPS burst
     desynchronization, etc.) -- it will happily pick the
     smallest-baseline pair even when a slightly-larger-baseline pair
     between the same two dates would coregister and correlate far
     better, and even when much better pairs exist elsewhere in the
-    stack. Confirmed directly against this project's own Mexico City
-    (Iztapalapa) run: a bare, baseline-only spanning tree selected 4 of
-    5 pairs from a genuinely bad-coregistering subset (mean coherence
-    0.25) while ignoring same-stack pairs achieving 0.4-0.56, leaving
-    only 1/5 selected pairs usable after bridging and an invalid
-    (disconnected) network overall.
+    stack. For example, a baseline-only spanning tree on
+    one stack chose 4 of 5 pairs from a badly coregistering subset (mean
+    coherence 0.25) and ignored pairs with 0.4-0.56.
 
-    Two further, real problems a bare spanning tree has, independent of
-    which specific edges it happens to pick: (1) exactly N-1 edges for
+    A bare spanning tree has two more problems: (1) exactly N-1 edges for
     N dates means ZERO redundancy -- a single pair excluded downstream
     (e.g. an unreliable reference pixel at the bridging step) can
-    disconnect the whole network, exactly as happened here; (2) it
+    disconnect the whole network; (2) it
     offers no way to route around a bad edge, since every date has only
     as many connections as strictly necessary. This function keeps each
-    date connected to multiple (`redundancy`) of its best real
+    date connected to multiple (`redundancy`) of its best
     neighbours where good pairs exist, so one bad pair downstream has
     alternate paths to fall back on.
 
     Algorithm:
       1. Cost each candidate pair as
          `|perpendicular_baseline_m| / max(coherence, 0.05)` -- for equal
-         coherence, prefers shorter baseline (the original, still-valid
-         geometric criterion); for equal baseline, strongly prefers
-         higher real coherence; a near-zero-coherence pair is costed as
-         if its baseline were ~20x larger, matching the real intuition
+         coherence, prefers shorter baseline (the geometric criterion); for equal baseline, strongly prefers
+         higher coherence; a near-zero-coherence pair is costed as
+         if its baseline were ~20x larger, matching the intuition
          that decorrelated pairs should be avoided even when
          geometrically ideal.
       2. Split candidates into GOOD (coherence >= min_coherence) and
@@ -293,8 +288,8 @@ def build_sbas_network(
          `redundancy` connections so far -- building a connected,
          redundant network using only pairs that are actually known to
          coregister and correlate well.
-      4. If GOOD pairs alone can't connect every date in `dates` (as in
-         the Mexico City case, where two disjoint well-coregistering
+      4. If GOOD pairs alone can't connect every date in `dates` (for
+         example when two disjoint well-coregistering
          subsets exist with no good pair between them), bridge the
          remaining disconnected components using the best-available
          (lowest-cost) POOR pairs -- the minimum necessary, never more
@@ -305,16 +300,16 @@ def build_sbas_network(
          unconnected, not silently dropped.
 
     Args:
-        candidates: Every real candidate pair to consider (e.g. every
+        candidates: Every candidate pair to consider (e.g. every
                    pair an interferogram was actually formed for),
-                   each with its real measured coherence.
+                   each with its measured coherence.
         dates:      Every acquisition date that should be covered.
         min_coherence: The GOOD/POOR threshold from step 2. 0.3 matches
-                   this project's own SBASTimeSeries.invert()'s default
+                   SBASTimeSeries.invert()'s default
                    coherence_threshold, so a pair good enough to be
                    trusted here is also good enough not to be masked
                    out pixel-by-pixel at inversion time.
-        redundancy: How many of each date's best real neighbours to
+        redundancy: How many of each date's best neighbours to
                    connect via GOOD pairs (beyond the bare minimum
                    needed for connectivity), for robustness against a
                    single pair failing downstream. 2 is a reasonable
@@ -332,7 +327,7 @@ def build_sbas_network(
           "excluded_pairs":    candidates not selected (redundant with
                                an already-good-enough network)
           "unconnected_dates": dates no candidate pair -- good or
-                               poor -- could connect at all; a real,
+                               poor -- could connect at all; an
                                unresolvable gap in the input
                                candidates, not something this function
                                can fix
@@ -396,7 +391,7 @@ def build_sbas_network(
 @dataclass
 class BurstSyncResult:
     """
-    One pair's real, measured burst synchronization result from
+    One pair's measured burst synchronization result from
     screen_stack_burst_synchronization() -- cheap (annotation XML +
     orbit files only, no coregistration/ESD/deburst/interferogram
     formation) evidence of whether a pair is worth the cost of full
@@ -416,7 +411,7 @@ def generate_candidate_pairs(
 ) -> List[Tuple[str, str]]:
     """
     Generate candidate SBAS pairs limited to a maximum temporal
-    baseline -- the standard first-stage filter real production SBAS
+    baseline -- the standard first-stage filter production SBAS
     pipelines use before any redundancy/connectivity optimization or
     burst-synchronization screening, since full pairwise combinations
     scale as O(n^2) and become computationally infeasible for a long
@@ -442,7 +437,7 @@ def generate_candidate_pairs(
                        Sentinel-1 12-day cycles) is a reasonable,
                        commonly-used default -- wide enough to give
                        build_sbas_network()/select_pairs_for_processing()
-                       real redundancy to choose from, narrow enough to
+                       redundancy to choose from, narrow enough to
                        keep the candidate count manageable. Tighten
                        this for a scene with fast decorrelation (e.g.
                        dense vegetation, a tropical wet season); widen
@@ -478,25 +473,19 @@ def screen_stack_burst_synchronization(
 ) -> List[BurstSyncResult]:
     """
     Cheap, pre-processing burst-synchronization screen for every
-    candidate pair in a stack -- real annotation XML + real orbit
+    candidate pair in a stack -- annotation XML + orbit
     files only; no coregistration, ESD, deburst, or interferogram
     formation needed.
 
-    Confirmed directly on this project's own real Mexico City
-    (Iztapalapa) stack: burst synchronization alone
-    (esd.compute_burst_synchronization) predicted the real, fully-
-    processed outcome for every one of 15 real pairs, with zero
-    exceptions -- 6/6 same-family pairs within Sentinel-1's own 5 ms
-    requirement AND good final coherence (0.44-0.57); 9/9 cross-family
-    pairs outside the requirement AND poor final coherence
-    (~0.27-0.28). That means this cheap screen can reliably decide
-    what's worth full processing BEFORE spending the time on it, not
-    just explain results after the fact -- real value for a stack
-    where full processing (coregistration + ESD + deburst +
-    interferogram formation) costs minutes per pair and this screen
-    costs seconds for the entire stack.
+    On a Mexico City stack, burst synchronization alone
+    (esd.compute_burst_synchronization) predicted the outcome of all 15
+    pairs: the 6 same-family pairs were inside Sentinel-1's 5 ms requirement
+    and reached coherence 0.44-0.57, the 9 cross-family pairs were outside it
+    and reached only ~0.27-0.28. The screen costs seconds for a whole stack,
+    while full processing (coregistration, ESD, deburst, interferogram
+    formation) costs minutes per pair.
 
-    Parses each date's real geometry, burst metadata, and orbit state
+    Parses each date's geometry, burst metadata, and orbit state
     vectors ONCE (O(n) parses for n dates), then evaluates every
     candidate pair's Δt_acq from those already-parsed objects (O(n^2)
     cheap evaluations, not O(n^2) file re-parses) -- this is what makes
@@ -508,8 +497,8 @@ def screen_stack_burst_synchronization(
         dates:       Every acquisition date to screen (ISO strings).
         safe_zips:   {date: path to that date's .SAFE.zip}.
         orbit_files: {date: path to that date's .EOF orbit file}.
-        ground_point: Real ECEF ground point to evaluate synchronization
-                      at (e.g. the AOI center, or a real, stable
+        ground_point: ECEF ground point to evaluate synchronization
+                      at (e.g. the AOI center, or a stable
                       reference point) -- shared across all pairs for
                       consistency; per compute_burst_synchronization's
                       own docstring, synchronization is spatially
@@ -528,7 +517,7 @@ def screen_stack_burst_synchronization(
         evaluated. A pair (or a whole date) is omitted, with a logged
         warning, rather than failing the entire screen, if its SAFE
         zip/orbit file is missing or can't be parsed, or if
-        find_zero_doppler_time can't converge for it -- a real,
+        find_zero_doppler_time can't converge for it -- a
         per-pair/per-date data problem, not grounds to abandon
         screening the rest of the stack.
     """
@@ -618,18 +607,14 @@ def select_pairs_for_processing(
     runs, so a stack can be reduced to "worth processing" BEFORE
     spending the time, rather than only explained afterward.
 
-    This does NOT replace build_sbas_network(): after the pairs
-    selected here are actually processed, run build_sbas_network() on
-    their real measured coherence as usual. Burst sync predicts which
-    pairs are LIKELY to correlate well, but genuine ground
-    decorrelation (vegetation change, water, unrelated temporal
-    change) is a real, separate cause build_sbas_network's real-
-    coherence weighting still needs to catch -- burst sync being good
-    is necessary for a well-correlating TOPS pair, not sufficient on
-    its own. Defaults to a slightly generous redundancy for exactly
-    this reason: enough real, fully-processed pairs need to survive
-    for that second stage to still have meaningful choices, not just
-    whatever this cheaper, earlier screen happened to prefer.
+    This does NOT replace build_sbas_network(): after the pairs selected here
+    are processed, run build_sbas_network() on their measured coherence as
+    usual. Burst sync predicts which pairs are LIKELY to correlate well, but
+    ground decorrelation (vegetation change, water, other change over time) is a
+    separate cause that only measured coherence can show. Good burst sync is
+    necessary for a well-correlating TOPS pair, not sufficient. For this reason
+    the default keeps a few more pairs than strictly needed, so the second stage
+    still has choices.
 
     Args:
         sync_results: Output of screen_stack_burst_synchronization().
@@ -794,36 +779,22 @@ def select_reliable_reference_pixel(
 ) -> Tuple[Tuple[int, int], Dict[str, Any]]:
     """
     Choose a reference pixel that is reliably unwrapped across as many
-    of the given pairs as possible -- fixes a real, confirmed failure
-    mode: picking a reference pixel by coherence alone (or by an
-    arbitrary real-world landmark) and only checking per-pair
-    reliability AFTER pair selection means a single pair where that
-    specific pixel happens to be unreliable gets excluded post-hoc --
-    which can disconnect an SBAS network that build_sbas_network() had
-    already confirmed connected, forcing ad-hoc downstream workarounds
-    (per-component inversion + spatial stitching, or abandoning the
-    real inversion altogether) that a better-chosen reference pixel
-    usually makes unnecessary in the first place.
+    of the given pairs as possible.
 
-    CRITICAL, fixed after a real failure: "reliable" here must mean
-    exactly what unwrap.bridge_unwrap_regions() means by "valid
-    region" -- NOT simply conncomp > 0. bridge_unwrap_regions
-    additionally requires a labeled connected component to have at
-    least min_region_size pixels before it will bridge from/to it (a
-    small labeled fragment is more likely a real unwrapping artifact
-    than a genuinely reliable region), and raises ValueError outright
-    if the given reference_pixel's own label is too small -- even when
-    the raw conncomp value there is genuinely nonzero. An earlier
-    version of this function checked only conncomp > 0 and could
-    therefore choose a pixel bridge_unwrap_regions then rejected:
-    confirmed directly by a real run, "ValueError: reference_pixel
-    (7, 86) is not part of any valid region." This function now applies
-    the identical region-size criterion internally, so a pixel it
-    calls reliable is guaranteed to also be a valid region for
-    bridge_unwrap_regions -- PROVIDED min_region_size here is the same
-    value passed to that later bridge_unwrap_regions() call (both
-    default to 100 for exactly this reason; if one is overridden,
-    override the other to match).
+    Choosing a reference pixel by coherence alone, or at a landmark, can leave
+    some pairs where that pixel is not reliably unwrapped. Those pairs then
+    have to be excluded, which can disconnect an SBAS network that
+    build_sbas_network() had found connected. A better-chosen reference pixel
+    usually avoids this.
+
+    CRITICAL: "reliable" here means exactly what unwrap.bridge_unwrap_regions()
+    means by "valid region", NOT simply conncomp > 0. A labeled connected
+    component must also have at least min_region_size pixels, because a small
+    fragment is more likely an unwrapping artifact than a reliable region, and
+    bridge_unwrap_regions() raises ValueError if the reference pixel's region is
+    too small. A pixel chosen here is therefore always valid there, PROVIDED
+    min_region_size is the same in both calls (both default to 100; if you
+    change one, change the other).
 
     Args:
         conncomp_masks: {(date1, date2): connected-component array}
@@ -842,7 +813,7 @@ def select_reliable_reference_pixel(
                        high-coherence pixel that still fails to unwrap
                        reliably in even one pair is exactly the problem
                        this function exists to avoid.
-        preferred_point: Optional (row, col) -- e.g. a real,
+        preferred_point: Optional (row, col) -- e.g. a
                        georeferenced landmark's pixel position. If
                        given, pixels within search_radius_px of this
                        point are searched FIRST; the function only
@@ -1010,29 +981,28 @@ def despike_velocity(
     velocity: Any, valid_mask: Optional[Any] = None, size: int = 3
 ) -> Any:
     """
-    Real, optional post-processing cleanup for phase-unwrapping cycle-
+    Optional post-processing cleanup for phase-unwrapping cycle-
     slip artifacts: a NaN-aware spatial median filter over a per-pixel
     SBAS result (typically TimeSeriesResult.velocity, but works on any
     2D per-pixel array, e.g. a single date's displacement slice).
 
     Why this exists: SBAS inversion solves each pixel independently
     (see SBASTimeSeries._invert_native's own per-pixel-pattern grouped
-    least squares) -- a real, localized unwrapping error at a single
+    least squares) -- a localized unwrapping error at a single
     pixel in a single pair (a "cycle slip": the unwrapper picks the
     wrong 2*pi ambiguity for just that one pixel) produces an isolated,
     unphysically large outlier in that pixel's inverted velocity,
     surrounded by otherwise-normal neighbours. A median filter removes
     exactly this kind of isolated single-pixel spike while leaving
-    real, spatially-coherent deformation signal (which by definition
+    spatially-coherent deformation signal (which by definition
     extends over many neighbouring pixels, not a lone pixel) intact.
 
-    This is a real, standard InSAR post-processing step, but a coarse
-    one: applying it will also suppress genuine sub-window-scale,
-    highly localized real deformation if any exists (e.g. a single
-    collapsing structure smaller than `size` pixels wide). Apply it
-    once, compare against the pre-filtered map, and only keep the
-    result if it's visibly removing isolated speckle rather than
-    smoothing away real spatial structure.
+    This is a standard InSAR post-processing step, but a coarse
+    one: applying it will also suppress highly localized deformation if any
+    exists (e.g. a single collapsing structure smaller than `size` pixels wide).
+    Apply it once, compare against the unfiltered map, and only keep the result
+    if it is visibly removing isolated speckle rather than smoothing away
+    spatial structure.
 
     Uses a true NaN-aware median (scipy.ndimage.generic_filter with
     np.nanmedian) rather than filling NaNs with a placeholder value
@@ -1049,7 +1019,7 @@ def despike_velocity(
         size:       Median filter window size (pixels). 3 is a
                    reasonable, conservative default -- large enough to
                    remove single-pixel spikes, small enough to preserve
-                   most real spatial structure.
+                   most spatial structure.
 
     Returns:
         Filtered array, same shape as `velocity`, float32.
@@ -1084,6 +1054,9 @@ def velocity_std_error(result: "TimeSeriesResult") -> np.ndarray:
     independent, so it is a lower bound where they are correlated in time (seasonal motion, a missed
     unwrapping cycle), but it ranks pixels well: noisy pixels, where unwrapping and atmosphere leave the
     largest errors, get the largest values. NaN where the time series is incomplete.
+
+    Args:
+        result: Result of an SBAS inversion.
     """
     disp = np.asarray(result.displacement, dtype=np.float64)
     n = disp.shape[0]
@@ -1686,10 +1659,10 @@ class SBASTimeSeries:
         mask: Any = None,
     ) -> TimeSeriesResult:
         """
-        Weighted-least-squares SBAS inversion, using real per-pixel
+        Weighted-least-squares SBAS inversion, using per-pixel
         coherence as the weight rather than a hard threshold cutoff.
 
-        This is a genuinely separate method from invert(), not a
+        This is a separate method from invert(), not a
         modification of it — the existing OLS path (invert()) is left
         completely untouched, specifically so this method's own tests
         can compare against it directly: with every weight set to 1.0
@@ -1699,40 +1672,34 @@ class SBASTimeSeries:
         A^T A when W is the identity matrix. That equivalence is
         checked directly in this module's own tests, not just assumed.
 
-        Mathematics (Berardino et al. 2002, extended to the weighted
-        case): the standard SBAS system B*v = dphi is solved here as
-        (B^T W B) v = B^T W dphi, where W is a real, per-pixel,
-        per-pair diagonal weight matrix with w_i = coherence_i^2 (the
-        conventional InSAR weighting -- coherence-squared approximates
-        inverse phase variance under the standard InSAR phase noise
+        Mathematics (Berardino et al. 2002, extended to the weighted case): the
+        standard SBAS system B*v = dphi is solved here as (B^T W B) v = B^T W
+        dphi, where W is a per-pixel, per-pair diagonal weight matrix with w_i =
+        coherence_i^2 (the conventional InSAR weighting; coherence squared
+        approximates inverse phase variance under the standard InSAR phase noise
         model). Pairs classified as bridge_pairs by
-        DataValidator.classify_pairs() have their weight additionally
-        multiplied by `bridge_penalty`, acknowledging their lower
-        reliability while preserving the network topology they're
-        structurally necessary for -- this is the real mechanism that
-        fixes the specific failure this project has directly observed:
-        a network that looks well-connected by its own coherence
-        selection shattering into many disconnected islands the moment
-        low-quality-but-necessary pairs are excluded outright instead
-        of down-weighted.
+        DataValidator.classify_pairs() have their weight also multiplied by
+        `bridge_penalty`. That reflects their lower reliability and still keeps
+        the network connected: if such pairs were excluded outright, a network
+        that looks well connected could break into many disconnected islands.
 
-        Because the weight is a real, continuous per-pixel value (not
+        Because the weight is a continuous per-pixel value (not
         just a pass/fail threshold), this cannot reuse invert()'s
         pattern-grouping optimization (which relies on many pixels
         sharing an identical design matrix). Instead, pixels are
         grouped by which pairs are usable at all (coherence > 0, i.e.
-        a real, present observation), and within each such group the
+        a present observation), and within each such group the
         weighted normal equations are solved for every pixel at once
         via a single batched np.linalg.solve call over the group's
-        real per-pixel weights — not a slow per-pixel Python loop, and
+        per-pixel weights — not a slow per-pixel Python loop, and
         not an approximation using a group-average weight.
 
         Args:
-            pairs: Real InterferogramPair list forming the SBAS network.
+            pairs: InterferogramPair list forming the SBAS network.
             classification: Optional PairClassification from
                 DataValidator.classify_pairs() — if given, bridge_pairs
                 get bridge_penalty applied to their weight. If None,
-                all real pairs are weighted purely by coherence^2 with
+                all pairs are weighted purely by coherence^2 with
                 no bridge penalty (equivalent to classifying nothing
                 as a bridge).
             coherence_threshold: Pixels with zero usable coherence
@@ -1741,7 +1708,7 @@ class SBASTimeSeries:
                 pixel/pair observation is used AT ALL, not its weight
                 once included.
             bridge_penalty: Multiplier applied to a bridge pair's
-                weight (default 0.3, matching this feature's real
+                weight (default 0.3, matching this feature's
                 specification).
             reference_pixel: Same meaning as invert() -- required for
                 correct results; see invert()'s own docstring. With a
@@ -1749,6 +1716,9 @@ class SBASTimeSeries:
                 (highest mean coherence) is made among the kept pixels only.
             mask: Same meaning as invert(): pixels to keep, a boolean array
                 or a ClosureMask; dropped pixels come out NaN.
+            correct_unwrap: Correct unwrapping errors with phase closure before the
+                inversion.
+            correct_dem: Correct the DEM error.
 
         Returns:
             TimeSeriesResult, same shape and fields as invert().

@@ -70,7 +70,11 @@ def _freeze(v: Any) -> Any:
 
 
 def cached_file_parse(copier: Callable[[Any], Any] = copy.deepcopy):
-    """Decorator for ``parse(path, ...)`` functions: cache the result per file and arguments."""
+    """Decorator for ``parse(path, ...)`` functions: cache the result per file and arguments.
+
+    Args:
+        copier: Function that copies the cached value before it is returned.
+    """
 
     def deco(func):
         sig = inspect.signature(func)

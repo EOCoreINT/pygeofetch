@@ -821,7 +821,7 @@ class PostProcessor:
         right_crs: str | None = None,
     ) -> ProcessingResult:
         """
-        Real polygon overlay between two vector layers -- intersection,
+        Polygon overlay between two vector layers -- intersection,
         union, difference, symmetric_difference, or identity.
 
         Args:
@@ -833,9 +833,9 @@ class PostProcessor:
                          "identity".
             left_crs, right_crs: Override the CRS to interpret each
                          input in, if it isn't already set correctly in
-                         the file itself. If the two layers' real CRSs
+                         the file itself. If the two layers' CRSs
                          differ, `right` is reprojected to match `left`
-                         automatically before the real overlay runs.
+                         automatically before the overlay runs.
 
         Example::
 
@@ -908,7 +908,7 @@ class PostProcessor:
         aggfunc: str = "first",
     ) -> ProcessingResult:
         """
-        Real dissolve -- merge polygons sharing the same real attribute
+        Dissolve -- merge polygons sharing the same attribute
         value into single, combined geometries (or merge everything
         into one if `by` is None).
 
@@ -916,10 +916,10 @@ class PostProcessor:
             input:   Vector file path.
             output:  Output vector file path.
             by:      Column to group by before dissolving. None merges
-                     every real feature into a single geometry.
-            aggfunc: How to aggregate other real columns within each
+                     every feature into a single geometry.
+            aggfunc: How to aggregate other columns within each
                      group -- "first" (default), "sum", "mean", etc.
-                     (any real pandas groupby-agg function name).
+                     (any pandas groupby-agg function name).
 
         Example::
 
@@ -969,8 +969,8 @@ class PostProcessor:
         right_crs: str | None = None,
     ) -> ProcessingResult:
         """
-        Real spatial join -- attach attributes from `right` to features
-        in `left` based on a real spatial relationship, rather than a
+        Spatial join -- attach attributes from `right` to features
+        in `left` based on a spatial relationship, rather than a
         shared key column.
 
         Args:
@@ -979,10 +979,10 @@ class PostProcessor:
             how:         "inner" (default, drop unmatched left features),
                          "left" (keep all left features, null attributes
                          where unmatched), or "right".
-            predicate:   Real spatial relationship to test -- "intersects"
+            predicate:   Spatial relationship to test -- "intersects"
                          (default), "contains", "within", "touches",
                          "crosses", "overlaps".
-            left_crs, right_crs: Same real CRS-override/auto-reprojection
+            left_crs, right_crs: Same CRS-override/auto-reprojection
                          handling as overlay().
 
         Example::

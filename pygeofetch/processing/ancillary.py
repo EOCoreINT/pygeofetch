@@ -2,15 +2,14 @@
 Ancillary layers for hazard mapping, read from public cloud-optimised tiles
 (no login) straight onto a target grid: ``client.ancillary``.
 
-==================  ===================================================  ==============
-layer               source                                               values
-==================  ===================================================  ==============
-``gsw_occurrence``  JRC Global Surface Water 1984-2021, v1.4 (10° tiles)  % of months
-                                                                         with water
-``worldcover``      ESA WorldCover 10 m 2021, v200 (3° tiles)            land-cover class
-``hand``            Height Above Nearest Drainage from Copernicus GLO-30  metres
-                    (ASF, 1° tiles)
-==================  ===================================================  ==============
+==================  ====================================================================  ================
+layer               source                                                                values
+==================  ====================================================================  ================
+``gsw_occurrence``  JRC Global Surface Water 1984-2021, v1.4 (10° tiles)                  % of months with
+                                                                                          water
+``worldcover``      ESA WorldCover 10 m 2021, v200 (3° tiles)                             land-cover class
+``hand``            Height Above Nearest Drainage from Copernicus GLO-30 (ASF, 1° tiles)  metres
+==================  ====================================================================  ================
 
 Only the windows that cover the target grid are read (GDAL ``/vsicurl/``).
 For offline use point a layer at a local copy: ``tile_url=`` (a template

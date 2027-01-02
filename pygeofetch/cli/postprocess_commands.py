@@ -204,7 +204,7 @@ def cog_cmd(input, compress, blocksize, output):
     ),
 )
 def overlay_cmd(left, right, output, how):
-    """Real polygon overlay between two vector layers.
+    """Polygon overlay between two vector layers.
 
     Example: pygeofetch post overlay flood.geojson parcels.geojson -o flooded_parcels.geojson --how intersection
     """
@@ -254,7 +254,7 @@ def dissolve_cmd(input, output, by, aggfunc):
     ),
 )
 def spatial_join_cmd(left, right, output, how, predicate):
-    """Attach attributes from one vector layer to another by real spatial relationship.
+    """Attach attributes from one vector layer to another by spatial relationship.
 
     Example: pygeofetch post spatial-join points.geojson zones.geojson -o joined.geojson --predicate within
     """

@@ -95,7 +95,11 @@ class PlanetaryComputerProvider(AbstractBaseProvider):
     }
 
     def authenticate(self, credentials: Credentials) -> AuthSession:
-        """No login required — return empty session."""
+        """No login required — return empty session.
+
+        Args:
+            credentials: Ignored; the public catalogue needs none.
+        """
         session = AuthSession(
             provider=self.PROVIDER_ID,
             access_token=None,
@@ -206,6 +210,10 @@ class PlanetaryComputerProvider(AbstractBaseProvider):
         Tokens are fetched once per collection and reused for 30 minutes
         (they are valid for about an hour), so streaming many bands does
         not make one token request per band.
+
+        Args:
+            href: Asset address.
+            data: Scene the address belongs to; its collection selects the token.
         """
         import time as _time
 

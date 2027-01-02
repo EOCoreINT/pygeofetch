@@ -2,25 +2,22 @@
 pygeofetch.core.data_organizer — post-download organization.
 
 A flat download directory of dozens of scenes across dates, orbits, and
-sensors is genuinely unusable for downstream InSAR or multi-date optical
-work — this module turns that into a real, structured hierarchy plus a
-real manifest mapping the structure back to the underlying scene metadata.
+sensors is unusable for downstream InSAR or multi-date optical
+work — this module turns that into a structured hierarchy plus a
+manifest mapping the structure back to the underlying scene metadata.
 
-Real design choices, stated rather than left implicit:
+Design choices, stated rather than left implicit:
 
 - Grouping never *loses* the original files by default: `file_operation`
   defaults to "copy", not "move". A user who wants to reclaim disk space
   can opt into "move" or "symlink" explicitly, but the safe default
   doesn't require trusting the grouping logic before deleting the
   original flat download.
-- `prepare_insar_stack()` reuses the existing, already-verified
-  `pygeofetch.insar.stack_selection.select_burst_synchronized_dates`
-  engine for burst-timing-family classification rather than
-  reimplementing burst-sync checking a second time — the same real
-  engine the InSAR tutorials use directly. It only runs when real orbit
-  files are supplied; without them, this method still does real
-  track/date grouping, but honestly reports that burst-sync compatibility
-  could not be checked, rather than silently skipping the check.
+- `prepare_insar_stack()` uses
+  `pygeofetch.insar.stack_selection.select_burst_synchronized_dates` to classify
+  burst-timing families, the same engine the InSAR tutorials use. It only runs
+  when orbit files are supplied. Without them, this method still groups by track
+  and date, and reports that burst-sync compatibility could not be checked.
 """
 
 from __future__ import annotations
@@ -62,12 +59,10 @@ class OrganizerConfig(BaseModel):
     Attributes
     ----------
     group_by : list[GroupCriterion]
-        Real grouping hierarchy, applied in order — e.g.
-        ``["satellite", "date"]`` produces ``S2A/2024-06-15/scene.tif``,
-        while ``["date", "orbit"]`` produces ``2024-06-15/R054/scene.tif``.
-        Defaults to ``["date"]`` — the one grouping every real workflow
-        in this project (InSAR, optical time series) needs regardless of
-        anything else.
+        Grouping hierarchy, applied in order — e.g. ``["satellite",
+        "date"]`` produces ``S2A/2024-06-15/scene.tif``, while ``["date",
+        "orbit"]`` produces ``2024-06-15/R054/scene.tif``. Defaults to
+        ``["date"]``.
     file_operation : "copy" | "symlink" | "move"
         How files are placed into the grouped hierarchy. "copy" (the
         default) never touches the original flat download; "symlink"
@@ -76,7 +71,7 @@ class OrganizerConfig(BaseModel):
         destructive if the grouping logic ever gets something wrong —
         opt in deliberately, it is never the default.
     manifest_filename : str
-        Real manifest file written to `output_dir` after organizing.
+        Manifest file written to `output_dir` after organizing.
     """
 
     group_by: list[GroupCriterion] = Field(default_factory=_default_group_by)
@@ -86,7 +81,7 @@ class OrganizerConfig(BaseModel):
 
 @dataclass
 class OrganizeReport:
-    """Real result of an `organize()` call."""
+    """Result of an `organize()` call."""
 
     grouped: int = 0
     skipped_no_output: int = 0
@@ -99,7 +94,7 @@ class OrganizeReport:
 
 @dataclass
 class InSARStackReport:
-    """Real result of a `prepare_insar_stack()` call."""
+    """Result of a `prepare_insar_stack()` call."""
 
     tracks: dict[int, list[str]] = field(
         default_factory=dict
@@ -141,7 +136,7 @@ def _group_key_for(scene: SatelliteData, criterion: GroupCriterion) -> str:
 
 class DataOrganizer:
     """
-    Groups downloaded scenes into a real, structured hierarchy and
+    Groups downloaded scenes into a structured hierarchy and
     generates a manifest mapping that structure back to scene metadata.
 
     Examples
@@ -176,24 +171,24 @@ class DataOrganizer:
         output_dir: str | Path,
     ) -> OrganizeReport:
         """
-        Group real downloaded files into `output_dir` per `config.group_by`,
-        and write a real manifest.
+        Group downloaded files into `output_dir` per `config.group_by`,
+        and write a manifest.
 
         Parameters
         ----------
         results : list of (SatelliteData, DownloadResult)
-            Real, matched pairs — typically built by zipping the list
+            Matched pairs — typically built by zipping the list
             returned from `client.search()` with the list returned from
             `client.download()`, in the same order both calls preserve.
         output_dir : str or Path
-            Root of the real, organized hierarchy.
+            Root of the organized hierarchy.
 
         Returns
         -------
         OrganizeReport
-            Real counts and the manifest path — inspect `.skipped_*` to
-            see how many inputs were genuinely un-organizable (failed
-            downloads, or successful downloads with no real output path)
+            Counts and the manifest path — inspect `.skipped_*` to
+            see how many inputs were un-organizable (failed
+            downloads, or successful downloads with no output path)
             rather than silently losing that information.
         """
         output_dir = Path(output_dir)
@@ -283,24 +278,21 @@ class DataOrganizer:
         **burst_sync_kwargs: Any,
     ) -> InSARStackReport:
         """
-        Group downloaded SLCs by real track/relative-orbit and, when
-        real orbit files are supplied, check burst-timing-family
-        compatibility using the already-verified
-        `select_burst_synchronized_dates` engine — not a second,
+        Group downloaded SLCs by track/relative-orbit and, when
+        orbit files are supplied, check burst-timing-family
+        compatibility using the `select_burst_synchronized_dates` engine — not a second,
         independent reimplementation of that check.
 
         Parameters
         ----------
         results : list of (SatelliteData, DownloadResult)
-            Real, matched SLC scenes and their download results.
+            Matched SLC scenes and their download results.
         orbit_files : dict[str, Path], optional
-            Real `{date: orbit_file_path}` mapping, e.g. from
-            `fetch_orbit_file()` for each date. Burst-sync checking is
-            skipped (honestly, not silently) when this is omitted --
-            it's a real, separate download step, not something this
-            method can fabricate.
+            `{date: orbit_file_path}` mapping, e.g. from
+            `fetch_orbit_file()` for each date. Without it, burst-sync
+            checking is skipped and the report says so.
         ground_point : tuple[float, float, float], optional
-            Real ECEF ground point for the AOI center, required only
+            ECEF ground point for the AOI center, required only
             when `orbit_files` is supplied (needed by the underlying
             burst-sync engine's zero-Doppler geometry).
         **burst_sync_kwargs
@@ -310,9 +302,9 @@ class DataOrganizer:
         Returns
         -------
         InSARStackReport
-            Real per-track grouping, orphaned scenes (no relative_orbit
+            Per-track grouping, orphaned scenes (no relative_orbit
             metadata -- can't be placed in any track), and, when
-            burst-sync was checked, the real classification report from
+            burst-sync was checked, the classification report from
             `select_burst_synchronized_dates`.
         """
         report = InSARStackReport()

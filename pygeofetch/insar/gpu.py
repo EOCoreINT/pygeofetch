@@ -3,7 +3,7 @@ GPU/CPU array module abstraction for the InSAR pipeline.
 
 Coherence estimation (windowed cross-correlation over the full scene)
 and SBAS inversion (a single large matrix solve over every pixel at
-once) are the two steps that genuinely benefit from GPU acceleration
+once) are the two steps that benefit from GPU acceleration
 at scale — both are already vectorized, large-array operations, not
 per-pixel Python loops, which is exactly the shape of computation
 CuPy accelerates well.
@@ -18,19 +18,11 @@ Usage::
     # works unchanged on either backend, since CuPy's array API mirrors
     # numpy's directly.
 
-Honesty note (important, not boilerplate): this module's CPU fallback
-path and GPU-detection logic are both directly tested and confirmed
-working. The actual GPU-accelerated numerical path (real CuPy array
-operations executing on real CUDA hardware) has NOT been verified
-against real GPU hardware — no GPU was available in the environment
-this was built and tested in. The array operations are written to
-mirror the existing, already-verified numpy/scipy logic line-for-line
-specifically to minimize the risk of a behavioral difference, but
-"correct by construction against a numpy-mirroring API" is not the
-same claim as "confirmed correct by execution." Test on real GPU
-hardware before relying on this for production results, and please
-report back either way — that's a real gap in this module's
-verification, not a formality.
+Testing status: the CPU fallback path and the GPU detection are tested. The GPU
+path itself (CuPy array operations on CUDA hardware) has NOT been run on a GPU.
+It mirrors the numpy/scipy code line for line to reduce the risk of a
+difference, but check it on your own GPU hardware before relying on it for
+production results, and please report what you find.
 """
 
 from __future__ import annotations
@@ -159,7 +151,11 @@ def _warn_once() -> None:
 def to_numpy(arr: Any) -> Any:
     """Move an array back to host memory if it's a CuPy array; a no-op
     for numpy arrays. Use this at the boundary between GPU-accelerated
-    steps and the rest of the pipeline, which is not GPU-aware."""
+    steps and the rest of the pipeline, which is not GPU-aware.
+
+    Args:
+        arr: NumPy or CuPy array.
+    """
     if hasattr(arr, "get"):  # cupy.ndarray has .get(), numpy.ndarray does not
         return arr.get()
     return arr

@@ -69,7 +69,12 @@ def network_stats(
     max_temporal_baseline_days: int,
     min_redundancy: int = 2,
 ) -> NetworkStats:
-    """Union-find over pairs closer than ``max_temporal_baseline_days``."""
+    """Union-find over pairs closer than ``max_temporal_baseline_days``.
+
+    Args:
+        dates: Acquisition dates, ``YYYY-MM-DD``.
+        min_redundancy: Dates with fewer partners than this are listed as weak.
+    """
     ds = sorted(set(dates))
     n = len(ds)
     parent = list(range(n))
@@ -180,7 +185,15 @@ def thin_dates(
     gb_per_scene: float = 7.5,
     min_redundancy: int = 2,
 ) -> ThinningResult:
-    """Choose a connected, evenly spaced subset of ``dates``."""
+    """Choose a connected, evenly spaced subset of ``dates``.
+
+    Args:
+        max_temporal_baseline_days: Longest time between two dates of a pair, days.
+        thin_to_days: Wanted time between two kept dates, days.
+        max_download_gb: Largest total download, GB.
+        gb_per_scene: Size of one scene, GB.
+        min_redundancy: Fewest partners each date should keep.
+    """
     all_dates = sorted(set(dates))
     before = network_stats(all_dates, max_temporal_baseline_days, min_redundancy)
     gb_before = len(all_dates) * gb_per_scene
@@ -277,7 +290,11 @@ def thin_dates(
 
 
 def date_groups(scenes: Sequence[object]) -> dict[str, list[object]]:
-    """Group scene objects by acquisition date (``scene.datetime``)."""
+    """Group scene objects by acquisition date (``scene.datetime``).
+
+    Args:
+        scenes: Scene objects.
+    """
     out: dict[str, list[object]] = {}
     for s in scenes:
         key = str(getattr(s, "datetime", ""))[:10]

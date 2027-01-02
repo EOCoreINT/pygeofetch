@@ -96,18 +96,18 @@ class SpectralIndices:
         Set chunked=True for large rasters (e.g. drone orthomosaics)
         that shouldn't be fully loaded into memory at once, and that
         may exceed the standard GeoTIFF 4GB size limit -- this writes
-        a proper tiled, BigTIFF output, processed in real, fixed-size
+        a proper tiled, BigTIFF output, processed in fixed-size
         tiles rather than one full-array read/write. Default is False
         to preserve existing behavior and performance for the common,
         normal-sized-scene case.
 
         If red and nir point to the SAME merged multi-band image (e.g.
         a drone orthomosaic with all bands in one file), the correct
-        bands are auto-detected from its real band descriptions -- no
+        bands are auto-detected from its band descriptions -- no
         manual pre-splitting required.
 
         If bbox or geometry is supplied, the computed NDVI raster is
-        clipped to it afterward -- same real bbox/GeoJSON-file/dict/
+        clipped to it afterward -- same bbox/GeoJSON-file/dict/
         shapely-geometry handling and automatic CRS reprojection as
         Preprocessor.clip(). A no-op if neither is given.
         """
@@ -173,9 +173,9 @@ class SpectralIndices:
 
         If rededge and nir point to the SAME multi-band file (e.g. a
         drone orthomosaic with all bands in one raster), the correct
-        bands are auto-detected from the file's own real band
+        bands are auto-detected from the file's own band
         descriptions -- no manual pre-splitting required. If the file
-        has no real, matching band descriptions, a clear error is
+        has no matching band descriptions, a clear error is
         raised rather than silently reading band 1 for both roles.
         """
         rededge_ref, nir_ref = rededge, nir
@@ -238,7 +238,7 @@ class SpectralIndices:
         Set chunked=True for large rasters that shouldn't be fully
         loaded into memory at once (see ndvi's docstring for details).
         If blue, red, and nir point to the SAME merged multi-band
-        image, the correct bands are auto-detected from its real band
+        image, the correct bands are auto-detected from its band
         descriptions.
         """
         np = _require_numpy()
@@ -308,7 +308,7 @@ class SpectralIndices:
         Set chunked=True for large rasters that shouldn't be fully
         loaded into memory at once (see ndvi's docstring for details).
         If red and nir point to the SAME merged multi-band image, the
-        correct bands are auto-detected from its real band descriptions.
+        correct bands are auto-detected from its band descriptions.
         """
         np = _require_numpy()
         red_ref, nir_ref = red, nir
@@ -370,7 +370,7 @@ class SpectralIndices:
         Set chunked=True for large rasters that shouldn't be fully
         loaded into memory at once (see ndvi's docstring for details).
         If green and nir point to the SAME merged multi-band image,
-        the correct bands are auto-detected from its real band
+        the correct bands are auto-detected from its band
         descriptions.
         """
         green_ref, nir_ref = green, nir
@@ -424,7 +424,7 @@ class SpectralIndices:
         Set chunked=True for large rasters that shouldn't be fully
         loaded into memory at once (see ndvi's docstring for details).
         If green and swir1 point to the SAME merged multi-band image,
-        the correct bands are auto-detected from its real band
+        the correct bands are auto-detected from its band
         descriptions.
         """
         green_ref, swir_ref = green, swir1
@@ -480,7 +480,7 @@ class SpectralIndices:
         Set chunked=True for large rasters that shouldn't be fully
         loaded into memory at once (see ndvi's docstring for details).
         If nir and swir1 point to the SAME merged multi-band image,
-        the correct bands are auto-detected from its real band
+        the correct bands are auto-detected from its band
         descriptions.
         """
         nir_ref, swir_ref = nir, swir1
@@ -533,7 +533,7 @@ class SpectralIndices:
         Set chunked=True for large rasters that shouldn't be fully
         loaded into memory at once (see ndvi's docstring for details).
         If green and swir1 point to the SAME merged multi-band image,
-        the correct bands are auto-detected from its real band
+        the correct bands are auto-detected from its band
         descriptions.
         """
         green_ref, swir_ref = green, swir1
@@ -587,7 +587,7 @@ class SpectralIndices:
         Set chunked=True for large rasters that shouldn't be fully
         loaded into memory at once (see ndvi's docstring for details).
         If nir and swir1 point to the SAME merged multi-band image,
-        the correct bands are auto-detected from its real band
+        the correct bands are auto-detected from its band
         descriptions.
         """
         nir_ref, swir_ref = nir, swir1
@@ -641,7 +641,7 @@ class SpectralIndices:
         Set chunked=True for large rasters that shouldn't be fully
         loaded into memory at once (see ndvi's docstring for details).
         If nir and swir2 point to the SAME merged multi-band image,
-        the correct bands are auto-detected from its real band
+        the correct bands are auto-detected from its band
         descriptions.
         """
         nir_ref, swir_ref = nir, swir2
@@ -1105,7 +1105,7 @@ class SpectralIndices:
                         orthomosaics) that shouldn't be fully loaded
                         into memory at once, and that may exceed the
                         standard GeoTIFF 4GB size limit. Processes in
-                        real, fixed-size tiles and writes a proper
+                        fixed-size tiles and writes a proper
                         tiled, BigTIFF output. Default False preserves
                         existing behavior for normal-sized rasters.
             bbox, geometry, geometry_crs: If given, the result is

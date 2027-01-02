@@ -1,29 +1,14 @@
 """
 Shared, canonical SAR math utilities.
 
-Real, confirmed finding: pygeofetch.processing.sar.SARProcessor.coherence()
-and pygeofetch.insar.interferogram's internal _estimate_coherence /
-_estimate_coherence_chunked independently implemented the identical,
-real, standard interferometric coherence formula
-(|<s1*conj(s2)>| / sqrt(<|s1|^2><|s2|^2>)) -- both verified correct
-(same epsilon-safe denominator, same [0,1] clipping), but as two
-separate copies to keep in sync.
+Interferometric coherence: |<s1*conj(s2)>| / sqrt(<|s1|^2><|s2|^2>).
 
-This module is the new, single, canonical home for the general-purpose
-version, now used by pygeofetch.processing.sar. The insar package's own
-internal version deliberately remains separate rather than being
-force-unified here: it's tightly coupled to a large (2500+ line),
-already extensively real-world-validated class
-(pygeofetch.insar.interferogram's interferogram generator, exercised
-throughout this project's own Bu'ertai validation run), has a real,
-separate chunked variant for memory-safe processing of full-scene
-Sentinel-1 SLC rasters (which can be multiple gigabytes), and already
-supports GPU acceleration via pygeofetch.insar.gpu. Refactoring that
-file to depend on this one (or vice versa) was judged too risky for
-the real, marginal benefit versus the chance of a regression in
-already-proven code -- consolidating the safely-consolidatable
-standalone duplicate here, and documenting why the other one stays
-separate, is the honest tradeoff being made.
+This module holds the general-purpose version, used by
+pygeofetch.processing.sar. The insar package keeps its own version on purpose:
+it is part of pygeofetch.insar.interferogram's interferogram generator, has a
+chunked variant for memory-safe processing of full-scene Sentinel-1 SLC rasters
+(which can be several gigabytes), and supports GPU acceleration via
+pygeofetch.insar.gpu.
 """
 
 from __future__ import annotations
@@ -37,12 +22,12 @@ def estimate_interferometric_coherence(
     window: int = 7,
 ) -> Any:
     """
-    Real, standard interferometric coherence between two complex SAR
+    Standard interferometric coherence between two complex SAR
     images (co-registered SLC data).
 
     Formula (standard InSAR coherence estimator):
         coherence = |<s1 * conj(s2)>| / sqrt(<|s1|^2> * <|s2|^2>)
-    where <> denotes local spatial averaging over a real window
+    where <> denotes local spatial averaging over a window
     (boxcar/uniform filter here) -- coherence measures how consistent
     the phase relationship between the two acquisitions is at each
     pixel; 1.0 means perfectly stable, 0.0 means fully decorrelated
@@ -52,26 +37,26 @@ def estimate_interferometric_coherence(
     Parameters
     ----------
     complex_image_1, complex_image_2 : np.ndarray
-        Real, co-registered complex SAR images (dtype complex64/128),
+        Co-registered complex SAR images (dtype complex64/128),
         same shape.
     window : int
-        Real local-averaging window size (pixels). Larger windows give
+        Local-averaging window size (pixels). Larger windows give
         a smoother, more statistically stable coherence estimate at
-        the cost of spatial resolution -- 7 is a common, real default
+        the cost of spatial resolution -- 7 is a common, default
         for Sentinel-1 IW processing.
 
     Returns
     -------
     np.ndarray
-        Real float32 coherence, same shape as input, values clipped to
-        the real, physically valid [0, 1] range (protects against
+        Float32 coherence, same shape as input, values clipped to
+        the physically valid [0, 1] range (protects against
         floating-point roundoff producing a value fractionally outside
         that range, not because the formula itself can exceed it).
 
     Raises
     ------
     ValueError
-        If the two input images don't share the same real shape.
+        If the two input images don't share the same shape.
     """
     import numpy as np
     from scipy import ndimage

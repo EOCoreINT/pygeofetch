@@ -9,7 +9,7 @@
     .card{fill:var(--gf-svg-box,#fff);stroke:#c7b8ee;stroke-width:1.3}
     .out{fill:var(--gf-svg-box,#fff);stroke:#2a6fb0;stroke-width:1.5}
     .orch{fill:#fff6e6;stroke:#d98a1f;stroke-width:1.6;stroke-dasharray:7 5}
-    .flow3{stroke:#7a5cc7;stroke-width:2;fill:none;stroke-dasharray:6 6;animation:dash 1.2s linear infinite}
+    .flow3{stroke:#7a5cc7;stroke-width:2;fill:none;stroke-dasharray:6 6}
     .head3{fill:#7a5cc7}
     .pt{font:600 14px Ubuntu,system-ui,sans-serif;fill:#6a49b8}
     .ot{font:600 12.5px Ubuntu,system-ui,sans-serif;fill:#b36f0f}
@@ -17,15 +17,13 @@
     .m{font:600 13.5px "Ubuntu Mono",ui-monospace,monospace;fill:#2a6fb0}
     .s{font:400 12px Ubuntu,system-ui,sans-serif;fill:var(--gf-svg-sub,#5a5c63)}
     .lab{font:500 12px Ubuntu,system-ui,sans-serif;fill:#2a6fb0}
-    .flow{stroke:#2a6fb0;stroke-width:2;fill:none;stroke-dasharray:6 6;animation:dash 1.2s linear infinite}
-    .flow2{stroke:#1fa37a;stroke-width:2;fill:none;stroke-dasharray:6 6;animation:dash 1.2s linear infinite}
+    .flow{stroke:#2a6fb0;stroke-width:2;fill:none;stroke-dasharray:6 6}
+    .flow2{stroke:#1fa37a;stroke-width:2;fill:none;stroke-dasharray:6 6}
     .head{fill:#2a6fb0}.head2{fill:#1fa37a}
-    @keyframes dash{to{stroke-dashoffset:-12}}
     @media (prefers-color-scheme:dark){
       .box,.row,.chip{fill:#242526}.client{fill:#1e2a38;stroke:#4a8fd0}.row{stroke:#3b4f66}
       .adapter{fill:#1c2d27}.proc{fill:#221c36;stroke:#9a83e0}.card{fill:#242526;stroke:#4a3f70}.out{fill:#242526}.orch{fill:#2e2517;stroke:#e0a040}.pt{fill:#b7a2ff}.ot{fill:#f0b860}.t{fill:#e3e3e3}.s{fill:#b0b3b8}.m,.lab{fill:#6cb0f0}
     }
-    @media (prefers-reduced-motion:reduce){.flow,.flow2,.flow3{animation:none}}
   </style>
 
   <!-- left: you -->

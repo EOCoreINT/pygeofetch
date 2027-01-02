@@ -241,7 +241,7 @@ def find_files(
 
     Args:
         directory: Root directory to search.
-        pattern: Glob pattern (e.g., '*.tif', '**/*.json').
+        pattern: Glob pattern (e.g., ``*.tif``, ``**/*.json``).
         recursive: If True, search subdirectories.
 
     Returns:

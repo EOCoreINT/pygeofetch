@@ -3,25 +3,20 @@ Amplitude-based offset tracking ("speckle tracking") for pygeofetch.
 
 Conventional phase-based InSAR fails once deformation gradients exceed
 the phase ambiguity limit(Nyquist Limit) — roughly half a wavelength of LOS motion
-between acquisitions, about 2.8cm for Sentinel-1's real C-band
+between acquisitions, about 2.8cm for Sentinel-1's C-band
 wavelength. Active mining subsidence, fast landslides, and large
 co-seismic or volcanic deformation routinely exceed this. Offset
-tracking sidesteps the ambiguity entirely by cross-correlating real
+tracking sidesteps the ambiguity entirely by cross-correlating
 SAR amplitude (not phase) between two acquisitions, directly measuring
 whole-and-fractional-pixel shifts in range and azimuth — immune to
 phase wrapping, at the cost of much coarser precision (typically
 1/10 to 1/30 of a pixel, versus phase InSAR's sub-millimetre
 precision).
 
-This module implements the amplitude cross-correlation and sub-pixel
-refinement pieces, verified here against synthetic shifted images with
-a precisely known ground-truth shift. The geometric projection from
-raw (range, azimuth) pixel offsets to ground (East, North, Up)
-displacement is deliberately NOT in this module — see
-offset_geometry.py, built separately and grounded in a specific,
-cited real-geometry reference rather than derived from memory, the
-same discipline this project already applies to
-geolocation.los_to_vertical_displacement's own citations.
+This module holds the amplitude cross-correlation and sub-pixel refinement,
+tested against synthetic shifted images with a precisely known shift. The
+projection from raw (range, azimuth) pixel offsets to ground (East, North, Up)
+displacement is in offset_geometry.py.
 """
 
 from __future__ import annotations
@@ -36,20 +31,15 @@ logger = logging.getLogger("pygeofetch.insar.offset_tracking")
 @dataclass(frozen=True)
 class OffsetTrackingResult:
     """
-    Real per-window offset tracking output.
+    Per-window offset tracking output.
 
-    range_offset / azimuth_offset are in PIXELS (sub-pixel precision),
-    positive meaning the reference-image feature is found at a larger
-    range/azimuth pixel coordinate in the secondary image. snr is the
-    real correlation-peak signal-to-noise ratio at each window (see
-    compute_snr's own docstring for the exact definition used).
-    reliable is True where snr >= the caller's threshold — window
-    results below threshold are NOT zeroed, they're left as computed,
-    so a caller can inspect what a low-confidence match actually
-    looked like; masking to NaN is the caller's decision (matching
-    this project's own "fail loudly, never silently interpolate"
-    principle — a match this module doesn't trust is flagged, not
-    hidden).
+    range_offset / azimuth_offset are in PIXELS (sub-pixel precision), positive
+    meaning the reference-image feature is found at a larger range/azimuth pixel
+    coordinate in the secondary image. snr is the correlation-peak
+    signal-to-noise ratio at each window (see compute_snr for the definition).
+    reliable is True where snr >= the caller's threshold. Results below the
+    threshold are flagged, NOT zeroed, so you can inspect what a low-confidence
+    match looked like; masking to NaN is left to you.
     """
 
     range_offset: "Any"  # (n_windows_y, n_windows_x) float32, pixels
@@ -71,7 +61,7 @@ def _require_numpy():
 
 def normalized_cross_correlation(reference_patch, search_patch):
     """
-    Real, standard normalized cross-correlation surface between a
+    Standard normalized cross-correlation surface between a
     fixed reference patch and a larger search patch, computed via FFT
     for speed (mathematically identical to the direct sliding-window
     NCC definition, verified against the direct computation in this
@@ -85,22 +75,22 @@ def normalized_cross_correlation(reference_patch, search_patch):
                      sqrt(sum[(R - R_mean)^2] * sum[(S_win - S_win_mean)^2])
 
     where R is the reference patch and S_win is the search-patch
-    window at offset (dy,dx), matched in size to R. Returns a real
+    window at offset (dy,dx), matched in size to R. Returns a
     correlation surface in [-1, 1] at every valid offset — 1.0 means a
     perfect match, not just a strong one.
 
     Args:
-        reference_patch: 2D real array, the fixed template (from the
+        reference_patch: 2D array, the fixed template (from the
             reference-date amplitude image).
-        search_patch: 2D real array, LARGER than reference_patch in
+        search_patch: 2D array, LARGER than reference_patch in
             both dimensions (from the secondary-date amplitude image,
             centered on the same nominal location but padded outward
-            by the real search radius).
+            by the search radius).
 
     Returns:
-        2D real array of shape
+        2D array of shape
         (search_patch.shape[0] - reference_patch.shape[0] + 1,
-         search_patch.shape[1] - reference_patch.shape[1] + 1),
+        search_patch.shape[1] - reference_patch.shape[1] + 1),
         the NCC value at every valid alignment.
     """
     np = _require_numpy()
@@ -158,7 +148,7 @@ def normalized_cross_correlation(reference_patch, search_patch):
 
 def subpixel_peak_offset(ncc_surface) -> Tuple[float, float, float]:
     """
-    Real sub-pixel refinement of the NCC surface's peak location via
+    Sub-pixel refinement of the NCC surface's peak location via
     1D parabolic interpolation along each axis independently, applied
     at the integer peak — standard technique (e.g. described in Debella-
     Gilo & Kääb 2011 for exactly this SAR offset-tracking use case).
@@ -167,17 +157,17 @@ def subpixel_peak_offset(ncc_surface) -> Tuple[float, float, float]:
     (iy, ix):
         delta = 0.5 * (f(-1) - f(+1)) / (f(-1) - 2*f(0) + f(+1))
     where f(-1), f(0), f(+1) are the NCC values at the peak and its two
-    immediate neighbors along that axis. delta is the real, sub-pixel
+    immediate neighbors along that axis. delta is the sub-pixel
     correction to add to the integer peak location.
 
     Args:
-        ncc_surface: 2D real NCC output from normalized_cross_correlation.
+        ncc_surface: 2D NCC output from normalized_cross_correlation.
 
     Returns:
         (peak_y, peak_x, peak_value) — sub-pixel peak location in the
         NCC surface's own index space (NOT yet converted to a
         range/azimuth offset — see track_offset_window, which handles
-        that conversion using the real window geometry), and the real
+        that conversion using the window geometry), and the
         interpolated peak correlation value.
     """
     np = _require_numpy()
@@ -215,31 +205,30 @@ def compute_snr(
     ncc_surface, peak_yx: Tuple[int, int], exclusion_radius: int = 2
 ) -> float:
     """
-    Real signal-to-noise ratio of an NCC correlation peak, used to
-    reject false matches in featureless areas (open water, smooth
-    bare terrain) where the "peak" is just noise rather than a real
-    matched feature.
+    Signal-to-noise ratio of an NCC correlation peak, used to reject false
+    matches in featureless areas (open water, smooth bare terrain) where the
+    "peak" is just noise rather than a matched feature.
 
     SNR = peak_value / std(background), where "background" is every
-    NCC surface value OUTSIDE a real exclusion window around the peak
-    (default radius 2 pixels) — this is the real, standard formulation
+    NCC surface value OUTSIDE an exclusion window around the peak
+    (default radius 2 pixels) — this is the standard formulation
     (e.g. used in ampcor/GAMMA-style offset trackers), not a peak-to-
     mean ratio, since a peak-to-mean ratio can look artificially
     strong on a surface that's mostly near-zero even when the peak
     itself is weak noise.
 
     Args:
-        ncc_surface: 2D real NCC output.
+        ncc_surface: 2D NCC output.
         peak_yx: Integer (row, col) location of the peak (NOT the
             sub-pixel-refined location — the background exclusion
-            window is defined on the real, discrete surface).
+            window is defined on the discrete surface).
         exclusion_radius: Pixels around the peak excluded from the
             background statistics.
 
     Returns:
-        Real SNR value. Returns 0.0 (not NaN, not a crash) if the
+        SNR value. Returns 0.0 (not NaN, not a crash) if the
         entire surface is within the exclusion radius of the peak —
-        a real edge case for very small search windows, handled
+        an edge case for very small search windows, handled
         explicitly rather than raising.
     """
     np = _require_numpy()
@@ -265,16 +254,11 @@ def compute_snr(
 
 class OffsetTracker:
     """
-    Tiles the verified NCC + sub-pixel + SNR primitives across a full
-    real image pair on a configurable window/step grid — the real
-    "Feature 2" entry point from the spec.
+    Applies the NCC, sub-pixel and SNR functions across a full image pair on a
+    configurable window/step grid.
 
-    Deliberately does NOT do geometric projection to ground ENU
-    displacement (see this module's own top-level docstring for why
-    that's a separate, not-yet-built piece: it needs a real, cited
-    geometry reference, the same discipline this project already
-    applies to geolocation.los_to_vertical_displacement's own
-    citations, not a formula written from memory).
+    Does NOT project to ground ENU displacement; see offset_geometry.py for
+    that.
 
     Example::
 
@@ -324,25 +308,21 @@ class OffsetTracker:
         snr_threshold: float = 3.0,
     ) -> OffsetTrackingResult:
         """
-        Real, full-image offset tracking on this tracker's configured
+        Full-image offset tracking on this tracker's configured
         window/step grid.
 
         Args:
-            reference_amplitude: 2D real amplitude array (NOT phase —
+            reference_amplitude: 2D amplitude array (NOT phase —
                 see this module's own top-level docstring for why
                 amplitude specifically).
-            secondary_amplitude: 2D real amplitude array, same
-                dimensions as reference_amplitude, real coregistered
+            secondary_amplitude: 2D amplitude array, same
+                dimensions as reference_amplitude, coregistered
                 geometry (same convention InterferogramGenerator
                 already assumes for phase-based pairs).
-            snr_threshold: Real per-window SNR floor (spec default
-                3.0) below which a window's offset is marked
-                unreliable — NOT silently dropped, marked, matching
-                this project's "fail loudly, never silently
-                interpolate" principle: reliable=False windows are
-                still present in the output with their real computed
-                values, so a caller can inspect what a rejected match
-                actually looked like.
+            snr_threshold: Per-window SNR floor (default 3.0). A window below it
+                is marked reliable=False, not dropped: its computed values stay
+                in the output, so you can inspect what a rejected match looked
+                like.
 
         Returns:
             OffsetTrackingResult with per-window offsets, SNR, and a

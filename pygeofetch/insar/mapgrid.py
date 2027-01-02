@@ -161,10 +161,14 @@ class MapGrid:
         }
 
     def bin_values(self, lon, lat, values):
-        """Mean of real values (e.g. unwrapped phase, displacement, heights) per cell, and pixels per cell.
+        """Mean of values (e.g. unwrapped phase, displacement, heights) per cell, and pixels per cell.
 
         Use :meth:`bin` for wrapped phase (averaging wrapped values directly is wrong at the +-pi jump). Non-finite
         values are ignored; cells without values are NaN. Returns ``(mean, n)``, each of shape ``(ny, nx)``.
+
+        Args:
+            lon: Longitude of each pixel.
+            lat: Latitude of each pixel.
         """
         return _bin_values_impl(self, lon, lat, values)
 
@@ -227,6 +231,9 @@ def aliasing_limit_m_per_yr(wavelength_m: float, days: float) -> float:
 
     Neighbouring pixels can differ by at most half a cycle (a quarter wavelength of line-of-sight motion) per pair:
     ``wavelength / 4 / (days / 365.25)``. Sentinel-1, 12 days: 0.42 m/yr; NISAR L-band, 12 days: about 1.8 m/yr.
+
+    Args:
+        wavelength_m: Radar wavelength, metres.
     """
     if days <= 0:
         raise ValueError("days must be positive")
@@ -243,6 +250,10 @@ def masked_pixels(
 
     Pixels at sub-swath edges (IW2 near range, IW1 far range) are not exactly zero but have no valid samples in one
     of the two dates (coherence ~0); :meth:`MapGrid.bin` would average them with full weight.
+
+    Args:
+        result: InterferogramResult of the pair.
+        dem: DEM file.
     """
     px = interferogram_pixels(result, dem)
     out = {k: np.ravel(px[k]) for k in ("phase", "coherence", "lon", "lat")}
@@ -251,7 +262,11 @@ def masked_pixels(
 
 
 def merge_pixels(parts) -> Dict[str, np.ndarray]:
-    """The pixels of several sub-swaths together: binned, a cell where they overlap averages pixels of both."""
+    """The pixels of several sub-swaths together: binned, a cell where they overlap averages pixels of both.
+
+    Args:
+        parts: Pixel dictionaries, one per sub-swath.
+    """
     parts = list(parts)
     return {k: np.concatenate([p[k] for p in parts]) for k in parts[0]}
 
@@ -259,7 +274,12 @@ def merge_pixels(parts) -> Dict[str, np.ndarray]:
 def swath_coverage(
     binned_a: Dict[str, np.ndarray], binned_b: Dict[str, np.ndarray]
 ) -> np.ndarray:
-    """Per cell: 0 no data, 1 the first sub-swath only, 2 the second only, 3 both (from :meth:`MapGrid.bin`)."""
+    """Per cell: 0 no data, 1 the first sub-swath only, 2 the second only, 3 both (from :meth:`MapGrid.bin`).
+
+    Args:
+        binned_a: First sub-swath.
+        binned_b: Second sub-swath.
+    """
     return np.where(binned_a["n"] > 0, 1, 0) + np.where(binned_b["n"] > 0, 2, 0)
 
 
@@ -272,6 +292,10 @@ def seam_offset(
     Returns ``overlap_cells``, ``seam_offset_rad`` (phase of a minus b, weighted by the lower phase consistency
     of the two; near 0 when the sub-swaths are aligned) and ``agreement`` (length of the mean phasor of the
     difference: 1 = identical phase in every overlap cell).
+
+    Args:
+        binned_a: First sub-swath, from :meth:`MapGrid.bin`.
+        binned_b: Second sub-swath, from :meth:`MapGrid.bin`.
     """
     both = (binned_a["n"] > 0) & (binned_b["n"] > 0)
     weight = np.fmin(binned_a["phase_coherence"], binned_b["phase_coherence"])[both]
@@ -289,7 +313,12 @@ _BINNED_FIELDS = ("phase", "phase_coherence", "coherence", "n")
 def save_binned(
     path: PathLike, binned: Dict[Tuple[str, str], Dict[str, np.ndarray]]
 ) -> Optional[Path]:
-    """Save ``{(date1, date2): MapGrid.bin(...)}`` to one compressed .npz (nothing is written for an empty dict)."""
+    """Save ``{(date1, date2): MapGrid.bin(...)}`` to one compressed .npz (nothing is written for an empty dict).
+
+    Args:
+        path: File to write (.npz).
+        binned: The binned pairs.
+    """
     if not binned:
         return None
     path = Path(path)
@@ -302,7 +331,11 @@ def save_binned(
 
 
 def load_binned(path: PathLike) -> Dict[Tuple[str, str], Dict[str, np.ndarray]]:
-    """Read what :func:`save_binned` wrote; an empty dict if the file is missing."""
+    """Read what :func:`save_binned` wrote; an empty dict if the file is missing.
+
+    Args:
+        path: File written by :func:`save_binned`.
+    """
     path = Path(path)
     out: Dict[Tuple[str, str], Dict[str, np.ndarray]] = {}
     if not path.exists():

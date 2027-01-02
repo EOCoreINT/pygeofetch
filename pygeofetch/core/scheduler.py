@@ -581,7 +581,11 @@ class PipelineScheduler:
         return pipeline
 
     def add_pipeline(self, pipeline: Pipeline) -> None:
-        """Register a Pipeline object directly."""
+        """Register a Pipeline object directly.
+
+        Args:
+            pipeline: Pipeline to register, under its own name.
+        """
         self._pipelines[pipeline.name] = pipeline
 
     def list_pipelines(self) -> list[dict[str, Any]]:

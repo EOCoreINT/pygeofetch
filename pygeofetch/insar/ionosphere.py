@@ -1,55 +1,34 @@
 """
-Real, verified ionospheric phase correction for InSAR.
+Ionospheric phase correction for InSAR.
 
-Built in direct response to a real, diagnosed problem: a Mexico City
-Sentinel-1 pair (2024-12-26 to 2025-01-07) showed a dominant
-azimuth-direction phase trend (R^2=0.816 for a simple linear fit) that
-survived removal of every other known systematic error (flat-earth
-phase, ERA5 tropospheric correction, ESD). Research confirmed a real,
-independently-verified cause: a USGS-reported G4 (severe) geomagnetic
-storm peaked 2025-01-01, six days before the second acquisition, with
-aurorae observed as far south as Mexico -- direct, official evidence
-of real ionospheric disturbance over this exact region in the real
-recovery window. Ionospheric disturbance is separately, directly
-documented in the peer-reviewed literature to cause "azimuth streaking
-and long wavelength phase distortion similar to orbital ramp error"
-in Sentinel-1 C-band TOPS interferometry specifically.
+Why it is needed: ionospheric disturbance is documented to cause "azimuth
+streaking and long wavelength phase distortion similar to orbital ramp error" in
+Sentinel-1 C-band TOPS interferometry. An example is a Mexico City pair
+(2024-12-26 to 2025-01-07) that spans the recovery from the G4 (severe)
+geomagnetic storm of 2025-01-01. It showed a strong azimuth-direction phase
+trend (R^2=0.816 for a linear fit) that remained after flat-earth, ERA5
+tropospheric and ESD corrections.
 
-Every formula below is verified against multiple independent,
-authoritative sources before use, not derived from memory alone:
+Formulas:
 
   - Ionospheric phase delay: Delta = 40.3 * TEC / f^2 (metres), with
     the carrier PHASE experiencing an ADVANCE (apparent range
-    shortens), the opposite sign convention from tropospheric delay.
-    Confirmed against three independent sources: a technical patent
-    derivation, ESA's Navipedia, and peer-reviewed GPS/TEC papers.
-    Cross-verified internally: two independent derivations (delay-then
-    convert vs. direct formula) match to floating-point precision.
+    shortens), the opposite sign convention from tropospheric delay
+    (see ESA's Navipedia).
 
   - Thin-shell mapping function (slant-to-vertical TEC conversion):
     STEC = VTEC / sin(E'), cos(E') = (R_earth/(R_earth+h)) * cos(E),
-    with h=450km the standard, real ionospheric shell height.
-    Confirmed against the real, standard Schaer (1999) formulation,
-    cited consistently across GNSS, VLBI, and ionosphere literature.
-    Verified at the zenith edge case (E=90 deg gives exactly 1.0).
+    with h=450km the standard ionospheric shell height (Schaer 1999).
+    At the zenith (E=90 deg) the factor is exactly 1.0.
 
-  - IONEX file format: parsed natively from the official IONEX 1.1
-    specification (not a third-party dependency with its own
-    unverified API risk, the lesson learned from the ERA5/pyaps3
-    integration this same session). Parser verified against a
-    hand-built, format-accurate synthetic file with known values
-    before use.
+  - IONEX file format: parsed directly, following the IONEX 1.1
+    specification.
 
-Honest, explicit limitation: real IONEX/GIM data (from CDDIS or
-similar) requires network access this environment could not verify --
-the same real constraint hit with ERA5/CDS earlier this session
-(cddis.nasa.gov and igs.org both returned HTTP 403 here directly).
-The mapping function, TEC-to-phase conversion, and IONEX parser are
-all independently verified with synthetic/hand-built data and do not
-depend on that network access. The actual download call is
-structurally built per the real, standard CDDIS URL convention but
-has not been run against a live fetch. Confirm it in your own
-environment before trusting it, same as the ERA5 integration.
+Testing status: the mapping function, TEC-to-phase conversion and IONEX parser
+are tested with synthetic and hand-built data. The download of IONEX/GIM data
+from CDDIS needs network access and an Earthdata account, and follows the CDDIS
+URL convention, but has not been run end to end against the live server. Check
+it in your own environment before relying on it.
 """
 
 from __future__ import annotations
@@ -132,15 +111,18 @@ def _tec_to_los_phase(
 
 def parse_ionex(path: Union[str, Path]) -> Tuple[Dict[datetime, Any], Any, Any]:
     """
-    Real, native IONEX (IONosphere map EXchange) parser, built
+    Native IONEX (IONosphere map EXchange) parser, built
     directly from the official IONEX 1.1 specification -- not a
     third-party dependency. Verified against a hand-built,
     format-accurate synthetic file with known values before use (see
     test suite).
 
+    Args:
+        path: IONEX file.
+
     Returns:
         (maps, lats, lons) -- maps is a dict of {datetime: 2D VTEC
-        array in TECU}, lats/lons are the real grid coordinate arrays
+        array in TECU}, lats/lons are the grid coordinate arrays
         (matching each map's row/column order).
     """
     import numpy as np
@@ -392,29 +374,21 @@ def _real_satellite_azimuth_elevation(
 
 class IonosphericCorrector:
     """
-    Real ionospheric phase correction for InSAR pairs, using real
+    Ionospheric phase correction for InSAR pairs, using
     IONEX/GIM TEC data.
 
     Args:
-        ionex_dir: Directory containing (or to download) real IONEX
-                   files. Downloading requires real network access to
-                   CDDIS or a similar real IGS data center -- this
-                   could not be verified end-to-end in the environment
-                   this was built in (see module docstring).
-        earthdata_username, earthdata_password:
-                   Optional NASA Earthdata Login credentials. CDDIS
-                   uses Earthdata Login, a real, different
-                   authentication system from CDS's API-key approach
-                   (confirmed directly against NASA's own
-                   documentation and forum) -- .netrc-based HTTP
-                   Basic Auth, not a token. If given, writes the real
-                   ~/.netrc entry these credentials need, the same
-                   honest, write-the-file-the-tool-actually-reads
-                   pattern already used for cds_api_key. Register a
-                   free account at https://urs.earthdata.nasa.gov if
-                   you don't have one -- this is a separate, third
-                   credential system from both pygeofetch's own
-                   Copernicus Data Space login and CDS.
+        ionex_dir: Directory containing (or to download) IONEX
+                   files. Downloading requires network access to
+                   CDDIS or a similar IGS data center -- see
+                   the testing status in the module docstring.
+        earthdata_username, earthdata_password: Optional NASA Earthdata Login
+                   credentials. CDDIS uses Earthdata Login (.netrc-based HTTP
+                   Basic Auth, not a token), which is separate from both the
+                   Copernicus Data Space login and the CDS API key. If given,
+                   the matching ~/.netrc entry is written. Register a free
+                   account at https://urs.earthdata.nasa.gov if you don't have
+                   one.
     """
 
     def __init__(
@@ -466,30 +440,18 @@ class IonosphericCorrector:
 
     def download_ionex(self, dt: datetime) -> Path:
         """
-        Real, structurally-correct download of the standard CDDIS
-        final GIM IONEX product for a given real date, using
-        .netrc-based Earthdata Login authentication (the real,
-        confirmed, standard mechanism for this archive).
+        Download the standard CDDIS final GIM IONEX product for a given date,
+        using .netrc-based Earthdata Login authentication (the standard
+        mechanism for this archive).
 
-        Honest limitation, same as every other network-dependent piece
-        built this session: this environment's network cannot reach
-        cddis.nasa.gov at all (confirmed directly: HTTP 403).
+        The download has not been run end to end against the live server.
 
-        Real, confirmed fix (found by tracing an actual 404 against a
-        live download attempt): CDDIS changed its real naming
-        convention at the end of 2022 (confirmed directly against
-        NASA's own Earthdata documentation and a real, live CDDIS
-        directory listing) -- the old short filename
-        (igsg{DDD}0.{YY}i.Z) this function originally used simply
-        does not exist for 2024/2025 dates. Fixed using the real,
-        current convention (IGS0OPSFIN_{YYYY}{DOY}0000_01D_02H_GIM.INX.gz),
-        confirmed against a real, live directory listing. This also
-        means real, standard gzip compression now, not the old .Z
-        (Unix compress) format -- switched from the previously
-        untestable unlzw3 path to Python's own standard gzip module,
-        which IS fully, independently verifiable here (see test
-        suite) -- a genuine improvement in verification coverage, not
-        just a filename patch.
+        File names follow the convention CDDIS has used since the end of 2022,
+        IGS0OPSFIN_{YYYY}{DOY}0000_01D_02H_GIM.INX.gz (gzip-compressed). Files
+        from before that, named igsg{DDD}0.{YY}i.Z, are not handled.
+
+        Args:
+            dt: Date of the map.
         """
         import gzip
 
@@ -543,27 +505,28 @@ class IonosphericCorrector:
         wavelength_m: float = 0.05546576,
     ) -> Any:
         """
-        Remove the real, per-date-then-differenced ionospheric phase
+        Remove the per-date-then-differenced ionospheric phase
         contribution from a pair's interferometric phase.
 
         Args:
-            phase: Real, WRAPPED interferometric phase (radians,
+            phase: WRAPPED interferometric phase (radians,
                    bounded to roughly [-pi, pi)) -- apply this BEFORE
                    unwrapping, the same established order already used
                    for flat-earth and ERA5 correction. Removing a
-                   large, real systematic component before unwrapping
+                   large, systematic component before unwrapping
                    makes the unwrapper's job easier and more reliable,
                    not just cleaner after the fact.
+            reference_datetime: Acquisition time of the reference, ISO format, UTC.
+            secondary_datetime: Acquisition time of the secondary, ISO format, UTC.
+            center_lat: Latitude of the scene centre, degrees.
+            center_lon: Longitude of the scene centre, degrees.
+            incidence_angle_deg: Incidence angle, degrees.
+            wavelength_m: Radar wavelength, metres.
 
-        Same real architecture as ERA5 correction, deliberately: a
-        single scalar VTEC (from the nearest real IONEX grid point,
-        at the scene center) is used per date, not a per-pixel field
-        -- ionospheric structure varies on scales this diagnostic
-        doesn't need to resolve for a real, empirical correction of
-        this specific, confirmed effect. A more sophisticated,
-        per-pixel version (using the real ionospheric pierce-point
-        location for each pixel, not just scene center) is a real,
-        legitimate future improvement, not implemented here.
+        As in the ERA5 correction, a single scalar VTEC (from the nearest IONEX
+        grid point, at the scene center) is used per date, not a per-pixel
+        field. For a correction that varies across the scene, using the
+        ionospheric pierce point of each pixel, see correct_per_pixel().
         """
         import numpy as np
 
@@ -611,45 +574,41 @@ class IonosphericCorrector:
         wavelength_m: float = 0.05546576,
     ) -> Any:
         """
-        Real, per-pixel ionospheric phase correction -- the version
-        built specifically because the scalar correct() method above
-        is mathematically incapable of removing a spatially-varying
-        phase trend (a single value per date can only shift the whole
-        scene by a constant, confirmed directly: R^2 of an
-        azimuth-direction ramp fit was unchanged, to three decimal
-        places, before and after scalar correction).
+        Per-pixel ionospheric phase correction. The scalar correct() method
+        above uses one value per date, so it can only shift the whole scene by a
+        constant; this method can also remove a phase trend that varies across
+        the scene.
 
-        This computes each pixel's own real ionospheric pierce point
-        (using real orbit-derived satellite geometry, not an assumed
-        constant), looks up real VTEC at that specific location for
+        This computes each pixel's own ionospheric pierce point
+        (using orbit-derived satellite geometry, not an assumed
+        constant), looks up VTEC at that specific location for
         each pixel independently, and only then differences reference
-        vs. secondary -- so different pixels can genuinely receive
-        different correction values, tied to real, physical
+        vs. secondary -- so different pixels can receive
+        different correction values, tied to physical
         differences in where their signal actually crossed the
         ionosphere.
 
         Args:
-            lat_grid, lon_grid: Real, per-pixel ground coordinate
+            lat_grid, lon_grid: Per-pixel ground coordinate
                    arrays, same shape as phase (build via
                    rasterio.transform.xy() on the interferogram's own
                    transform, the same pattern already used for
                    compute_flat_earth_phase elsewhere in this
                    codebase).
-            reference_orbit_file, secondary_orbit_file: Real orbit
-                   files for both dates, used to compute the real
+            reference_orbit_file, secondary_orbit_file: Orbit
+                   files for both dates, used to compute the
                    satellite azimuth/elevation this pixel geometry
                    needs -- not approximated.
+            reference_datetime: Acquisition time of the reference, ISO format, UTC.
+            secondary_datetime: Acquisition time of the secondary, ISO format, UTC.
+            shell_height_km: Height of the ionospheric shell, km.
+            wavelength_m: Radar wavelength, metres.
 
-        Real, deliberate simplification, stated plainly: satellite
-        azimuth and elevation are computed once, at the scene center,
-        not independently per pixel. Verified this is a reasonable
-        approximation for a real, ~18km AOI at ~700km satellite
-        altitude (azimuth/elevation change negligibly across that
-        scale) -- but the actual, real spatial variation that matters,
-        each pixel's own ground location and therefore its own real
-        IPP location and VTEC value, IS computed independently, pixel
-        by pixel. That's the real fix for the mathematical limitation
-        found in the scalar version.
+        Simplification: satellite azimuth and elevation are computed
+        once, at the scene center, not per pixel. This is reasonable for
+        a ~18km AOI at ~700km satellite altitude, where they hardly
+        change. Each pixel's own ground location, and so its own IPP
+        location and VTEC value, IS computed per pixel.
         """
         import numpy as np
 

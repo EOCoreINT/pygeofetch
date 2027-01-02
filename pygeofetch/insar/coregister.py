@@ -1,34 +1,29 @@
 """
-Real orbit-based coregistration offset field.
+Orbit-based coregistration offset field.
 
-Combines annotation.py (real per-pixel acquisition timing) and
-geolocation.py (the orbit-based Doppler/Range/Ellipsoid solve) to
-compute a genuine, physically-grounded offset field between a
-reference and secondary SLC — replacing the naive shape-only resample
-that was previously used regardless of whether the two images were
-actually aligned.
+Combines annotation.py (per-pixel acquisition timing) and geolocation.py (the
+orbit-based Doppler/Range/Ellipsoid solve) to compute a physically based offset
+field between a reference and secondary SLC.
 
 Method (standard practice, e.g. Kampes, Hanssen & Perski 2003; matches
 what the 2019 URSI paper and the current TOPS coregistration literature
 both describe, and mirrors the stage structure of ESA SNAP's own
 coregistration chain -- CreateStack / CrossCorrelationOp / WarpOp):
 
-  1. compute_offset_field_from_dem(): a genuine, physically-grounded
+  1. compute_offset_field_from_dem(): a physically-grounded
      FIRST ESTIMATE of the offset at a sparse grid of points across
      the image (not every pixel — solving per pixel would be far too
-     slow and offers no real accuracy benefit, since the offset field
-     is smooth), using ground points sampled directly from a real DEM.
+     slow and offers no accuracy benefit, since the offset field
+     is smooth), using ground points sampled directly from a DEM.
      Accurate to roughly a pixel, bounded by orbit/timing/DEM
      precision — analogous to SNAP's initial GCP geopositioning.
   2. refine_offsets_by_coherence() [optional but recommended]: SNAP
-     CrossCorrelationOp's own two-stage refinement -- coarse integer-
-     pixel cross-correlation of imagettes, then sub-pixel coherence
-     maximization (Powell's method) -- run directly against the real
-     image content to close the sub-pixel gap step 1 leaves. This is
-     usually what separates chronically low coherence from a properly
-     registered pair: even a fraction of a pixel of true residual
-     misregistration decorrelates two otherwise-identical complex
-     samples substantially.
+     CrossCorrelationOp's two-stage refinement, coarse integer-pixel
+     cross-correlation of imagettes and then sub-pixel coherence maximization
+     (Powell's method), run on the image content to close the sub-pixel gap step
+     1 leaves. This is usually what separates low coherence from a properly
+     registered pair: even a fraction of a pixel of residual misregistration
+     decorrelates two otherwise identical complex samples substantially.
   3. fit_offset_polynomial_robust(): SNAP WarpOp's iterative mean-RMS
      GCP outlier rejection, then a low-degree (1-3) 2D polynomial fit
      to the surviving grid -- rather than a single unweighted
@@ -100,6 +95,11 @@ class CoregistrationQuality:
         return float(self.rms_mean) if self.has_residual_fit else None
 
     def log_summary(self, level: int = logging.INFO) -> None:
+        """Write the numbers to the log.
+
+        Args:
+            level: Logging level.
+        """
         if not self.has_residual_fit:
             geom = (
                 f" from {self.n_geometry_points} orbit/DEM points"
@@ -160,6 +160,10 @@ class CoregistrationQuality:
         and 6 GCPs (enough to safely support a degree-2 fit with some
         redundancy) are reasonable, conservative starting points, not
         universal constants.
+
+        Args:
+            min_gcps: Fewest control points that must remain after outlier rejection.
+            max_rms_px: Largest accepted mean RMS, pixels.
         """
         return self.n_gcps_final >= min_gcps and self.rms_mean <= max_rms_px
 
@@ -200,6 +204,9 @@ def read_matched_swath(path: Union[str, Path]) -> Optional[str]:
     SLCExtractor.extract_scene(). Returns None if not present, so
     callers can fall back to parse_slc_geometry()'s default (arbitrary
     first-match) behaviour rather than fail outright.
+
+    Args:
+        path: GeoTIFF written by SLCExtractor.
     """
     import rasterio
 
@@ -218,6 +225,9 @@ def read_crop_offset(path: Union[str, Path]) -> Tuple[float, float]:
     it's the raw fallback extraction, or a file this metadata predates),
     which is the correct default: no crop means local and full-scene
     coordinates are already the same thing.
+
+    Args:
+        path: GeoTIFF written by SLCExtractor.
     """
     import math
 
@@ -257,7 +267,7 @@ def collocate_by_geocoding(
     """
     SNAP CreateStackOp equivalent: resample the secondary image into
     the reference image's own geographic raster, using each product's
-    real, embedded CRS + affine transform -- exactly what CreateStack
+    embedded CRS + affine transform -- exactly what CreateStack
     does before handing off to CrossCorrelationOp:
     https://step.esa.int/main/wp-content/help/versions/13.0.0/snap-toolboxes/eu.esa.microwavetbx.sar.op.insar.ui/operators/CreateStackOp.html
     ("the pixel values of the secondary product are resampled into the
@@ -265,28 +275,19 @@ def collocate_by_geocoding(
     position of a reference sample is used to find the corresponding
     sample in the secondary raster").
 
-    IMPORTANT PRECISION CAVEAT, specific to this project (not a SNAP
-    limitation): SNAP's CreateStack collocates using each product's
-    own precise geocoding, generally accurate to a small fraction of a
-    pixel. If secondary_profile/reference_profile come from
-    SLCExtractor's AOI-cropped output, their transform is instead a
-    single GLOBAL AFFINE FIT to the SAFE product's embedded GCPs
-    (rasterio.transform.from_gcps in extraction.py) -- explicitly
-    documented there as an approximation good enough to safely window
-    an AOI crop (with a 15%+ safety margin specifically because of its
-    known error), NOT verified to sub-pixel or even few-pixel accuracy
-    across a scene. A single global affine also cannot capture SAR's
-    real range-dependent, non-linear geocoding distortion the way a
-    proper per-pixel or dense tie-point geocoding would. This function
-    is fully correct and general -- pass it any two profiles with a
-    genuinely accurate CRS + transform (e.g. from a properly
-    terrain-geocoded product) and it collocates as precisely as that
-    input's own geopositioning allows. With pygeofetch's current
-    SLCExtractor output specifically, treat its result as a coarse
-    first alignment that still needs (and, in
-    interferogram.py's _raster_collocation_coregister(), gets) real
-    cross-correlation refinement afterward, not a finished
-    coregistration on its own.
+    PRECISION: this function collocates as precisely as the geocoding of its
+    inputs allows. SNAP's CreateStack uses each product's own precise geocoding,
+    generally accurate to a small fraction of a pixel. The AOI-cropped output of
+    SLCExtractor is different: its transform is a single GLOBAL AFFINE FIT to
+    the SAFE product's embedded GCPs (rasterio.transform.from_gcps in
+    extraction.py), good enough to window an AOI crop but not checked to
+    sub-pixel, or even few-pixel, accuracy across a scene. A single affine also
+    cannot capture SAR's range-dependent, non-linear geocoding distortion. With
+    SLCExtractor output, treat the result as a coarse first alignment that still
+    needs cross-correlation refinement (interferogram.py's
+    _raster_collocation_coregister() does this). With any two profiles that have
+    an accurate CRS and transform (e.g. from a terrain-geocoded product), it can
+    be used directly.
 
     Args:
         secondary_data:    Complex secondary SLC array.
@@ -305,24 +306,24 @@ def collocate_by_geocoding(
     Returns:
         (collocated_data, coverage_fraction, valid_mask):
           - collocated_data: secondary resampled onto reference_shape,
-            complex64; pixels with no real geographic counterpart in
+            complex64; pixels with no geographic counterpart in
             the secondary are 0+0j (consistent with
             resample_with_offset_field's own out-of-bounds convention).
           - coverage_fraction: fraction of reference pixels that found
-            real secondary coverage. SNAP's own UI surfaces this only
+            secondary coverage. SNAP's own UI surfaces this only
             implicitly (via the Reference/Maximum/Minimum extent
             choice); here it's explicit so callers can catch a
-            nearly-zero-overlap case -- most likely a genuine
+            nearly-zero-overlap case -- most likely a
             coordinate-frame problem, exactly the bug class this
             function exists to make visible -- immediately rather than
             discovering it later as inexplicably low coherence.
           - valid_mask: boolean array, True where collocation found
-            real coverage -- lets callers exclude nodata pixels from
+            coverage -- lets callers exclude nodata pixels from
             downstream GCP selection or coherence estimation.
 
     Raises:
         ValueError if either profile is missing crs/transform --
-        collocation is meaningless without real geopositioning on both
+        collocation is meaningless without geopositioning on both
         sides, so this fails loudly rather than silently degrading to
         a shape-only assumption.
     """
@@ -448,44 +449,33 @@ def compute_offset_field_from_dem(
     sample_bounds: Optional[Tuple[float, float, float, float]] = None,
 ):
     """
-    Compute a real, orbit-based offset field using ground points sampled
-    directly from a real DEM's own geographic coordinates — not solved
-    for via the unreliable solve_ground_point(). This is the
-    recommended path: it uses only components verified reliable
-    (geodetic_to_ecef, a closed-form conversion with no iteration, and
-    find_zero_doppler_time, confirmed robust even from starting guesses
-    tens of seconds off), never the 3-equation Doppler/Range/Ellipsoid
-    solve that has a known, unresolved reliability gap.
+    Compute an orbit-based offset field using ground points sampled directly
+    from a DEM's own geographic coordinates, without solve_ground_point(). This
+    is the recommended path: it uses only geodetic_to_ecef, a closed-form
+    conversion with no iteration, and find_zero_doppler_time, which converges
+    even from starting guesses tens of seconds off.
 
     Args:
         ref_geometry, sec_geometry: SLCGeometry for each image.
         ref_orbit, sec_orbit: (times, positions, velocities) for each.
-        dem_path:      A real DEM covering the scene, with real
+        dem_path:      A DEM covering the scene, with
                        geographic (lat/lon) referencing — the same DEM
                        already optionally supplied to process_pair()
                        for topographic phase removal.
-        ref_scene_center_time, sec_scene_center_time: Approximate
-                       acquisition time for each image (e.g. each
-                       geometry's azimuth_time() at its own centre row)
-                       — used as the starting guess for
-                       find_zero_doppler_time(), which only needs to be
-                       roughly right (confirmed robust to a 30-second-
-                       off starting guess in testing).
+        ref_scene_center_time, sec_scene_center_time: Approximate acquisition
+                       time for each image (e.g. each geometry's azimuth_time()
+                       at its own centre row), used as the starting guess for
+                       find_zero_doppler_time(). It only needs to be roughly
+                       right (a guess 30 seconds off still worked in testing).
         grid_points:   Sample grid resolution per axis.
-        sample_bounds: Optional (min_lon, min_lat, max_lon, max_lat) to
-                       restrict DEM sampling to the geographic area
-                       actually covered by the crop being processed —
-                       e.g. the extracted SLC's own real bounds. Without
-                       this, grid points are sampled across the DEM's
-                       FULL extent regardless of how much of it the
-                       current pair's crop actually covers, which for a
-                       DEM spanning a much larger region than a single
-                       date's crop (confirmed real case: a full
-                       administrative-region DEM vs a single sub-swath
-                       crop covering a fraction of it) means most points
-                       silently fall outside the real SLC extent and get
-                       dropped, leaving a small, spatially-clustered set
-                       of usable points and a poorly-conditioned fit.
+        sample_bounds: Optional (min_lon, min_lat, max_lon, max_lat) to restrict
+                       DEM sampling to the area covered by the crop being
+                       processed, e.g. the extracted SLC's own bounds. Without
+                       this, grid points are sampled across the DEM's FULL
+                       extent. If the DEM covers a much larger region than the
+                       crop, most points then fall outside the SLC and are
+                       dropped, leaving a small, clustered set of usable points
+                       and a poorly conditioned fit.
 
     Returns:
         (grid_rows, grid_cols, offset_rows, offset_cols) — same shape
@@ -493,7 +483,7 @@ def compute_offset_field_from_dem(
 
     Raises:
         RuntimeError if too many grid points fail (more than half) —
-        a real, actionable signal (e.g. the DEM doesn't actually
+        a signal (e.g. the DEM doesn't actually
         overlap the scene), not silently tolerated.
     """
     import numpy as np
@@ -632,7 +622,7 @@ def compute_offset_field(
     grid_points: int = 7,
 ):
     """
-    Compute a real, orbit-based offset field between a reference and
+    Compute an orbit-based offset field between a reference and
     secondary SLC image, sampled on a sparse grid and ready for
     polynomial fitting.
 
@@ -644,7 +634,7 @@ def compute_offset_field(
         image_shape:   (rows, cols) of the reference image.
         dem_height_m:  Constant height above the ellipsoid to use for
                        the geolocation solve (0.0 = pure ellipsoid). A
-                       real per-pixel DEM lookup would be more accurate
+                       per-pixel DEM lookup would be more accurate
                        over rugged terrain but isn't wired in here yet.
         grid_points:   Number of sample points per axis (grid_points^2
                        total ground-point solves) — 7 is a reasonable
@@ -654,12 +644,12 @@ def compute_offset_field(
     Returns:
         (grid_rows, grid_cols, offset_rows, offset_cols): four lists of
         equal length — the sample grid positions in the reference image
-        and the real, solved offset (secondary - reference) at each,
+        and the solved offset (secondary - reference) at each,
         in pixels.
 
     Raises:
         RuntimeError if too many grid points fail to solve (more than
-        half) — a real, actionable signal that the orbit data or
+        half) — a signal that the orbit data or
         geometry inputs are likely wrong, surfaced clearly rather than
         silently fitting a polynomial to mostly-garbage points.
     """
@@ -904,6 +894,9 @@ def refine_offsets_by_coherence(
                        this are dropped as unreliable, rather than fed
                        into the polynomial fit -- SNAP's own
                        "Coherence Threshold" parameter.
+        ref_phase_ramp: TOPS phase ramp of the reference, removed before matching. None
+            for data without a ramp.
+        sec_phase_ramp: Same for the secondary.
 
     Returns:
         (grid_rows, grid_cols, offset_rows, offset_cols, coherences) --
@@ -912,12 +905,9 @@ def refine_offsets_by_coherence(
         to an array edge, or never reached threshold coherence even
         after refinement) are dropped from all five returned lists.
 
-    Raises:
-        RuntimeError if every GCP is dropped -- a real signal that
-        `ref_complex`/`sec_complex` and the supplied offset field
-        don't actually correspond (e.g. wrong crop offsets passed),
-        not something to silently paper over by returning an empty,
-        useless refined field.
+    Raises: RuntimeError if every GCP is dropped, a sign that
+        `ref_complex`/`sec_complex` and the supplied offset field do not
+        correspond (e.g. wrong crop offsets passed).
     """
     import numpy as np
     from scipy.optimize import minimize
@@ -1082,6 +1072,11 @@ def fit_offset_polynomial(grid_rows, grid_cols, offsets, degree: int = 1):
     and rejects outliers before fitting.
 
     Returns a callable f(row, col) -> offset, evaluable at any pixel.
+
+    Args:
+        grid_rows: Rows of the sample points.
+        grid_cols: Columns of the sample points.
+        offsets: Offset at each sample point, pixels.
     """
     import numpy as np
 
@@ -1179,7 +1174,7 @@ def fit_offset_polynomial_robust(
 
     Raises:
         RuntimeError if outlier rejection would leave fewer GCPs than
-        the chosen degree needs — a real, actionable signal (the
+        the chosen degree needs — a signal (the
         initial offset field is unreliable, or the degree is too high
         for how many GCPs are available), not silently tolerated by
         fitting a degenerate or wildly underdetermined polynomial.
@@ -1348,6 +1343,19 @@ def fit_geometry_first_offsets(
     Returns (row_fn, col_fn, quality): evaluable f(row, col) -> offset, and
     a CoregistrationQuality with .mode and .n_gcps_final = number of
     cross-correlation points that support the correction.
+
+    Args:
+        geom_rows: Rows of the orbit/DEM points.
+        geom_cols: Columns of the orbit/DEM points.
+        geom_offset_rows: Row offsets at those points, pixels.
+        geom_offset_cols: Column offsets at those points, pixels.
+        xc_rows: Rows of the cross-correlation points.
+        xc_cols: Columns of the cross-correlation points.
+        xc_offset_rows: Row offsets measured at those points, pixels.
+        xc_offset_cols: Column offsets measured at those points, pixels.
+        mad_k: Points further than this many robust standard deviations from the median
+            are rejected.
+        mad_floor_px: Smallest robust standard deviation used in that test, pixels.
     """
     import numpy as np
 
@@ -1503,13 +1511,13 @@ def resample_with_offset_field(
     output_shape=None,
 ):
     """
-    Resample a complex array using a real, per-pixel offset field
+    Resample a complex array using a per-pixel offset field
     (from fit_offset_polynomial), rather than a naive shape-only zoom.
 
     Args:
         data:           Complex array to resample (the secondary SLC).
         row_offset_fn, col_offset_fn: Callables from fit_offset_polynomial(),
-                       giving the real (secondary - reference) offset
+                       giving the (secondary - reference) offset
                        at any (row, col) expressed in REFERENCE
                        full-scene coordinates (that's what
                        compute_offset_field_from_dem() fits them on).
@@ -1763,7 +1771,12 @@ class BurstTimingMap:
         return (self._sec_time(S) - t_ref) / self.ref_dt
 
     def set_matching(self, u_typical: float) -> None:
-        """Pair every reference burst with the secondary burst covering the same ground (nearest centre time)."""
+        """Pair every reference burst with the secondary burst covering the same ground (nearest centre time).
+
+        Args:
+            u_typical: Typical time difference between the two images, in reference
+                rows.
+        """
         np = self._np
         ref_mid = (
             self.ref_t + 0.5 * self.ref_lpb * self.ref_dt + u_typical * self.ref_dt
@@ -1777,7 +1790,12 @@ class BurstTimingMap:
         return [float(x) for x in d - self._np.median(d)]
 
     def wrap(self, u_fn):
-        """Row-offset function (secondary row - reference row) from a smooth time-difference function u(R, C)."""
+        """Row-offset function (secondary row - reference row) from a smooth time-difference function u(R, C).
+
+        Args:
+            u_fn: Function of (row, column) giving the time difference, in reference
+                rows.
+        """
         np = self._np
         if self.match is None:
             raise RuntimeError("call set_matching() first")

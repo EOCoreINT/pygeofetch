@@ -1,8 +1,8 @@
 """
 A Sentinel-1 stack, from search to the pairs on a common grid, as one job: a YAML file and a resumable runner.
 
-The runner does what the Vienna case-study notebook does in its sections 2 to 5, in the same order and with the
-same pygeofetch calls, so its binned pairs are the ones the notebook loads (``outputs/binned_pairs_*.npz``):
+The steps run in this order, and the binned pairs are written as
+``outputs/binned_pairs_*.npz``:
 
 1. search one track (``search_and_select_consistent_stack``), optionally the preflight gate;
 2. the Copernicus DEM over the AOI, above the ellipsoid;
@@ -153,6 +153,13 @@ class JobSpec:
 
     @classmethod
     def from_dict(cls, d: Dict[str, Any]) -> "JobSpec":
+        """Build a job from a dictionary.
+
+        Raises ValueError for an unknown key.
+
+        Args:
+            d: Settings by name.
+        """
         d = dict(d)
         if "pass" in d:
             d["pass_direction"] = d.pop("pass")
@@ -164,6 +171,13 @@ class JobSpec:
 
     @classmethod
     def load(cls, path: PathLike) -> "JobSpec":
+        """Read a job from a YAML file.
+
+        Relative folders are relative to that file.
+
+        Args:
+            path: YAML file.
+        """
         import yaml
 
         spec = cls.from_dict(yaml.safe_load(Path(path).read_text()) or {})
@@ -184,7 +198,7 @@ class JobSpec:
 
     @property
     def binned_name(self) -> str:
-        """The binned-pairs file, named as in the case-study notebooks."""
+        """File name of the binned pairs."""
         return (
             "binned_pairs_"
             + "_".join(s.lower() for s in self.subswaths)
@@ -223,6 +237,12 @@ class OutputStore:
         return f"{self.prefix}/{name}" if self.prefix else name
 
     def put(self, local: PathLike, name: Optional[str] = None) -> str:
+        """Copy a file to the output folder or bucket and return its address.
+
+        Args:
+            local: File to copy.
+            name: Name in the output. None keeps the file's name.
+        """
         local = Path(local)
         name = name or local.name
         if self.is_s3:
@@ -436,7 +456,11 @@ class StackJob:
 
     # -- 3. scenes and orbits -------------------------------------------------------------------------
     def scene_zip(self, product: str) -> Optional[Path]:
-        """The scene's zip in the work folder if it is there and opens."""
+        """The scene's zip in the work folder if it is there and opens.
+
+        Args:
+            product: Product name.
+        """
         name = product.removesuffix("-SLC")
         for z in (self.work / "slc_zip").rglob(f"{name}.zip"):
             if _zip_opens(z):
@@ -530,6 +554,13 @@ class StackJob:
     def step_sync(
         self, zips: Dict[str, Path], orbits: Dict[str, str], dem_path: Path
     ) -> Dict[str, Any]:
+        """Choose the dates whose bursts are synchronized.
+
+        Args:
+            zips: SAFE zip of each date.
+            orbits: Orbit file of each date.
+            dem_path: DEM file.
+        """
         if "sync" in self.state:
             return self.state["sync"]
         import numpy as np
@@ -567,7 +598,11 @@ class StackJob:
 
     # -- 5. SLC crops ---------------------------------------------------------------------------------
     def step_extract(self, zips: Dict[str, Path]) -> Dict[str, Dict[str, str]]:
-        """``{subswath: {date: crop}}`` for the dates that have every sub-swath."""
+        """``{subswath: {date: crop}}`` for the dates that have every sub-swath.
+
+        Args:
+            zips: SAFE zip of each date.
+        """
         if "slcs" in self.state:
             return self.state["slcs"]
         import rasterio
@@ -660,7 +695,11 @@ class StackJob:
 
     # -- 7. interferograms and the common grid --------------------------------------------------------
     def pair_folder(self, a: str, b: str, swath: str) -> Path:
-        """Where a pair of one sub-swath is saved (the notebooks' layout)."""
+        """Folder where a pair of one sub-swath is saved.
+
+        Args:
+            b: Second date of the pair.
+        """
         first = self.spec.subswaths[0]
         return (
             self.work
@@ -707,6 +746,14 @@ class StackJob:
         dem_path: Path,
         upload_every: int = 5,
     ) -> Dict[Tuple[str, str], Dict[str, Any]]:
+        """Form, bin and save the interferograms.
+
+        Args:
+            zips: SAFE zip of each date.
+            orbits: Orbit file of each date.
+            dem_path: DEM file.
+            upload_every: Save the results to the output after this many pairs.
+        """
         import numpy as np
         import pandas as pd
 

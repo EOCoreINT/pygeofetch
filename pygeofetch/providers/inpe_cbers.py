@@ -1,33 +1,23 @@
 """
 INPE CBERS provider for PyGeoFetch.
 
-Real, confirmed finding: the previous implementation's
-``https://www.dgi.inpe.br/CDSR/`` is a web catalog/portal, not a real
-API endpoint -- there's no real ``/search`` REST route there. Real,
-current, live access to CBERS-4/4A imagery goes through one of two
-genuinely separate real systems:
+Access to CBERS-4/4A imagery goes through one of two separate systems:
 
-1. INPE's own Brazil Data Cube (BDC) STAC API, confirmed live and
-   actively serving current data (browsed collection date ranges
-   extending years into the future at the time of this writing):
+1. INPE's own Brazil Data Cube (BDC) STAC API:
 
        https://data.inpe.br/bdc/stac/v1
 
-   This is the real, current, first-party STAC 1.0-compliant catalog
-   used here -- confirmed against INPE's own STAC server documentation
-   and the official ``rstac``/``bdc-stac`` client projects.
+   This is the current, first-party STAC 1.0 catalog and the one used here (see
+   INPE's STAC server documentation and the official ``rstac``/``bdc-stac``
+   client projects).
 
-2. A separate, real, AWS-hosted mirror (the "cbers-pds" project) also
-   exists -- but its documented endpoints
+2. A separate, AWS-hosted mirror (the "cbers-pds" project). Its maintainer
+   announced the shutdown of its documented endpoints
    (``stac.amskepler.com/v06/stac/search``,
-   ``stac.amskepler.com/v10/stac/search``) were **explicitly announced
-   as scheduled for shutdown** by that service's own maintainer during
-   a STAC 1.0.0 migration, and no confirmed, current replacement URL
-   for that specific mirror could be verified. Rather than guess at an
-   unverifiable URL, this implementation uses INPE's own, directly
-   confirmed BDC STAC API instead.
+   ``stac.amskepler.com/v10/stac/search``) during a STAC 1.0.0 migration, and no
+   replacement URL could be found, so it is not used here.
 
-Real, confirmed auth: BDC STAC is a real, open, publicly searchable
+Authentication: BDC STAC is an open, publicly searchable
 catalog -- no authentication required for search (an ``x-api-key``
 header appears in some client examples for elevated rate limits on
 specific collections, not as a universal requirement).

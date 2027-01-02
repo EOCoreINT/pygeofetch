@@ -101,6 +101,10 @@ def relative_orbit(satellite: str, absolute_orbit: int) -> Optional[int]:
 
     Returns None for Sentinel-1C and 1D, whose offset is not fixed here: use :func:`manifest_relative_orbit` (which
     :func:`inventory_archives` does) or the track in the search result.
+
+    Args:
+        satellite: Satellite unit, e.g. "S1A".
+        absolute_orbit: Absolute orbit number.
     """
     off = _REL_OFFSET.get(str(satellite)[:3].upper())
     return None if off is None else (int(absolute_orbit) - off) % 175 + 1
@@ -108,7 +112,11 @@ def relative_orbit(satellite: str, absolute_orbit: int) -> Optional[int]:
 
 def manifest_relative_orbit(zip_path: PathLike) -> Optional[int]:
     """Track read from the archive's own ``manifest.safe`` (nothing else is decompressed). Works for every satellite;
-    None if the archive or its manifest cannot be read."""
+    None if the archive or its manifest cannot be read.
+
+    Args:
+        zip_path: SAFE zip.
+    """
     try:
         with zipfile.ZipFile(zip_path) as z:
             names = [
@@ -270,7 +278,11 @@ def one_per_date(
 # search results
 # ---------------------------------------------------------------------------------------------------------------------
 def item_property(item: Any, *keys: str) -> Any:
-    """The first of ``keys`` present (and not None) in a search result's ``properties``."""
+    """The first of ``keys`` present (and not None) in a search result's ``properties``.
+
+    Args:
+        item: One search result.
+    """
     props = getattr(item, "properties", None) or {}
     for k in keys:
         if props.get(k) is not None:
@@ -279,7 +291,11 @@ def item_property(item: Any, *keys: str) -> Any:
 
 
 def item_name(item: Any) -> str:
-    """Product name of a search result without ``.SAFE``/``.zip`` suffixes."""
+    """Product name of a search result without ``.SAFE``/``.zip`` suffixes.
+
+    Args:
+        item: One search result.
+    """
     n = str(item_property(item, "name", "title", "fileID") or getattr(item, "id", ""))
     for suffix in (".SAFE.zip", ".zip", ".SAFE"):
         if n.endswith(suffix):
@@ -288,7 +304,11 @@ def item_name(item: Any) -> str:
 
 
 def item_track(item: Any) -> Optional[int]:
-    """Track (relative orbit / path number) of a search result, from whichever field the provider uses."""
+    """Track (relative orbit / path number) of a search result, from whichever field the provider uses.
+
+    Args:
+        item: One search result.
+    """
     v = item_property(
         item,
         "relativeOrbit",
@@ -305,7 +325,11 @@ def item_track(item: Any) -> Optional[int]:
 
 
 def item_direction(item: Any) -> str:
-    """``"ASCENDING"`` or ``"DESCENDING"`` (empty string if the result does not say)."""
+    """``"ASCENDING"`` or ``"DESCENDING"`` (empty string if the result does not say).
+
+    Args:
+        item: One search result.
+    """
     v = str(
         item_property(item, "flightDirection", "orbitDirection", "sat:orbit_state")
         or ""
@@ -316,7 +340,11 @@ def item_direction(item: Any) -> str:
 
 
 def item_date(item: Any) -> str:
-    """Acquisition date ``YYYY-MM-DD`` of a search result."""
+    """Acquisition date ``YYYY-MM-DD`` of a search result.
+
+    Args:
+        item: One search result.
+    """
     dt = getattr(item, "datetime", None) or item_property(
         item, "startTime", "datetime", "start_datetime"
     )
@@ -327,7 +355,11 @@ def item_date(item: Any) -> str:
 
 
 def track_date_counts(items: Sequence[Any]) -> Counter:
-    """Number of distinct acquisition dates per ``(pass, track)``."""
+    """Number of distinct acquisition dates per ``(pass, track)``.
+
+    Args:
+        items: Search results.
+    """
     seen: Dict[Tuple[str, Optional[int]], Set[str]] = {}
     for it in items:
         seen.setdefault((item_direction(it), item_track(it)), set()).add(item_date(it))
@@ -414,6 +446,11 @@ def plan_pairs(
     Modes: ``"same_satellite"`` pairs each date with its next ``n_same`` dates of the same satellite (avoids the
     burst-timing offsets of mixed-satellite pairs); ``"neighbours"`` with its next ``n_any`` dates of any satellite;
     ``"both"`` takes the union. ``max_days`` drops longer pairs. Dates are ``YYYY-MM-DD`` strings.
+
+    Args:
+        satellite_by_date: Satellite unit of each date, needed to pair dates of the same
+            satellite.
+        mode: "same_satellite", "neighbours" or "both".
     """
     if mode not in ("same_satellite", "neighbours", "both"):
         raise ValueError(
@@ -497,6 +534,9 @@ def safe_delete(
 
     Directories are never removed. ``protected`` entries are compared after resolving links, so a link to a
     protected archive is not deleted either. Returns True if the file was deleted.
+
+    Args:
+        path: Archive to delete.
     """
     p = Path(path)
     real = os.path.realpath(p)

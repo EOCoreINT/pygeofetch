@@ -1,5 +1,5 @@
 """
-Sentinel-1 annotation XML parsing — real per-pixel acquisition timing.
+Sentinel-1 annotation XML parsing — per-pixel acquisition timing.
 
 This is the missing link between "a pixel at (row, col) in an extracted
 SLC GeoTIFF" and "the exact acquisition time and slant range needed to
@@ -16,8 +16,8 @@ chronic cross-family misregistration / low coherence. When per-burst
 azimuth times are available (parsed from swathTiming) the geometry uses
 a piecewise, burst-correct model; otherwise it falls back to linear.
 
-Field paths confirmed against ESA's own Mission Performance Centre
-documentation (MPC-0392) and Product Specification (MPC-0240):
+Field paths, from ESA's Mission Performance Centre documentation
+(MPC-0392) and Product Specification (MPC-0240):
 /product/imageAnnotation/imageInformation/productFirstLineUtcTime
 /product/imageAnnotation/imageInformation/azimuthTimeInterval
 /product/imageAnnotation/imageInformation/slantRangeTime
@@ -70,22 +70,18 @@ SPEED_OF_LIGHT = 299792458.0
 @dataclass
 class SLCGeometry:
     """
-    Real per-pixel acquisition geometry for one Sentinel-1 SLC measurement,
+    Per-pixel acquisition geometry for one Sentinel-1 SLC measurement,
     parsed from its annotation XML — everything needed to convert a pixel
     (row, col) into an exact acquisition time and slant range.
 
-    CRITICAL (TOPS burst timing): Sentinel-1 IW is a TOPS acquisition.
-    The azimuth time axis is NOT a single linear ramp across the whole
-    scene. Consecutive bursts overlap in time (~10% of burst duration
-    for IW), so a global `first_line_time + row * interval` model
-    drifts increasingly as row increases -- confirmed directly: this
-    project's own real Mexico City data showed drift on the order of
-    ~1000-1500 rows by the last burst, which was the direct cause of a
-    real, previously-unexplained chronic coregistration/coherence
-    problem for certain date pairs. When per-burst azimuth times are
-    available (parsed from swathTiming), row<->time conversions use the
-    correct piecewise model below instead; otherwise this falls back to
-    the plain linear model.
+    CRITICAL (TOPS burst timing): Sentinel-1 IW is a TOPS acquisition. The
+    azimuth time axis is NOT a single linear ramp across the whole scene.
+    Consecutive bursts overlap in time (~10% of burst duration for IW), so a
+    global `first_line_time + row * interval` model drifts more and more as row
+    increases, by roughly 1000-1500 rows at the last burst of a full sub-swath.
+    When per-burst azimuth times are available (parsed from swathTiming),
+    row<->time conversions use the correct piecewise model below; otherwise this
+    falls back to the plain linear model.
     """
 
     first_line_time: datetime
@@ -109,9 +105,9 @@ class SLCGeometry:
         """Exact acquisition time of a given (possibly fractional) row.
 
         Burst-correct when burst timing is available: locate the burst
-        containing `row` (row // lines_per_burst, clamped to the real
+        containing `row` (row // lines_per_burst, clamped to the
         burst count), then add the within-burst linear offset from that
-        burst's own real azimuthTime. Falls back to a single linear
+        burst's own azimuthTime. Falls back to a single linear
         ramp from first_line_time otherwise.
         """
         if self._has_burst_timing():
@@ -128,23 +124,30 @@ class SLCGeometry:
 
     def range_time(self, col: float) -> float:
         """Two-way slant range time (seconds) of a given (possibly
-        fractional) column."""
+        fractional) column.
+
+        Args:
+            col: Column, may be fractional.
+        """
         return self.near_range_time_s + col / self.range_sampling_rate_hz
 
     def slant_range_m(self, col: float) -> float:
-        """One-way slant range (metres) of a given column."""
+        """One-way slant range (metres) of a given column.
+
+        Args:
+            col: Column, may be fractional.
+        """
         return self.range_time(col) * SPEED_OF_LIGHT / 2.0
 
     def row_for_azimuth_time(self, t: datetime) -> float:
         """Inverse of azimuth_time(): which (fractional) row corresponds
         to a given acquisition time.
 
-        Burst-correct when burst timing is available: find the burst
-        whose real azimuthTime is the latest one <= t (via bisect on the
-        sorted burst start times), then compute the within-burst row
-        from that burst's own start time. This is the function whose
-        previous purely-linear behaviour caused the real coregistration
-        drift described in the class docstring above.
+        Burst-correct when burst timing is available: find the burst whose
+        azimuthTime is the latest one <= t (via bisect on the sorted burst start
+        times), then compute the within-burst row from that burst's own start
+        time. A purely linear model would drift, as described in the class
+        docstring above.
         """
         if self._has_burst_timing():
             azimuth_times = self.burst_azimuth_times
@@ -160,7 +163,11 @@ class SLCGeometry:
 
     def col_for_range_time(self, range_time_s: float) -> float:
         """Inverse of range_time(): which (fractional) column corresponds
-        to a given two-way range time."""
+        to a given two-way range time.
+
+        Args:
+            range_time_s: Two-way range time, seconds.
+        """
         return (range_time_s - self.near_range_time_s) * self.range_sampling_rate_hz
 
 
@@ -224,6 +231,16 @@ def _extract_burst_timing_from_root(root: ET.Element) -> list[dict]:
 def parse_slc_geometry(
     safe_zip_path: Union[str, Path], member_hint: Optional[str] = None
 ) -> SLCGeometry:
+    """Read the timing and range geometry of one sub-swath from a Sentinel-1 SAFE
+    archive's annotation XML.
+
+    Raises ValueError if no annotation XML or a required field is found.
+
+    Args:
+        safe_zip_path: SAFE zip.
+        member_hint: Text that the annotation file name must contain, e.g. "iw2" or
+            "vv". If nothing matches, the first annotation file is used.
+    """
     import xml.etree.ElementTree as ET
 
     with zipfile.ZipFile(safe_zip_path) as zf:
@@ -341,8 +358,13 @@ def parse_chirp_bandwidth(
     safe_zip_path: Union[str, Path], member_hint: Optional[str] = None
 ) -> float:
     """
-    Real, per-product chirp bandwidth (Hz), read directly from a real
+    Per-product chirp bandwidth (Hz), read directly from a
     Sentinel-1 SAFE archive's annotation XML.
+
+    Args:
+        safe_zip_path: SAFE zip.
+        member_hint: Text that the annotation file name must contain, e.g. "iw2" or
+            "vv".
 
     Raises:
         ValueError if the annotation XML or required fields are missing.
@@ -403,7 +425,7 @@ def parse_chirp_bandwidth(
 @dataclass
 class BurstInfo:
     """
-    Real per-burst timing and valid-sample metadata for one Sentinel-1
+    Per-burst timing and valid-sample metadata for one Sentinel-1
     TOPS burst, parsed from the annotation XML's swathTiming element.
     """
 
@@ -418,8 +440,8 @@ class BurstInfo:
 @dataclass
 class SwathTiming:
     """
-    Real burst structure for one Sentinel-1 TOPS sub-swath: uniform
-    per-burst dimensions plus the real, individual timing/valid-sample
+    Burst structure for one Sentinel-1 TOPS sub-swath: uniform
+    per-burst dimensions plus the individual timing/valid-sample
     metadata for every burst.
     """
 
@@ -433,7 +455,7 @@ def parse_burst_info(
     safe_zip_path: Union[str, Path], member_hint: Optional[str] = None
 ) -> SwathTiming:
     """
-    Parse real per-burst timing and valid-sample metadata from a
+    Parse per-burst timing and valid-sample metadata from a
     Sentinel-1 SAFE archive's annotation XML.
 
     Returns a SwathTiming dataclass — NOT a raw list. All downstream
@@ -441,7 +463,7 @@ def parse_burst_info(
     depend on the .bursts attribute, so this must always return the
     wrapper object.
 
-    Real field paths:
+    Field paths:
      /product/swathTiming/linesPerBurst
      /product/swathTiming/samplesPerBurst
      /product/swathTiming/burstList/burst/azimuthTime
@@ -449,6 +471,11 @@ def parse_burst_info(
      /product/swathTiming/burstList/burst/byteOffset
      /product/swathTiming/burstList/burst/firstValidSample
      /product/swathTiming/burstList/burst/lastValidSample
+
+    Args:
+        safe_zip_path: SAFE zip.
+        member_hint: Text that the annotation file name must contain, e.g. "iw2" or
+            "vv".
     """
     import xml.etree.ElementTree as ET
 

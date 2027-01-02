@@ -1,10 +1,9 @@
 """
 Mosaic of rasters covering different areas (AUDIT.md P5.3).
 
-``client.preprocess.mosaic`` used to be a bare ``rasterio.merge``. Inputs in
-another CRS were placed as if their coordinates were in the first input's
-CRS; dB inputs were summed as dB; and sources without a nodata value
-(Sentinel-1 GRD borders are zeros) overwrote real data in the overlaps.
+Inputs in another CRS are reprojected, dB inputs are summed in linear units, and
+sources without a nodata value (Sentinel-1 GRD borders are zeros) do not
+overwrite valid data in the overlaps.
 
 Here every input is warped onto one output grid: the first input's CRS and
 pixel size by default, its grid origin, the union of all footprints. Then

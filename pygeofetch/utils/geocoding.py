@@ -2,15 +2,13 @@
 Geocoding — place name to coordinates, and back, via OpenStreetMap's
 free Nominatim service.
 
-Fills a real, verified gap: pygeofetch had no way to turn a place name
-into a bbox/coordinates, or a coordinate into a place name -- every
-other tool in this package assumes you already have real, numeric
-coordinates in hand.
+Turns a place name into a bounding box or coordinates, and a coordinate into a
+place name.
 
 Uses Nominatim (nominatim.openstreetmap.org) specifically because it
 is free, requires no API key, and matches pygeofetch's existing
-"works without a paid account" providers. Real usage policy requires
-a real, identifying User-Agent header and a max of 1 request/second --
+"works without a paid account" providers. Usage policy requires
+an identifying User-Agent header and a max of 1 request/second --
 both respected here.
 """
 
@@ -43,23 +41,23 @@ def _throttle() -> None:
 
 def geocode(query: str, limit: int = 1, timeout: float = 10.0) -> list[dict[str, Any]]:
     """
-    Real, forward geocoding: place name -> coordinates and bounding box.
+    Forward geocoding: place name -> coordinates and bounding box.
 
     Args:
-        query:   A real place name, address, or landmark -- e.g.
+        query:   A place name, address, or landmark -- e.g.
                  "Nairobi, Kenya", "Eiffel Tower", "1600 Pennsylvania Ave".
-        limit:   Max real results to return (Nominatim may return
+        limit:   Max results to return (Nominatim may return
                  several matches for an ambiguous query).
-        timeout: Real HTTP request timeout in seconds.
+        timeout: HTTP request timeout in seconds.
 
     Returns:
-        A list of dicts, each with real keys: ``lat``, ``lon`` (floats),
+        A list of dicts, each with keys: ``lat``, ``lon`` (floats),
         ``bbox`` (min_lon, min_lat, max_lon, max_lat -- ready to pass
         directly to pygeofetch's own BoundingBox/SearchQuery), and
-        ``display_name`` (the real, full matched place name, useful
+        ``display_name`` (the full matched place name, useful
         for confirming the geocoder understood the query correctly).
-        Empty list if nothing real matched -- never raises for "not
-        found," only for a real, genuine request failure.
+        Empty list if nothing matched -- never raises for "not
+        found," only for a request failure.
 
     Example::
 
@@ -100,25 +98,25 @@ def reverse_geocode(
     lat: float, lon: float, timeout: float = 10.0
 ) -> dict[str, Any] | None:
     """
-    Real, reverse geocoding: coordinates -> the real place name at
+    Reverse geocoding: coordinates -> the place name at
     that location.
 
     Args:
-        lat, lon: Real WGS84 coordinates.
-        timeout:  Real HTTP request timeout in seconds.
+        lat, lon: WGS84 coordinates.
+        timeout:  HTTP request timeout in seconds.
 
     Returns:
-        A dict with real keys ``display_name`` and ``address``
+        A dict with keys ``display_name`` and ``address``
         (Nominatim's own structured address breakdown -- country,
-        city, road, etc., whichever real fields it has for that
-        location), or None if nothing real is found at that point
+        city, road, etc., whichever fields it has for that
+        location), or None if nothing is found at that point
         (e.g. open ocean).
 
     Example::
 
         from pygeofetch.utils.geocoding import reverse_geocode
         place = reverse_geocode(-1.286389, 36.817223)
-        print(place["display_name"])  # -> a real Nairobi address
+        print(place["display_name"])  # -> a Nairobi address
     """
     _throttle()
     params: dict[str, Any] = {"lat": lat, "lon": lon, "format": "jsonv2"}

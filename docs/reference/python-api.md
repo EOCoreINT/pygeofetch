@@ -243,7 +243,7 @@ Downloads a Sentinel-1 precise/restituted orbit file, extracts the `.EOF` automa
 
 **`sar.temporal_composite(inputs, output, method="mean")`, `sar.quegan_yu(inputs, output_dir, window=7)`, `sar.max_extent(masks, output)`, `sar.persistence(masks, output)`**
 SAR time series: composites in linear power, the Quegan–Yu multitemporal filter, flood extent
-over time. See [SAR processing](../processing/sar-insar/sar.md#time-series-composites-quegan-yu-flood-extent-over-time).
+over time. See [SAR processing](../processing/sar-insar/sar.md#time-series-composites-queganyu-flood-extent-over-time).
 
 **`post.rasterize(vector, like, output, attribute=None, value=1, all_touched=False, extent=None)`**,
 **`post.accuracy(prediction, reference, prediction_classes=None, reference_classes=None, exclude=None, output=None)`**,

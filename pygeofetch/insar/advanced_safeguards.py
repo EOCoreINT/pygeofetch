@@ -1,24 +1,24 @@
 """
 Advanced, general-purpose InSAR safeguards for pygeofetch.
 
-These functions belong to two genuinely different stages of the real
+These functions belong to two different stages of the
 InSAR chain, stated explicitly here to avoid the exact confusion this
 module's own design brief warned against:
 
 - `prepare_custom_dem`: a pre-processing step, used before interferogram
   generation, when a user wants a custom high-resolution DEM (UAV
   photogrammetry, airborne LiDAR) instead of a coarse global DEM for
-  real topographic-phase removal during interferogram formation.
+  topographic-phase removal during interferogram formation.
 - `generate_insar_mask`: also a pre-processing step (computed once from
-  the DEM + real acquisition geometry), used to flag which pixels are
+  the DEM + acquisition geometry), used to flag which pixels are
   geometrically unusable for InSAR at all -- independent of any
   particular interferogram's phase content.
 - `build_sbas_design_matrix_with_topo`: happens AFTER phase unwrapping,
-  inside the SBAS time-series INVERSION itself -- this is real,
+  inside the SBAS time-series INVERSION itself -- this is
   standard residual DEM-error co-estimation (Berardino et al. 2002;
   Fattahi & Amelung 2013), not topographic phase removal. It corrects
   for *residual* DEM error left over after the interferogram-stage DEM
-  was already applied -- a real, different, later correction.
+  was already applied -- a different, later correction.
 
 General-purpose framing, not mining-specific: layover/shadow masking
 matters for any steep terrain InSAR is asked to cover -- volcanic
@@ -52,12 +52,12 @@ def prepare_custom_dem(
     """
     Align a custom, high-resolution DEM to match a reference SAR
     raster's exact grid (CRS, resolution, extent, pixel alignment) --
-    a real, necessary pre-processing step before using that DEM for
-    real topographic-phase removal during interferogram generation.
+    a necessary pre-processing step before using that DEM for
+    topographic-phase removal during interferogram generation.
 
-    Real, general-purpose use cases, not mining-specific: a UAV
+    General-purpose use cases, not mining-specific: a UAV
     photogrammetry DEM over an active volcanic edifice (where global
-    30m DEMs badly under-resolve real crater/flank geometry), airborne
+    30m DEMs badly under-resolve crater/flank geometry), airborne
     LiDAR over a landslide body, a high-resolution urban DSM for
     dense-city subsidence monitoring, or a UAV DEM over an open-pit
     mine.
@@ -65,17 +65,17 @@ def prepare_custom_dem(
     Parameters
     ----------
     custom_dem_path : str
-        Path to the real, user-supplied high-resolution DEM (any
+        Path to the user-supplied high-resolution DEM (any
         CRS/resolution rasterio can read).
     reference_raster_path : str
-        Path to the real SAR raster (or any raster sharing the exact
+        Path to the SAR raster (or any raster sharing the exact
         target grid) this DEM must be aligned to match.
     output_path : str
-        Where to write the real, aligned DEM.
+        Where to write the aligned DEM.
     resampling : str
-        One of rasterio's real resampling method names -- "bilinear"
+        One of rasterio's resampling method names -- "bilinear"
         (the sensible default for a continuous elevation surface;
-        "nearest" would introduce real, visible terracing artifacts
+        "nearest" would introduce visible terracing artifacts
         in the topographic-phase-removal step downstream).
 
     Returns
@@ -86,7 +86,7 @@ def prepare_custom_dem(
     Raises
     ------
     ValueError
-        If `resampling` isn't a real, valid rasterio.warp.Resampling
+        If `resampling` isn't a valid rasterio.warp.Resampling
         name -- fails loudly rather than silently falling back to a
         default the caller didn't ask for.
     """
@@ -158,9 +158,6 @@ def slope_aspect_degrees(
         Pass it for rasters whose pixels are not square on the ground, e.g.
         a geographic (degrees) grid converted to metres at its latitude.
 
-    History: earlier versions returned the *uphill* bearing (180 deg off
-    this documented contract). ``generate_insar_mask`` was written against
-    that behaviour and has been updated so its output is unchanged.
     """
     np = _require_numpy()
     py = pixel_size_m if pixel_size_y_m is None else pixel_size_y_m
@@ -184,7 +181,7 @@ def generate_insar_mask(
     look_side: str = "right",
 ) -> "np.ndarray":
     """
-    Real, geometry-based layover/shadow mask from a DEM and real
+    Geometry-based layover/shadow mask from a DEM and
     acquisition geometry -- flags which pixels are structurally
     unusable for InSAR regardless of coherence, before any
     interferogram is even formed.
@@ -192,12 +189,12 @@ def generate_insar_mask(
     General-purpose, not mining-specific: this applies identically to
     steep volcanic edifices, mountainous terrain around a landslide,
     high-relief urban areas, and open-pit mine walls -- the physics
-    only cares about real slope/aspect versus real radar viewing
+    only cares about slope/aspect versus radar viewing
     geometry, not what the terrain "is."
 
-    Real physics (standard InSAR geometry, e.g. as used for
+    Physics (standard InSAR geometry, e.g. as used for
     diagnostic layover/shadow prediction in ISCE/GAMMA-style
-    workflows): the real local incidence angle at a pixel is the
+    workflows): the local incidence angle at a pixel is the
     nominal incidence angle adjusted by how much the local slope
     tilts toward or away from the radar:
 
@@ -215,20 +212,18 @@ def generate_insar_mask(
     Parameters
     ----------
     dem : np.ndarray
-        Real elevation values, meters, on a regular grid.
+        Elevation values, meters, on a regular grid.
     pixel_size_m : float
-        Real ground pixel size, meters -- assumes square pixels in a
-        projected CRS (same real assumption stated and enforced
-        elsewhere in this project's optical/InSAR modules).
+        Ground pixel size, meters. Assumes square pixels in a projected CRS.
     incidence_angle_deg : float
-        Real nominal radar incidence angle at scene center, degrees
+        Nominal radar incidence angle at scene center, degrees
         (e.g. ~30-46 deg for Sentinel-1 IW).
     heading_deg : float
-        Real satellite flight heading, degrees clockwise from north
+        Satellite flight heading, degrees clockwise from north
         (e.g. ~193 deg for a typical Sentinel-1 descending pass, ~13
         deg for ascending).
     look_side : str
-        "right" (the real, standard side for Sentinel-1 and most
+        "right" (the standard side for Sentinel-1 and most
         civilian SAR missions) or "left". Determines whether the
         radar look azimuth is heading+90 or heading-90.
 
@@ -237,7 +232,7 @@ def generate_insar_mask(
     np.ndarray
         Boolean mask, same shape as `dem`. True = geometrically safe
         for InSAR. False = layover or shadow -- mask out, or rely on
-        optical offset tracking there instead (this mask's real,
+        optical offset tracking there instead (this mask's
         intended downstream use).
 
     Raises
@@ -282,69 +277,65 @@ def build_sbas_design_matrix_with_topo(
     incidence_angle_deg: float,
 ) -> "tuple[np.ndarray, list]":
     """
-    Real SBAS design matrix with a second column for DEM-error
-    (topographic residual) co-estimation, applied to the ALREADY
-    UNWRAPPED phase stack during time-series inversion -- not during
-    interferogram generation. See this module's own docstring for why
-    that distinction is real and matters.
+    SBAS design matrix with a second column for DEM-error (topographic residual)
+    co-estimation, applied to the ALREADY UNWRAPPED phase stack during
+    time-series inversion, not during interferogram generation. The module
+    docstring explains why that matters.
 
-    Real, standard physics (Berardino et al. 2002; Fattahi & Amelung
-    2013's real DEM-error term): the phase contribution from a real
-    residual DEM error `epsilon` (the real, remaining error in
+    Standard physics (Berardino et al. 2002; Fattahi & Amelung
+    2013's DEM-error term): the phase contribution from a
+    residual DEM error `epsilon` (the remaining error in
     whatever DEM was used for topographic-phase removal earlier) is
 
         delta_phi_topo = (4*pi / lambda) * (B_perp / (R * sin(theta))) * epsilon
 
-    while the real deformation-velocity contribution is the familiar
+    while the deformation-velocity contribution is the familiar
 
         delta_phi_vel = (4*pi / lambda) * delta_t * v
 
-    Both terms are real, linear in their respective unknowns (v and
+    Both terms are linear in their respective unknowns (v and
     epsilon), which is exactly why they can be solved for jointly in
-    one real linear least-squares system per pixel.
+    one linear least-squares system per pixel.
 
     Parameters
     ----------
     dates : list
-        Real, sorted list of acquisition dates (str or datetime) in
+        Sorted list of acquisition dates (str or datetime) in
         the network.
     reference_date
-        Real reference date -- velocities are relative to this date's
+        Reference date -- velocities are relative to this date's
         cumulative displacement being defined as zero.
     pair_dates : list of (date1, date2) tuples
-        Real interferogram pairs actually used in the network.
+        Interferogram pairs actually used in the network.
     perpendicular_baselines : dict
-        Real `{(date1, date2): B_perp_meters}` mapping -- the real
-        perpendicular baseline for each pair, needed for the
-        topographic-residual column.
+        `{(date1, date2): B_perp_meters}` mapping: the perpendicular
+        baseline of each pair, needed for the topographic-residual column.
     wavelength_m : float
-        Real SAR wavelength, meters (e.g. 0.05546576 for Sentinel-1
+        SAR wavelength, meters (e.g. 0.05546576 for Sentinel-1
         C-band).
     slant_range_m : float
-        Real sensor-to-target slant range, meters.
+        Sensor-to-target slant range, meters.
     incidence_angle_deg : float
-        Real local incidence angle, degrees.
+        Local incidence angle, degrees.
 
     Returns
     -------
-    design_matrix : np.ndarray
-        Real (n_pairs, n_dates - 1 + 1) matrix -- standard SBAS
-        velocity columns (n_dates - 1, one per date after the
-        reference) plus one additional real topographic-residual
-        column appended at the end.
+    design_matrix : np.ndarray || (n_pairs, n_dates - 1 + 1) matrix: the
+        standard SBAS velocity columns (n_dates - 1, one per date after the
+        reference) plus one topographic-residual column at the end.
     pair_order : list
-        The real `(date1, date2)` order the matrix's rows correspond
-        to, for the caller to align real phase observations to.
+        The `(date1, date2)` order the matrix's rows correspond
+        to, for the caller to align phase observations to.
 
     Notes
     -----
-    This builds the real design matrix only -- the actual per-pixel
-    WLS solve (using each pixel's real coherence-derived weights)
+    This builds the design matrix only -- the actual per-pixel
+    WLS solve (using each pixel's coherence-derived weights)
     happens in the caller, using this matrix with
-    `numpy.linalg.lstsq` or a real weighted variant, exactly matching
+    `numpy.linalg.lstsq` or a weighted variant, exactly matching
     how `pygeofetch.insar.timeseries.SBASTimeSeries` already solves
     its own (velocity-only) design matrix -- this just adds the one
-    real extra column.
+    extra column.
     """
     np = _require_numpy()
     sorted_dates = sorted(dates)

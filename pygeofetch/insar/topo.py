@@ -95,7 +95,12 @@ class DemSampler:
         )  # left, bottom, right, top (north-up)
 
     def sample(self, lon: np.ndarray, lat: np.ndarray) -> np.ndarray:
-        """Heights (metres, float64) at the points; NaN outside the DEM or where it has no data."""
+        """Heights (metres, float64) at the points; NaN outside the DEM or where it has no data.
+
+        Args:
+            lon: Longitudes, degrees.
+            lat: Latitudes, degrees.
+        """
         from rasterio.windows import Window
         from scipy.ndimage import map_coordinates
 
@@ -147,6 +152,10 @@ def terrain_heights(
     ``lon0``/``lat0`` are the ellipsoid ground positions and ``dlon``/``dlat`` how they move per metre of height
     (``GeometryNodes`` fields, evaluated on the pixels of interest). Returns ``(height_m, converged)``; height is NaN
     outside the DEM. ``converged`` is False where the iteration had not settled to ``tolerance_m``.
+
+    Args:
+        dem: The DEM.
+        n_iter: Largest number of iterations.
     """
     h = dem.sample(lon0, lat0)
     h = np.where(np.isfinite(h), h, np.nan)
@@ -209,6 +218,12 @@ def apply_geometric_phase(
 
     Returns ``(corrected, info)``. ``info`` holds the fraction of pixels with a DEM height, the layover/shadow fraction, the
     height and topographic-phase ranges and, with ``return_phase=True``, the removed ``phase`` array and the ``terrain_valid`` mask.
+
+    Args:
+        dem: DEM file or sampler. None removes only the flat-earth phase.
+        remove_flat: Remove the flat-earth phase.
+        remove_topo: Remove the topographic phase.
+        geoid_offset_m: Added to the DEM heights to make them ellipsoidal, metres.
     """
     la, lr = looks
     h, w = interferogram.shape
@@ -319,6 +334,11 @@ def heights_on_output_grid(
 
     This is the height every correction that depends on terrain should use (atmospheric height dependence, masks), so that
     all of them agree with the topographic phase that was removed.
+
+    Args:
+        dem: DEM file or sampler.
+        geoid_offset_m: Added to the DEM heights to make them ellipsoidal, metres.
+        row_block: Number of rows processed at a time.
     """
     own = False
     sampler = dem if isinstance(dem, DemSampler) else DemSampler(dem, geoid_offset_m)

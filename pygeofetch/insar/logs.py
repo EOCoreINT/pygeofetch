@@ -6,7 +6,7 @@
 Levels:
   quiet   warnings and errors only (a notebook that prints its own one-line summary per pair needs nothing else)
   normal  the lines that carry numbers: coregistration, ESD, crop, multilook, filter, save; not the per-pair
-          repeats of "Parsed real SLC geometry" / "Parsed orbit state vectors" / "Plot saved"
+          repeats of "Parsed SLC geometry" / "Parsed orbit state vectors" / "Plot saved"
   full    everything the modules log at INFO
   debug   everything, including per-step detail
 

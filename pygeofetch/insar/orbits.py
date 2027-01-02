@@ -1,8 +1,8 @@
 """
 Sentinel-1 orbit files: kept for import compatibility.
 
-The implementation lives in :mod:`pygeofetch.core.orbits`; this module used to
-be a near-identical copy of it and now re-exports it.
+The implementation lives in :mod:`pygeofetch.core.orbits`; this module
+re-exports it.
 """
 
 from pygeofetch.core.orbits import (  # noqa: F401

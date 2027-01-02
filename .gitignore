@@ -387,3 +387,6 @@ temp/
 scratch/
 sandbox/
 playground/
+
+# API pages, written by docs/conf.py at build time
+docs/api/

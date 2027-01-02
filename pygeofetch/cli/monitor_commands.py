@@ -1,22 +1,13 @@
 """
-pygeofetch monitor — real CLI entry point for Feature 4 (Automated
+pygeofetch monitor — CLI entry point for Feature 4 (Automated
 Monitoring).
 
-HONEST SCOPE, stated plainly rather than implied: this command wires
-together the real, tested pieces already built --
+Scope: this command searches, finds dates that are new since the last run, plans
+the pairs they need, and saves the result, using
 pygeofetch.core.state.ProjectState and
-pygeofetch.core.monitor.plan_monitoring_run -- to do real search and
-real incremental planning (what's new, what pairs are needed). It
-does NOT itself call download, coregistration, interferogram
-formation, or invert_weighted() end to end here; those are the
-existing, separately-tested real pipeline stages, and wiring all of
-them into one CLI command is a real, substantial integration task of
-its own that deserves the same direct verification already given to
-each individual piece, not a rushed final assembly. What this command
-does today: real search, real state-aware new-date detection, real
-incremental pair planning, real persistence of results — genuinely
-useful on its own for seeing what a scheduled run would actually do,
-and the concrete foundation the remaining wiring builds on next.
+pygeofetch.core.monitor.plan_monitoring_run. It does not download, coregister,
+form interferograms or run invert_weighted(); those are separate pipeline stages
+that you run yourself. Use it to see what a scheduled run would do.
 """
 
 from __future__ import annotations

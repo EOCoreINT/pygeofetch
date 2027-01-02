@@ -82,7 +82,11 @@ class Element84Provider(AbstractBaseProvider):
     }
 
     def authenticate(self, credentials: Credentials) -> AuthSession:
-        """No authentication required."""
+        """No authentication required.
+
+        Args:
+            credentials: Ignored; the public catalogue needs none.
+        """
         session = AuthSession(
             provider=self.PROVIDER_ID,
             access_token=None,

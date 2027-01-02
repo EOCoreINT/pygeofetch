@@ -1,4 +1,4 @@
-"""CLI access to pygeofetch's 5 real multi-sensor pipelines."""
+"""CLI access to pygeofetch's 5 multi-sensor pipelines."""
 
 from __future__ import annotations
 
@@ -143,7 +143,7 @@ def terrain_change_cmd(
     output_dir,
     change_threshold,
 ):
-    """Terrain-corrected optical change detection (removes real
+    """Terrain-corrected optical change detection (removes
     illumination artifacts using each date's own solar position)."""
     from datetime import datetime, timezone
 
@@ -224,7 +224,7 @@ def vegetation_disturbance_cmd(
     coherence_threshold,
     coherence_window,
 ):
-    """Classify visible canopy loss vs. real sub-canopy ground
+    """Classify visible canopy loss vs. sub-canopy ground
     disturbance, from optical NDVI + SAR coherence."""
     from pygeofetch.multisensor import vegetation_disturbance_pipeline
 

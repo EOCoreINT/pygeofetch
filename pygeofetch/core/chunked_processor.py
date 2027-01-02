@@ -2,25 +2,19 @@
 chunked_processor.py — memory-efficient, overlap-aware tiled raster
 processing, writing directly to a COG or Zarr store.
 
-Generalizes the real, already-proven tiling pattern from
-`pygeofetch.processing.base.chunked_index_compute` (verified there
-against a non-chunked reference, zero difference including at tile
-boundaries) with one genuinely new real capability: overlapping tiles.
+Extends the tiling in `pygeofetch.processing.base.chunked_index_compute`
+with overlapping tiles.
 
 Why overlap matters, concretely: a simple non-overlapping tile split
 is correct for pixel-independent formulas (NDVI, band math -- each
 output pixel depends only on the same input pixel), which is exactly
-what chunked_index_compute already handles correctly. It is NOT
+what chunked_index_compute does. It is NOT
 correct for neighborhood operations (a moving-window mean, GLCM
-texture, a convolution) -- a pixel near a tile's edge needs real
+texture, a convolution) -- a pixel near a tile's edge needs
 neighbor pixels that live in the *adjacent* tile, and without them,
-the result at every tile boundary is wrong. This was identified
-directly as an unsupported case earlier in this project's own
-spectral-indices work (`texture()` was explicitly left out of the
-chunking retrofit for exactly this reason). This module is the real
-fix: each tile is read with a real pixel margin on all sides, the
-neighborhood operation runs correctly using real neighbor data, and
-only the margin is trimmed before writing -- so adjacent tiles' real
+the result at every tile boundary is wrong. Here, each tile is read with a pixel margin on all sides, the
+neighborhood operation runs correctly using neighbor data, and
+only the margin is trimmed before writing -- so adjacent tiles'
 results agree with no seam.
 """
 
@@ -37,23 +31,23 @@ logger = logging.getLogger(__name__)
 @dataclass
 class ChunkedProcessor:
     """
-    Real, overlap-aware, memory-efficient tiled raster processor.
+    Overlap-aware, memory-efficient tiled raster processor.
 
     Args:
-        tile_size: Real tile edge length in pixels (default 1024).
-        overlap:   Real pixel margin read on every side of each tile,
+        tile_size: Tile edge length in pixels (default 1024).
+        overlap:   Pixel margin read on every side of each tile,
                    beyond `tile_size`, then trimmed from the output
                    before writing. 0 (default) matches
                    `chunked_index_compute`'s existing, pixel-independent
-                   behavior exactly. Set > 0 for any real neighborhood
+                   behavior exactly. Set > 0 for any neighborhood
                    operation whose window radius requires it (e.g.
                    overlap >= (glcm_window_size // 2) for GLCM texture).
-        output_format: `"cog"` (default, a real, properly tiled,
-                   BigTIFF-safe GeoTIFF) or `"zarr"` (a real, chunked
-                   Zarr store, for genuinely out-of-core downstream
+        output_format: `"cog"` (default, a properly tiled,
+                   BigTIFF-safe GeoTIFF) or `"zarr"` (a chunked
+                   Zarr store, for out-of-core downstream
                    access -- see zarr_io.py).
 
-    Example, a real 3x3 neighborhood mean filter (needs overlap=1)::
+    Example, a 3x3 neighborhood mean filter (needs overlap=1)::
 
         def mean_filter_3x3(tile):
             import numpy as np
@@ -86,27 +80,27 @@ class ChunkedProcessor:
         nodata: float = -9999.0,
     ) -> Path:
         """
-        Real, tiled processing with overlap-aware neighborhood
+        Tiled processing with overlap-aware neighborhood
         correctness -- only ever holds one tile-plus-margin's worth of
-        data (per input) in memory, regardless of the real total
+        data (per input) in memory, regardless of the total
         raster size.
 
         Args:
             inputs:  Paths to single-band rasters (or (path, band)
-                     tuples), all sharing the same real grid -- same
+                     tuples), all sharing the same grid -- same
                      contract as `chunked_index_compute`.
             formula: A callable taking a list of tile arrays (each
-                     with the real overlap margin included) and
+                     with the overlap margin included) and
                      returning ONE array of the SAME shape (margin
                      included) -- the margin is trimmed automatically
                      after the call, the formula itself does not need
                      to handle trimming.
             output:  Output path -- a `.tif` for `output_format="cog"`,
-                     or a real Zarr store directory for `"zarr"`.
-            nodata:  Real nodata value for the output.
+                     or a Zarr store directory for `"zarr"`.
+            nodata:  Nodata value for the output.
 
         Returns:
-            The real output path.
+            The output path.
         """
         from pygeofetch.processing.base import _require_numpy, _require_rasterio
 

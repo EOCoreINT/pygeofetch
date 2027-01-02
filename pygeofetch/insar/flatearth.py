@@ -1,38 +1,23 @@
 """
 Flat-earth (reference/orbital) phase removal.
 
-Real, distinct physical component from topographic phase: even with
+Distinct physical component from topographic phase: even with
 zero elevation and zero deformation, two acquisitions from slightly
-different orbital positions see a real, range-dependent phase
+different orbital positions see a range-dependent phase
 difference to a hypothetical flat reference ellipsoid, purely from
-viewing geometry. Confirmed against multiple independent, real
-sources: a peer-reviewed paper on InSAR baseline refinement (the real
-geometric setup: orbit positions, slant ranges to the ellipsoid
-reference surface), a real US patent on IFSAR/DTED generation
-("the Earth is falling away from the radar position... an
-interferogram is constructed using the Earth's ellipsoid model...
-thus removing the Earth ellipsoid from the phase"), and SNAP's own
-real documentation for its InterferogramOp (fits a smooth, low-degree
-polynomial to the real, orbit-derived reference phase -- degree 5 for
-a full scene -- rather than a dense per-pixel geometric computation,
-since the pattern is inherently smooth).
+viewing geometry. The method follows SNAP's InterferogramOp,
+which fits a smooth, low-degree polynomial to the orbit-derived reference phase
+(degree 5 for a full scene) instead of a dense per-pixel geometric computation,
+because the pattern is smooth.
 
-Real motivation for building this: a genuinely reliable, real Mexico
-City pair (99.7% conncomp reliable, real per-burst ESD applied)
-produced a displacement field with a smooth, monotonic, full-width
-range-direction gradient -- confirmed via a real linear-ramp fit,
-R^2=0.955 -- exactly this component, uncorrected. This pipeline
-already has a real, working, R^2-gated correction for the topographic
-phase component specifically; this module is the separate, missing
-correction for the orbital/flat-earth component.
+Without this correction, a displacement field can show a smooth gradient
+across the full width of the image in the range direction that looks like
+motion. The topographic phase is corrected separately.
 
-Built by composing the SAME real, already-verified orbit-geometry
-functions used elsewhere in this codebase for coregistration
-(geodetic_to_ecef, find_zero_doppler_time, interpolate_orbit_state),
-not new geometric derivations -- verified directly: the computed
-range difference for a controlled, known baseline/incidence-angle
-case matched the standard textbook approximation (B_perp * sin(theta))
-to within 0.01%.
+The range differences come from the same orbit functions as coregistration
+(geodetic_to_ecef, find_zero_doppler_time, interpolate_orbit_state). For a
+known baseline and incidence angle they match the textbook approximation
+(B_perp * sin(theta)) to within 0.01%.
 """
 
 from __future__ import annotations
@@ -58,11 +43,11 @@ def compute_flat_earth_phase(
     polynomial_degree: int = 3,
 ):
     """
-    Compute the real, per-pixel flat-earth phase for an interferogram,
-    via a sparse grid of real geometric range-difference computations
-    (using real orbit geometry, ground points on the reference
+    Compute the per-pixel flat-earth phase for an interferogram,
+    via a sparse grid of geometric range-difference computations
+    (using orbit geometry, ground points on the reference
     ellipsoid) fit to a smooth polynomial and evaluated densely --
-    matching SNAP's own real, documented practice, not a novel
+    matching SNAP's own documented practice, not a novel
     shortcut.
 
     Args:
@@ -73,42 +58,38 @@ def compute_flat_earth_phase(
                        for find_zero_doppler_time(), same convention.
         shape:         (height, width) of the interferogram to compute
                        the flat-earth phase for.
-        wavelength_m:  Real radar wavelength.
+        wavelength_m:  Radar wavelength.
         sample_bounds: Optional (min_lon, min_lat, max_lon, max_lat) to
-                       constrain the sample grid to the real crop
-                       extent -- same real, confirmed reason this
-                       matters as in compute_offset_field_from_dem: a
-                       DEM/scene spanning a larger area than the crop
-                       would otherwise waste most sample points outside
-                       the real SLC extent.
-        dem_path:      Optional real DEM, used only to build a real
+                       constrain the sample grid to the crop extent. A DEM or
+                       scene larger than the crop would otherwise put most
+                       sample points outside the SLC (see
+                       compute_offset_field_from_dem).
+        dem_path:      Optional DEM, used only to build a
                        lon/lat sample grid over the crop's actual
                        extent (elevation values themselves are NOT
                        used -- flat-earth phase is computed against
                        the reference ELLIPSOID, elevation=0, by
-                       definition; using real elevation here would
+                       definition; using elevation here would
                        double-count what the separate topographic
                        correction already handles). If not supplied,
                        sample_bounds must be, and a plain lon/lat grid
                        is used instead.
         grid_points:   Sample grid resolution per axis.
-        polynomial_degree: Degree of the 2D polynomial fit to the
-                       sparse, real flat-earth phase samples. SNAP's
-                       own real documentation recommends degree 5 for
-                       a full ~100x100km scene; lower for smaller
-                       crops -- this project's real crops are a small
-                       fraction of that, so a lower default is used,
-                       overridable if a specific scene needs more.
+        polynomial_degree: Degree of the 2D polynomial fit to the sparse
+                       flat-earth phase samples. SNAP's documentation recommends
+                       degree 5 for a full ~100x100km scene and lower for
+                       smaller crops, so the default here is lower. Raise it if
+                       a scene needs more.
 
     Returns:
-        2D array, shape `shape`, the real flat-earth phase in radians
+        2D array, shape `shape`, the flat-earth phase in radians
         at every pixel -- subtract this from a formed interferogram's
         phase (or multiply the complex interferogram by
         exp(-1j * this)) to remove it.
 
     Raises:
         RuntimeError if too many grid points fail, or none succeed --
-        matching compute_offset_field_from_dem's own real failure
+        matching compute_offset_field_from_dem's own failure
         handling, not silently returning a meaningless zero field.
     """
     import numpy as np

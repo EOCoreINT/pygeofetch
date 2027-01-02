@@ -459,7 +459,8 @@ def geocode_rtc(
         oversample: DEM facets per output pixel along each axis for the area
                     simulation (default 1: the output grid; 2 resolves
                     layover and shadow edges more finely, at 4x the cost).
-        Other arguments as :func:`~pygeofetch.sar.geocoding.geocode_grd`.
+
+    The other arguments are those of :func:`~pygeofetch.sar.geocoding.geocode_grd`.
 
     Returns:
         dict of metadata, as geocode_grd's plus ``mask_counts``.

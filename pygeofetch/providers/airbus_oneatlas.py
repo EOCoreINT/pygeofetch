@@ -4,29 +4,17 @@ Airbus OneAtlas provider for PyGeoFetch.
 Pleiades, Pleiades Neo, and SPOT 6/7 imagery via Airbus Defence and
 Space's OneAtlas Data "Living Library" API.
 
-Real, verified endpoints (confirmed against api.oneatlas.airbus.com /
-its geoapi-airbusds.com mirror -- the developer portal's older guide
-pages have since been reorganised, but these endpoints are unchanged
-and independently corroborated across multiple current tutorial pages
+Endpoints (from api.oneatlas.airbus.com and its geoapi-airbusds.com mirror,
 under api-catalog-v2/oad-living-library/):
 
 - Auth:     POST https://authenticate.foundation.api.oneatlas.airbus.com
                  /auth/realms/IDP/protocol/openid-connect/token
-            (form-urlencoded: apikey=<key>&grant_type=api_key&client_id=IDP)
+                 (form-urlencoded: apikey=<key>&grant_type=api_key&client_id=IDP)
 - Search:   GET  https://search.foundation.api.oneatlas.airbus.com/api/v2/opensearch
 - Download: GET  the item's own "_links.imagesGetBuffer[].href" --
             an already-absolute, ready-to-stream URL returned by search
             itself, not a URL this provider needs to construct.
 
-REAL BUG FIXED: the previous implementation invented a fictional
-"/search" endpoint on the wrong host (access.foundation... instead of
-search.foundation...), authenticated by wrapping the raw API key as if
-it were already a bearer token (no real token exchange call was ever
-made), used query parameter names that don't exist in the real API
-(limit/startDate/endDate/cloudCoverMax instead of itemsPerPage/
-acquisitionDate/cloudCover), and its result parser never populated
-`assets` at all -- meaning `download()` always found zero assets and
-always failed, on every single call, regardless of credentials.
 """
 
 from __future__ import annotations
@@ -117,14 +105,14 @@ class AirbusOneatlasProvider(AbstractBaseProvider):
 
     def authenticate(self, credentials: Credentials) -> AuthSession:
         """
-        Exchange a OneAtlas API key for a real, short-lived bearer access
+        Exchange a OneAtlas API key for a short-lived bearer access
         token via the documented Keycloak-style token endpoint.
 
-        REAL BUG FIXED: this previously never called any real endpoint --
-        it just repackaged the raw API key as an "access_token" with a
-        fabricated 365-day expiry. Every subsequent request then sent an
-        API key where Airbus expects a genuine bearer token, which the
-        real API rejects.
+        Airbus expects a bearer token, not the raw API key, so the key is
+        exchanged for a token first.
+
+        Args:
+            credentials: Airbus OneAtlas credentials.
         """
         api_key = _plain(
             credentials.api_key or credentials.password or credentials.token
@@ -194,13 +182,10 @@ class AirbusOneatlasProvider(AbstractBaseProvider):
 
     def search(self, query: SearchQuery) -> list[SatelliteData]:
         """
-        Search the real OneAtlas Living Library /opensearch endpoint.
+        Search the OneAtlas Living Library /opensearch endpoint.
 
-        REAL BUG FIXED: the previous version hit a fictional endpoint
-        (`{access-host}/search`) with made-up parameter names
-        (limit/startDate/endDate/cloudCoverMax) that the real API does
-        not recognise -- it would have returned a 404 or ignored every
-        filter, every time.
+        The query parameters are itemsPerPage, acquisitionDate and cloudCover;
+        the API ignores names it does not know.
         """
         self.require_auth()
         import httpx
@@ -350,12 +335,16 @@ class AirbusOneatlasProvider(AbstractBaseProvider):
         self, data: SatelliteData, destination: Path, options: DownloadOptions
     ) -> DownloadResult:
         """
-        Download real data assets via their `imagesGetBuffer` URLs.
+        Download data assets via their `imagesGetBuffer` URLs.
 
         This part of the original implementation was structurally sound
         (streaming, chunked writes, progress reporting) -- it just never
-        received real assets to iterate, because `_parse_item()` never
+        received assets to iterate, because `_parse_item()` never
         populated them. No changes needed here beyond that upstream fix.
+
+        Args:
+            destination: Folder for the file.
+            options: Download settings; the timeout and chunk size are used.
         """
         self.require_auth()
         import httpx

@@ -1,0 +1,11 @@
+{# Language menu in the page header. API pages exist in English only. #}
+{%- set up = '../' * (pagename.count('/') + (1 if current_language != 'en' else 0)) -%}
+<div class="dropdown gf-lang">
+  <button class="btn btn-sm dropdown-toggle" type="button" data-bs-toggle="dropdown" aria-expanded="false" aria-label="{{ gf_t('Language') }}" title="{{ gf_t('Language') }}"><i class="fas fa-language fa-lg"></i></button>
+  <ul class="dropdown-menu dropdown-menu-end">
+    {%- for code, label in languages %}
+    {%- set target = 'index' if (code != 'en' and pagename.startswith(('api/', '_modules/'))) else pagename %}
+    <li><a class="dropdown-item{% if code == current_language %} active{% endif %}" lang="{{ code|replace('_','-') }}" href="{{ up }}{{ (code + '/') if code != 'en' else '' }}{{ target }}.html">{{ label }}</a></li>
+    {%- endfor %}
+  </ul>
+</div>

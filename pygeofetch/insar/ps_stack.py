@@ -92,6 +92,12 @@ def topo_phase_per_100m_relief(
 
     Sentinel-1 IW mid-swath geometry; use it to judge whether leaving topography in matters,
     not to correct it.
+
+    Args:
+        bperp_m: Perpendicular baseline, metres.
+        wavelength_m: Radar wavelength, metres.
+        slant_range_m: Distance to the satellite, metres.
+        incidence_deg: Incidence angle, degrees.
     """
     return float(
         4
@@ -109,6 +115,9 @@ def stability_weights(amplitude: np.ndarray, adi_scale: float = 0.4) -> np.ndarr
     ``amplitude`` is (T, h, w) linear. This is the usual first step of PS processing: the spatially smooth
     phase (atmosphere, orbit ramp, deformation) is estimated from pixels that look stable in amplitude, because
     in a decorrelated scene the pixels around a point scatterer carry no usable phase.
+
+    Args:
+        adi_scale: Amplitude dispersion at which the weight reaches 0.
     """
     from pygeofetch.insar.ps_selection import compute_amplitude_dispersion_index
 
@@ -244,7 +253,12 @@ class PSStack:
 
     # --------------------------------------------------------------- geometry
     def pixel_to_map(self, rows, cols):
-        """Stack pixel indices -> map coordinates of the pixel centres (needs ``transform``)."""
+        """Stack pixel indices -> map coordinates of the pixel centres (needs ``transform``).
+
+        Args:
+            rows: Stack rows.
+            cols: Stack columns.
+        """
         if self.transform is None:
             raise ValueError(
                 "this stack has no georeferencing (the interferograms carried no transform)"
@@ -253,7 +267,12 @@ class PSStack:
         return np.asarray(x), np.asarray(y)
 
     def pixel_to_full_resolution(self, rows, cols):
-        """Stack pixel indices -> pixel indices of the full-resolution crop (centre of each box)."""
+        """Stack pixel indices -> pixel indices of the full-resolution crop (centre of each box).
+
+        Args:
+            rows: Stack rows.
+            cols: Stack columns.
+        """
         return (np.asarray(rows) + 0.5) * self.looks[0], (
             np.asarray(cols) + 0.5
         ) * self.looks[1]
@@ -267,7 +286,12 @@ class PSStack:
         looks: Tuple[int, int] = (1, 3),
         **rules: Any,
     ) -> "PSStack":
-        """Build from ``{secondary date: InterferogramResult}`` made against ``master``. See :func:`build_stack`."""
+        """Build from ``{secondary date: InterferogramResult}`` made against ``master``. See :func:`build_stack`.
+
+        Args:
+            results: Interferogram of each secondary date.
+            looks: Looks in (azimuth, range).
+        """
         return build_stack(results.items(), master, looks=looks, **rules)
 
 
@@ -442,6 +466,10 @@ def build_stack(
     ``reject_cross_satellite=True``, ``require_burst_sync=False``, ``min_gcps=None``, ``max_coreg_rms_px=None``,
     ``require_topo=False``, ``require_full_resolution=True``, ``require_science_grade=False``, ``min_valid_fraction=0.5``,
     ``bperp`` (date -> metres, fills the baseline when a result carries none).
+
+    Args:
+        master: Date of the master scene.
+        looks: Looks in (azimuth, range).
     """
     import pandas as pd
 
@@ -548,6 +576,15 @@ def build_ps_stack(
     With ``same_satellite_only`` (default) a secondary from the other Sentinel-1 satellite than the
     master is skipped *before* processing and listed as rejected (it would be a cross-satellite pair
     whose burst timing is not guaranteed to match).
+
+    Args:
+        slc_paths: SLC crop of each date.
+        dem: DEM file. Optional.
+        safe_zips: SAFE zip of each date. Optional.
+        orbit_files: Orbit file of each date. Optional.
+        aoi_bbox: Area to crop to. Optional.
+        looks: Looks in (azimuth, range).
+        process_kwargs: More arguments for ``process_pair``.
     """
     from pygeofetch.insar.interferogram import _s1_platform_and_track
 
@@ -650,6 +687,11 @@ class PSSelector(Protocol):
     name: str
 
     def select(self, stack: PSStack) -> PSSelection:  # pragma: no cover - interface
+        """Select pixels from the stack.
+
+        Args:
+            stack: The PSStack.
+        """
         ...
 
 
@@ -657,7 +699,7 @@ class ADISelector:
     """Classical amplitude-dispersion selection (Ferretti et al. 2001) via ``ps_selection``.
 
     ``include_master`` adds the master amplitude to the dates ADI is computed over (recommended: it is
-    a real observation of the same pixels).
+    an observation of the same pixels).
     """
 
     name = "ADI"
@@ -673,6 +715,11 @@ class ADISelector:
         self.include_master = include_master
 
     def select(self, stack: PSStack) -> PSSelection:
+        """Select pixels with a low amplitude dispersion.
+
+        Args:
+            stack: The PSStack.
+        """
         from pygeofetch.insar.ps_selection import select_persistent_scatterers
 
         amp = stack.amplitude_with_master if self.include_master else stack.amplitude
@@ -700,7 +747,11 @@ class ADISelector:
 def select_ps(
     stack: PSStack, selectors: Sequence[PSSelector]
 ) -> Dict[str, PSSelection]:
-    """Run each selector on the stack; returns ``{selector.name: PSSelection}`` (names must be unique)."""
+    """Run each selector on the stack; returns ``{selector.name: PSSelection}`` (names must be unique).
+
+    Args:
+        selectors: Selectors to run.
+    """
     out: Dict[str, PSSelection] = {}
     for s in selectors:
         sel = s.select(stack)
@@ -729,6 +780,10 @@ def compare_selections(
     are scored separately, so you can see whether the extra pixels are stable or noise. Returns a
     DataFrame. This uses the same dates the selection used; for an unbiased check use
     :func:`holdout_stability`.
+
+    Args:
+        selections: Selections by name, from :func:`select_ps`.
+        sigma: Width of the smoothing that estimates the smooth phase, pixels.
     """
     import pandas as pd
 
@@ -793,10 +848,16 @@ def holdout_stability(
     The last ``n_eval`` dates are held out. Each selector picks the top ``fraction`` of pixels by
     ``score`` from the remaining dates only (a random pick is the baseline). The residual phase
     coherence of those pixels is then measured on the selection dates ("in-sample") and on the held-out
-    dates. A selection that follows real stable scatterers keeps its advantage over random on the
+    dates. A selection that follows stable scatterers keeps its advantage over random on the
     held-out dates; one that picked pixels where noise happened to line up falls back to the random
     level. ``neighbour_ratio`` = selected neighbours of a selected pixel relative to random placement
     (about 1 = scattered, clearly above 1 = clustered on structures).
+
+    Args:
+        stack: The PSStack.
+        selectors: Selectors to test.
+        sigma: Width of the smoothing that estimates the smooth phase, pixels.
+        seed: Seed of the random baseline.
     """
     import pandas as pd
     from scipy import ndimage
@@ -845,7 +906,11 @@ def holdout_stability(
 
 
 def to_selection_result(selection: PSSelection, threshold: Optional[float] = None):
-    """Convert a selection to ``ps_selection.PSSelectionResult`` so existing downstream code can use it."""
+    """Convert a selection to ``ps_selection.PSSelectionResult`` so existing downstream code can use it.
+
+    Args:
+        threshold: Threshold stored with the result. Optional.
+    """
     from pygeofetch.insar.ps_selection import PSSelectionResult
 
     adi = selection.arrays.get("adi")
@@ -867,7 +932,12 @@ def to_selection_result(selection: PSSelection, threshold: Optional[float] = Non
 
 
 def export_points(stack: PSStack, selection: PSSelection, path: PathLike):
-    """CSV of the selected pixels: stack and full-resolution crop indices, score, map coordinates if georeferenced."""
+    """CSV of the selected pixels: stack and full-resolution crop indices, score, map coordinates if georeferenced.
+
+    Args:
+        selection: The selection to write.
+        path: CSV file to write.
+    """
     import pandas as pd
 
     r, c = np.nonzero(selection.mask)

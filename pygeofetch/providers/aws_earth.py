@@ -90,7 +90,11 @@ class AWSEarthProvider(AbstractBaseProvider):
     }
 
     def authenticate(self, credentials: Credentials) -> AuthSession:
-        """No authentication needed; return empty session."""
+        """No authentication needed; return empty session.
+
+        Args:
+            credentials: Ignored; the public buckets need none.
+        """
         session = AuthSession(
             provider=self.PROVIDER_ID,
             access_token=None,

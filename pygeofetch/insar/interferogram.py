@@ -63,7 +63,11 @@ logger = logging.getLogger("pygeofetch.insar.interferogram")
 
 
 def np_std(values):
-    """Population standard deviation of a short list (no numpy import needed at module load)."""
+    """Population standard deviation of a short list (no numpy import needed at module load).
+
+    Args:
+        values: Numbers.
+    """
     v = [float(x) for x in values]
     m = sum(v) / len(v)
     return (sum((x - m) ** 2 for x in v) / len(v)) ** 0.5
@@ -206,7 +210,11 @@ def _fingerprint_value(v):
 def make_fingerprint(
     arguments: Dict[str, Any], settings: Dict[str, Any]
 ) -> Dict[str, Any]:
-    """What a saved result depends on: the pipeline version, the generator settings and the process_pair inputs."""
+    """What a saved result depends on: the pipeline version, the generator settings and the process_pair inputs.
+
+    Args:
+        arguments: Inputs of the pair.
+    """
     import hashlib
     import json
 
@@ -592,7 +600,11 @@ class InterferogramResult:
 
         geometry.pkl is a pickle. By default it is read with a restricted unpickler that accepts only the classes a
         pygeofetch geometry is made of, so a tampered file cannot run code; ``trust_pickle=True`` reads it with plain
-        ``pickle`` (only for files you wrote yourself)."""
+        ``pickle`` (only for files you wrote yourself).
+
+        Args:
+            directory: Folder written by save().
+        """
         import json
         import pickle
 
@@ -675,16 +687,16 @@ class InterferogramResult:
     ) -> Any:
         """
         Display this interferogram's wrapped phase (or coherence, or
-        amplitude) on a real, georeferenced satellite basemap.
+        amplitude) on a georeferenced satellite basemap.
 
         Uses a cyclic colormap ("hsv") for wrapped phase by default,
-        the real reason both uploaded tutorials' own fringe images
-        show a repeating rainbow: wrapped phase is genuinely periodic
+        the reason both uploaded tutorials' own fringe images
+        show a repeating rainbow: wrapped phase is periodic
         (bounded to [-pi, pi)), and a cyclic colormap is the correct,
         not just aesthetic, choice for it -- a linear colormap would
         show a false discontinuity at the wrap points that isn't
-        physically there. Coherence and amplitude use their own real,
-        bounded ranges instead ([0,1] and real percentiles,
+        physically there. Coherence and amplitude use their own
+        bounded ranges instead ([0,1] and percentiles,
         respectively), since neither is cyclic.
 
         Args:
@@ -696,7 +708,7 @@ class InterferogramResult:
                       "coherence", or "amplitude".
 
         Returns:
-            The real MapViewer instance.
+            The MapViewer instance.
         """
         import tempfile
 
@@ -795,26 +807,18 @@ class InterferogramGenerator:
          produce visible phase jumps at burst edges.
 
     Args:
-        coherence_window: Window size for coherence estimation. Default
-                       (None) auto-resolves per pair: 5 if the data is
-                       native single-look (no multilooking applied), or
-                       1 (no extra window) if looks_azimuth/looks_range
-                       already multilooked the data. Real, confirmed bug
-                       this fixes: applying an additional 5x5 window ON
-                       TOP OF already-multilooked data made reported
-                       coherence describe a MORE-smoothed version of the
-                       scene than the actual interferogram phase (which
-                       only received the multilook, not the extra
-                       window) — coherence looked optimistic while real
-                       phase noise stayed high, and SNAPHU, trusting the
-                       optimistic number, failed completely. Verified
-                       directly: a synthetic case reproducing this exact
-                       mismatch (genuine 0.55 single-look coherence,
-                       reported as 0.70 after the old double-smoothing)
-                       unwraps at 0% reliable, identical to every real
-                       failure seen across this project's Obuasi, Accra,
-                       and Mexico City runs. Pass an explicit int to
-                       always use that value regardless of multilooking.
+        coherence_window: Window size for coherence estimation. Default (None)
+                       resolves per pair: 5 if the data is native single-look
+                       (no multilooking applied), or 1 (no extra window) if
+                       looks_azimuth/looks_range already multilooked the data.
+                       Applying a 5x5 window ON TOP OF multilooked data would
+                       describe a smoother scene than the interferogram phase:
+                       coherence then looks optimistic while phase noise stays
+                       high, and SNAPHU, which trusts the coherence, can fail.
+                       In a synthetic test, a single-look coherence of 0.55 was
+                       reported as 0.70 after double smoothing, and 0% of the
+                       scene unwrapped reliably. Pass an explicit int to use
+                       that value regardless of multilooking.
         esd_enabled:       Apply ESD refinement (default True). Only
                            meaningful for burst-mode (TOPS) SLC pairs;
                            has no effect on already-deburst/stripmap data.
@@ -832,11 +836,11 @@ class InterferogramGenerator:
                            letting the system kill the process.
         verbosity:         None leaves logging alone. "quiet" | "normal" | "full" | "debug": how much the InSAR
                            modules log (see pygeofetch.insar.logs). "normal" drops the per-pair repeats of the
-                           "Parsed real SLC geometry", "Parsed orbit state vectors" and "Plot saved" lines.
-        use_real_burst_processing: Use real per-burst-overlap ESD and
-                           real deburst (requires SAFE zips).
+                           "Parsed SLC geometry", "Parsed orbit state vectors" and "Plot saved" lines.
+        use_real_burst_processing: Use per-burst-overlap ESD and
+                           deburst (requires SAFE zips).
         remove_flat_earth_phase: Remove the geometric orbital/flat-earth
-                           phase component via real orbit geometry.
+                           phase component via orbit geometry.
                            ``None`` (default) = automatic: removed whenever
                            both SAFE zips and both orbit files are given,
                            which is the only way the phase is usable for
@@ -2062,7 +2066,12 @@ class InterferogramGenerator:
         secondary_date: str,
         **process_pair_kwargs,
     ) -> bool:
-        """True when output_dir/<ref>_<sec> holds a complete save made with exactly these inputs and settings."""
+        """True when output_dir/<ref>_<sec> holds a complete save made with exactly these inputs and settings.
+
+        Args:
+            reference_date: First date of the pair.
+            secondary_date: Second date of the pair.
+        """
         saved = InterferogramResult.saved_fingerprint(
             Path(output_dir) / f"{reference_date}_{secondary_date}"
         )
@@ -2132,37 +2141,41 @@ class InterferogramGenerator:
     ):
         """Process many pairs one after another, saving each under output_dir/<ref>_<sec>.
 
-        pairs: iterable of dicts of process_pair arguments for one pair (reference, secondary,
-            reference_date, secondary_date, ... ). common_kwargs apply to every pair; a pair's own dict wins.
-        resume: pairs whose folder already holds a complete save made with the same inputs and settings
-            are skipped before any SLC is opened (checked with the same fingerprint process_pair stores).
-            With streaming_cleanup the saved products are also verified first, and a pair whose scenes
-            were deleted by an earlier cleanup is still recognised (see _CLEANUP_MARKER).
-        keep_results: False (default) keeps only a small record per pair, so memory stays flat however many
-            pairs run; True also returns each InterferogramResult (loaded from disk for skipped pairs).
-        stop_on_error: False records the failure and carries on with the next pair.
-        streaming_cleanup: False (default) changes nothing. True applies verify-then-delete to the
-            INPUTS of each pair (reference / secondary extracted SLCs and reference_safe_zip /
-            secondary_safe_zip):
-              try     process_pair() as before, saving to output_dir/<ref>_<sec>;
-              verify  re-open the saved products (shape, validity, not empty);
-              delete  an input is deleted only once EVERY pair in this call that uses it has been saved
-                      and verified, so a scene shared by several pairs survives until its last pair;
-              except  the error is recorded and the inputs of that pair are KEPT (so is any scene the
-                      failed pair shares with others);
-              finally gc.collect().
-            Deleted inputs cannot be recomputed from: to redo a pair, re-download its scenes. Pairs in other
-            calls are not known to this one, so either pass all the pairs that need a scene in ONE call, or
-            name the scenes a LATER call still needs in keep_inputs.
-            Orbit files and the DEM are never deleted.
-        keep_inputs: paths (extracted SLCs or zips) that streaming_cleanup must not delete in this call. For
-            a rolling run, one pair per call, pass the scenes the next pair shares with this one; they are
-            then freed by the call that finishes their last pair.
+        Args:
+            pairs: iterable of dicts of process_pair arguments for one pair (reference, secondary,
+                reference_date, secondary_date, ... ). common_kwargs apply to every pair; a pair's own dict wins.
+            resume: pairs whose folder already holds a complete save made with the same inputs and settings
+                are skipped before any SLC is opened (checked with the same fingerprint process_pair stores).
+                With streaming_cleanup the saved products are also verified first, and a pair whose scenes
+                were deleted by an earlier cleanup is still recognised (see _CLEANUP_MARKER).
+            keep_results: False (default) keeps only a small record per pair, so memory stays flat however many
+                pairs run; True also returns each InterferogramResult (loaded from disk for skipped pairs).
+            stop_on_error: False records the failure and carries on with the next pair.
+            streaming_cleanup: False (default) changes nothing. True applies verify-then-delete to the
+                INPUTS of each pair (reference / secondary extracted SLCs and reference_safe_zip /
+                secondary_safe_zip), in this order:
 
-        Returns a list of records: reference_date, secondary_date, status ("skipped: already generated",
-        "computed", "failed"), folder, metadata (the pair's summary, loaded from result.json when skipped),
-        error, deleted (inputs removed after this pair, streaming_cleanup only) and result (only with
-        keep_results). The decision for every pair is printed, so a run that did not skip anything says so.
+                - try: process_pair() as before, saving to output_dir/<ref>_<sec>.
+                - verify: re-open the saved products (shape, validity, not empty).
+                - delete: an input is deleted only once EVERY pair in this call that uses it has been saved
+                  and verified, so a scene shared by several pairs survives until its last pair.
+                - except: the error is recorded and the inputs of that pair are KEPT (so is any scene the
+                  failed pair shares with others).
+                - finally: gc.collect().
+
+                Deleted inputs cannot be recomputed from: to redo a pair, re-download its scenes. Pairs in other
+                calls are not known to this one, so either pass all the pairs that need a scene in ONE call, or
+                name the scenes a LATER call still needs in keep_inputs.
+                Orbit files and the DEM are never deleted.
+            keep_inputs: paths (extracted SLCs or zips) that streaming_cleanup must not delete in this call. For
+                a rolling run, one pair per call, pass the scenes the next pair shares with this one; they are
+                then freed by the call that finishes their last pair.
+
+        Returns:
+            A list of records: reference_date, secondary_date, status ("skipped: already generated",
+            "computed", "failed"), folder, metadata (the pair's summary, loaded from result.json when skipped),
+            error, deleted (inputs removed after this pair, streaming_cleanup only) and result (only with
+            keep_results). The decision for every pair is printed, so a run that did not skip anything says so.
         """
         import gc
         import json
@@ -2381,12 +2394,12 @@ class InterferogramGenerator:
             reference_date, secondary_date: ISO date strings for baseline
                        bookkeeping.
             reference_safe_zip, secondary_safe_zip: Original .SAFE.zip
-                       archives for each date (needed for real
+                       archives for each date (needed for
                        acquisition timing via annotation.py). Optional
                        — without these, coregistration falls back to
                        the shape-only resample.
-            reference_orbit_file, secondary_orbit_file: Real .EOF orbit
-                       files for each date. Optional, same fallback.
+            reference_orbit_file, secondary_orbit_file: .EOF orbit files for
+                       each date. Optional, same fallback.
             looks_azimuth, looks_range: Multilook factors, applied after
                        ESD but before interferogram formation.
             apply_goldstein_filter: Apply adaptive frequency-domain
@@ -2400,7 +2413,7 @@ class InterferogramGenerator:
                        chooses by method: False for "orbit_dem" (geometry
                        only, as ISCE2 topsApp and ASF HyP3 do: the orbit
                        and DEM give the offsets to a few hundredths of a
-                       pixel, and on 36 Mexico City pairs geometry-only
+                       pixel, and in a test on 36 pairs geometry-only
                        registration agreed with HyP3 at median 0.93 with
                        triplet closure 0.12 rad against HyP3's 0.13;
                        see stack_closure),
@@ -2410,14 +2423,12 @@ class InterferogramGenerator:
             coregistration_rms_threshold: Optional final absolute GCP
                        RMS cutoff (pixels), applied after iterative
                        mean-RMS outlier rejection.
-            coregistration_method: "orbit_dem" (default, needs dem +
-                       both SAFE zips + both orbit files — more precise
-                       in principle) or "raster_collocation" (SNAP
-                       CreateStack's approach, needs only a real CRS +
-                       transform on both files, but with this project's
-                       SLCExtractor output that transform is a coarser
-                       GCP-fit approximation — see
-                       collocate_by_geocoding's docstring).
+            coregistration_method: "orbit_dem" (default; needs a DEM, both SAFE
+                       zips and both orbit files, and is more precise in
+                       principle) or "raster_collocation" (SNAP CreateStack's
+                       approach; needs only a CRS and transform on both files,
+                       but SLCExtractor output has a coarser, GCP-fitted
+                       transform; see collocate_by_geocoding's docstring).
             coregistration_window: Imagette size (pixels) for the
                        cross-correlation refinement stage. None
                        (default) uses refine_offsets_by_coherence's own
@@ -2443,18 +2454,18 @@ class InterferogramGenerator:
                        for the Powell coherence-maximization stage.
                        None uses the function's own default (1.5).
             coregistration_fit: "geometry_first" (default) builds the offset
-                       field from the orbit/DEM geometry and corrects it
-                       by only as much as the cross-correlation points can
-                       support (linear with >= 8, constant with 2-7, none
-                       otherwise; flagged coreg_geometry_only). "polynomial"
-                       is the previous behaviour: a free polynomial through
-                       the surviving cross-correlation points only.
+                       field from the orbit/DEM geometry and corrects it by only
+                       as much as the cross-correlation points can support
+                       (linear with >= 8, constant with 2-7, none otherwise;
+                       flagged coreg_geometry_only). "polynomial" fits a free
+                       polynomial through the surviving cross-correlation points
+                       only.
             coregistration_coherence_threshold: GCPs with refined
                        coherence below this are dropped. None uses the
                        default (0.3). Exposed for completeness, but
                        lowering it is NOT the recommended way to recover
                        a pair that's failing refinement — it accepts
-                       genuinely poor GCPs rather than finding better
+                       poor GCPs rather than finding better
                        ones. Try coregistration_coarse_search_radius
                        first.
             aoi_bbox: BoundingBox for post-deburst AOI cropping

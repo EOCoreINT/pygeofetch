@@ -161,7 +161,11 @@ class EODAGProvider(AbstractBaseProvider):
         return QuotaInfo(provider=self.PROVIDER_ID)
 
     def validate_credentials(self, credentials) -> bool:
-        """Validate by attempting a lightweight EODAG operation."""
+        """Validate by attempting a lightweight EODAG operation.
+
+        Args:
+            credentials: Credentials to check.
+        """
         try:
             self._get_gateway()
             return True
@@ -169,7 +173,11 @@ class EODAGProvider(AbstractBaseProvider):
             return False
 
     def search(self, query: SearchQuery) -> List[SatelliteData]:
-        """Search via EODAG — returns results from preferred/all providers."""
+        """Search via EODAG — returns results from preferred/all providers.
+
+        Args:
+            query: What to search for.
+        """
         gw = self._get_gateway()
 
         try:
@@ -217,7 +225,13 @@ class EODAGProvider(AbstractBaseProvider):
         destination: Path,
         options: DownloadOptions,
     ) -> DownloadResult:
-        """Download via EODAG."""
+        """Download via EODAG.
+
+        Args:
+            data: Scene to download, from :meth:`search`.
+            destination: Folder for the file.
+            options: Download settings.
+        """
         gw = self._get_gateway()
         destination.mkdir(parents=True, exist_ok=True)
 

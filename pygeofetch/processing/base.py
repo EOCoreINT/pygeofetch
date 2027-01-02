@@ -356,7 +356,7 @@ def chunked_index_compute(
     nodata: float = -9999.0,
 ) -> Path:
     """
-    Real, memory-safe, chunked index computation -- processes large
+    Memory-safe, chunked index computation -- processes large
     rasters (e.g. drone orthomosaics) in fixed-size tiles rather than
     materializing the full array in memory, and writes a properly
     tiled, BigTIFF-safe output.
@@ -364,7 +364,7 @@ def chunked_index_compute(
     This exists alongside _safe_read_band/_safe_write_band rather than
     replacing them: those two remain correct and sufficient for
     normal-sized satellite scenes, where reading a full band into
-    memory is fine. This function is for the specific real case that
+    memory is fine. This function is for the specific case that
     broke on a large drone image -- multi-gigabyte single-band arrays
     that shouldn't be fully loaded at once.
 
@@ -375,7 +375,7 @@ def chunked_index_compute(
 
     Args:
         inputs:    Paths to single-band rasters, all sharing the same
-                   real grid (same transform, same shape). Mismatched
+                   grid (same transform, same shape). Mismatched
                    grids are not resampled here -- align them first.
         formula:   A callable taking a list of tile arrays (float32,
                    NaN for nodata) and returning one float32 array of
@@ -493,7 +493,7 @@ _BAND_ROLE_SYNONYMS = {
 
 def detect_band_roles(path: str | Path) -> dict:
     """
-    Real, direct inspection of a multi-band raster's own band
+    Direct inspection of a multi-band raster's own band
     descriptions, mapped to common spectral index role names (red,
     nir, rededge, etc.) via a synonym table covering common sensor
     naming conventions.
@@ -501,10 +501,10 @@ def detect_band_roles(path: str | Path) -> dict:
     Returns a dict of {role_name: band_index (1-based)} for every
     role successfully matched. Roles not found in the file's
     descriptions are simply absent from the result -- this never
-    guesses a band index without a real, matching description string,
+    guesses a band index without a matching description string,
     since a wrong silent guess is worse than no guess at all.
 
-    If the file has no real band descriptions at all (common -- many
+    If the file has no band descriptions at all (common -- many
     drone processing tools don't embed them), returns an empty dict;
     the caller must fall back to explicit band indices.
     """
@@ -524,17 +524,17 @@ def detect_band_roles(path: str | Path) -> dict:
 
 def resolve_shared_bands(image_path: str | Path, roles: list) -> dict:
     """
-    Real, generic band-role resolution for the case of ONE merged
+    Generic band-role resolution for the case of ONE merged
     multispectral image supplying every band a given index needs.
 
-    Detects all requested roles from the image's own real band
+    Detects all requested roles from the image's own band
     descriptions (via detect_band_roles) and returns
     {role: (image_path, band_index)} for each one found.
 
-    Raises a clear ValueError naming exactly which real roles could
+    Raises a clear ValueError naming exactly which roles could
     not be matched, rather than silently falling back to band 1 for
     a role that was never actually found -- a wrong silent guess is
-    worse than an honest failure here.
+    worse than a failure here.
     """
     detected = detect_band_roles(image_path)
     missing = [r for r in roles if r not in detected]
@@ -559,15 +559,15 @@ def clip_output_if_requested(
     all_touched: bool = False,
 ) -> None:
     """
-    Real, optional post-processing clip of an already-written index
-    output -- reuses the existing, real Preprocessor.clip() (same
+    Optional post-processing clip of an already-written index
+    output -- reuses the existing, Preprocessor.clip() (same
     bbox/geometry/geometry_crs handling, same automatic CRS
     reprojection) rather than a separate, new clipping implementation.
 
     A no-op if both bbox and geometry are None -- the overwhelmingly
     common case, where index outputs stay at their natural full extent.
 
-    Clips into a real temporary file, then atomically replaces the
+    Clips into a temporary file, then atomically replaces the
     original output path, rather than reading and writing the same
     file at once, which is not a safe operation.
     """
@@ -628,25 +628,24 @@ def should_chunk(
     file_paths, safety_factor: float = 0.5, n_arrays_in_flight: int = 4
 ) -> bool:
     """
-    Real, automatic decision on whether an operation should chunk,
-    based on the real, actual on-disk size of the given files compared
-    against real available system memory (via psutil, if installed).
+    Automatic decision on whether an operation should chunk,
+    based on the actual on-disk size of the given files compared
+    against available system memory (via psutil, if installed).
 
     Args:
         file_paths: Input paths (or (path, band) tuples) that would be
                     read for this operation.
-        safety_factor: Only use this fraction of real available memory
-                    as the real budget -- 0.5 (default) means "only
-                    chunk if the estimated need exceeds half of what's
-                    really free," leaving real headroom for everything
-                    else already running on the machine.
+        safety_factor: Only use this fraction of available memory as the budget.
+                    0.5 (default) means "only chunk if the estimated need
+                    exceeds half of the free memory", leaving headroom for
+                    everything else running on the machine.
         n_arrays_in_flight: See _estimate_memory_need_mb.
 
     Returns:
         True if chunking is recommended. Without psutil installed,
-        falls back to a real, simple, conservative threshold (500 MB
-        total real input size) rather than silently never chunking --
-        an honest fallback, not a guess disguised as a real check.
+        falls back to a simple, conservative threshold (500 MB
+        total input size) rather than silently never chunking --
+        a fallback, not a guess disguised as a check.
     """
     estimated_mb = _estimate_memory_need_mb(file_paths, n_arrays_in_flight)
 

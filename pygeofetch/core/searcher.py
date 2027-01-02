@@ -89,7 +89,12 @@ class SearchCache:
         return hashlib.md5(data.encode()).hexdigest()
 
     def get(self, query: SearchQuery, provider: str) -> list[SatelliteData] | None:
-        """Return cached results or None if expired/missing."""
+        """Return cached results or None if expired/missing.
+
+        Args:
+            query: Search the results belong to.
+            provider: Provider name.
+        """
         key = self._key(query, provider)
         entry = self._cache.get(key)
         if entry is None:
@@ -149,6 +154,11 @@ class FederatedSearcher:
 
         Failed providers are skipped by default. With ``retry``, each gets up
         to three attempts. With ``abort``, raise SearchError on the first failure.
+
+        Args:
+            query: What to search for.
+            use_cache: Reuse saved results of the same search. None follows the
+                settings.
         """
         if use_cache is None:
             use_cache = get_settings().cache.enabled
@@ -361,7 +371,11 @@ class FederatedSearcher:
         }
 
     def save_results(self, results: list[SatelliteData], path: Path) -> None:
-        """Save search results to a GeoJSON file."""
+        """Save search results to a GeoJSON file.
+
+        Args:
+            path: File to write.
+        """
         path = Path(path)
         path.parent.mkdir(parents=True, exist_ok=True)
         geojson = self.to_geojson(results)
@@ -371,7 +385,11 @@ class FederatedSearcher:
 
     @staticmethod
     def load_results(path: Path) -> list[SatelliteData]:
-        """Load search results from a previously saved GeoJSON file."""
+        """Load search results from a saved GeoJSON file.
+
+        Args:
+            path: File written by :meth:`save_results`.
+        """
         with open(path, encoding="utf-8") as f:
             geojson = json.load(f)
         results = []

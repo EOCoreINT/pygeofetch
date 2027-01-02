@@ -577,7 +577,11 @@ class AtmosphericCorrector:
 # ---------------------------------------------------------------------------------------------------
 # elevation-correlated delay, fitted on a lon/lat grid
 def smoothing_sigma_px(grid: Any, smooth_m: float = 2000.0):
-    """Gaussian sigma (rows, columns) in cells of a :class:`~pygeofetch.insar.mapgrid.MapGrid` for ``smooth_m`` metres."""
+    """Gaussian sigma (rows, columns) in cells of a :class:`~pygeofetch.insar.mapgrid.MapGrid` for ``smooth_m`` metres.
+
+    Args:
+        grid: The MapGrid.
+    """
     import numpy as np
 
     lat0 = np.radians((grid.bbox[1] + grid.bbox[3]) / 2)
@@ -588,7 +592,12 @@ def smoothing_sigma_px(grid: Any, smooth_m: float = 2000.0):
 
 
 def smooth_valid(field, sigma):
-    """Gaussian low-pass over the valid (finite) cells only: gaps do not pull the result towards 0."""
+    """Gaussian low-pass over the valid (finite) cells only: gaps do not pull the result towards 0.
+
+    Args:
+        field: 2D array; gaps are NaN.
+        sigma: Gaussian sigma in cells, one value or (rows, columns).
+    """
     import numpy as np
     from scipy.ndimage import gaussian_filter
 

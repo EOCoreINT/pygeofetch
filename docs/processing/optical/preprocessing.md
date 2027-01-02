@@ -307,7 +307,7 @@ Inputs not on the first input's grid are reprojected onto it (`align="strict"` r
 `align="shape"`, the old behaviour, resamples to the same shape without checking where the
 pixels are, and is deprecated). SAR backscatter tagged dB or amplitude, or given `input_scale=`,
 is composited in linear power and written back in its scale. For SAR time series see
-[SAR processing](../sar-insar/sar.md#time-series-composites-quegan-yu-flood-extent-over-time).
+[SAR processing](../sar-insar/sar.md#time-series-composites-queganyu-flood-extent-over-time).
 
 :::{tip}
 

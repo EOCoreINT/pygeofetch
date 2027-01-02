@@ -1,18 +1,13 @@
 """
-Real InSAR stack consistency selection.
+InSAR stack consistency selection.
 
-Added directly in response to a real, confirmed pipeline failure: real
-search results for the same fixed AOI, spanning only a few real days,
-can genuinely span more than one real satellite platform (S1A/S1B) and
-more than one real relative orbit/track -- and pairing scenes across
-either boundary produces real, confirmed-degraded results (mismatched
-burst timing, failed per-burst-overlap ESD, measurably lower coherence),
-not a processing bug to fix downstream.
+Search results for the same AOI can contain more than one satellite platform
+(S1A/S1B) and more than one relative orbit (track). Pairing scenes from
+different tracks gives degraded results (mismatched burst timing, failed
+per-burst-overlap ESD, lower coherence) that no later step can fix.
 
-This was previously notebook-level code, re-written by hand for each
-real project (Amatrice, and implicitly any future AOI) -- moved here so
-every real caller gets the same, tested selection logic with one
-function call instead of re-deriving it.
+The functions here keep a consistent set of scenes before anything is
+downloaded.
 """
 
 from __future__ import annotations
@@ -90,114 +85,73 @@ def select_consistent_geometry(
     preferred_satellite: Optional[str] = None,
 ) -> Tuple[List["SatelliteData"], Dict[str, Any]]:
     """
-    Group real search results by real relative orbit/track alone, keep
-    only the largest such group (or a real, explicitly requested one),
+    Group search results by relative orbit/track alone, keep
+    only the largest such group (or an explicitly requested one),
     and report what was dropped and why.
 
-    Real, deliberate design decision: satellite platform (S1A vs S1B) is
-    NOT part of the grouping key here, even though it is a real,
-    confirmed risk factor -- verified directly against this project's
-    own Amatrice dataset that an S1A/S1B pair sharing the same real
-    track and sub-swath can still show a REAL coherence improvement
-    (0.246 -> 0.259) once alignment is fixed, i.e. cross-satellite
-    pairing is not, by itself, a structural incompatibility the way a
-    genuinely different track is. That real risk is already surfaced
-    separately, and non-fatally, by InterferogramGenerator.process_pair()'s
-    own real satellite-mismatch warning -- duplicating it as a hard
-    exclusion here would silently discard real, usable scenes (this
-    project's own 08-28/08-22 pair being the direct, confirmed
-    counter-example). Track, not satellite, is the real, decisive
-    factor for genuine incompatibility: this project's own 08-26 scene
-    (a different track, confirmed independently by its 05:19 UTC
-    acquisition time against ~17:00 for the rest of the stack) is the
-    real case this function exists to catch and exclude.
+    Satellite platform (S1A vs S1B) is NOT part of the grouping key. An S1A/S1B
+    pair on the same track and sub-swath can be used, so excluding it here would
+    discard usable scenes; InterferogramGenerator.process_pair() logs a warning
+    for such pairs instead. Track is the deciding factor: scenes from different
+    tracks cannot be paired.
 
-    Real track is read from each result's real relativeOrbitNumber
+    Track is read from each result's relativeOrbitNumber
     property when the provider supplies it; when it doesn't, falls back
-    to grouping by real UTC acquisition hour, since scenes from the same
-    real track land within minutes of the same UTC time on a shared
-    AOI, while genuinely different tracks are typically hours apart.
+    to grouping by UTC acquisition hour, since scenes from the same
+    track land within minutes of the same UTC time on a shared
+    AOI, while different tracks are typically hours apart.
 
     Args:
-        search_results: Real search results, already deduplicated to one
-                         result per real date if that matters to the
+        search_results: Search results, already deduplicated to one
+                         result per date if that matters to the
                          caller (this function does not deduplicate by
                          date itself).
-        max_scenes:      Caps the kept group at this many real scenes,
-                         taking the chronologically earliest `max_scenes`.
-                         The rest are reported under report["capped"].
-                         None (default) preserves unbounded behaviour.
-        preferred_track: Real, confirmed gap fixed here: this function
-                         previously always auto-selected whichever real
-                         track happened to have the most scenes,
-                         regardless of whether that track is the one a
-                         real, published deformation study actually
-                         used. Confirmed directly against this project's
-                         own Amatrice case: the published reference
-                         (Cheloni et al. 2017) used real descending
-                         track 95, but the automatic, largest-group
-                         selection instead picked track 44 -- a real,
-                         different viewing geometry that may itself be
-                         part of why this project's own coherence has
-                         stayed low, not just terrain/season. When
-                         given, uses this real track directly if it
-                         exists among the real, grouped results,
-                         regardless of whether it is the largest group.
-                         If the requested track does not exist in
-                         `search_results` at all, falls back to the
-                         automatic, largest-group selection with a
-                         real, explicit warning -- never a silent
-                         substitution. None (default) preserves the
-                         original, automatic behaviour.
-        preferred_satellite: Real, deliberate, provider-agnostic
-                         alternative to filtering at the query/provider
-                         level (e.g. Copernicus's own SearchQuery
-                         satellites= field, which can only select a real
-                         Copernicus COLLECTION like "SENTINEL-1", never
-                         a specific unit within it, since S1A/S1B share
-                         one real collection there). Applied as a real,
-                         client-side refinement AFTER track selection,
-                         using the same real satellite unit extracted
-                         directly from each result's own product name
-                         (already computed here for report["satellites"]).
-                         Works identically regardless of which real
-                         provider produced the results, since it never
-                         depends on that provider's own query semantics.
-                         If the requested unit isn't present within the
-                         selected track's real scenes, falls back to
-                         keeping the whole track (no satellite filter
-                         applied) with a real, explicit warning -- never
-                         silently returns zero scenes. None (default)
-                         keeps every real satellite unit, unchanged.
+        max_scenes: Caps the kept group at this many scenes, taking the
+                         chronologically earliest `max_scenes`. The rest are
+                         reported under report["capped"]. None (default) keeps
+                         all.
+        preferred_track: Relative orbit to keep, e.g. to match a published study
+                         of the same event, which may use a track other than the
+                         one with the most scenes. If that track is not in
+                         `search_results`, the largest group is used and a
+                         warning is logged. None (default) keeps the track with
+                         the most scenes.
+        preferred_satellite: Satellite unit to keep, e.g. "S1A". Applied AFTER
+                         track selection, from each result's product name, so it
+                         works the same way for every provider (a Copernicus
+                         query can only select the "SENTINEL-1" collection, not
+                         one unit in it). If that unit is not present in the
+                         selected track, the whole track is kept and a warning
+                         is logged. None (default) keeps every unit.
 
     Returns:
-        (kept, report) where kept is the real, selected same-track
-        subset (as SatelliteData objects, in their original real
+        (kept, report) where kept is the selected same-track
+        subset (as SatelliteData objects, in their original
         datetime order, capped to max_scenes if given), and report is a
         dict with:
-            "track": the real track key actually kept (relativeOrbitNumber,
+            "track": the track key actually kept (relativeOrbitNumber,
                      or "hour_N" if that field wasn't available)
-            "requested_track": the real track that was asked for via
+            "requested_track": the track that was asked for via
                      preferred_track (None if not given)
             "track_available": True if preferred_track was given AND
-                     found among the real, grouped results; False if
+                     found among the grouped results; False if
                      given but not found (triggering the fallback);
                      None if preferred_track was not given at all.
-            "satellites": the real, distinct satellite platforms present
+            "satellites": the distinct satellite platforms present
                      within the kept group (e.g. {"S1A", "S1B"}) -- for
                      the caller's own awareness, not used to exclude
                      anything here.
-            "dropped": {track: [dates dropped for that real, different
+            "dropped": {track: [dates dropped for that different
                         track]} for every group NOT kept.
-            "capped": [dates real, same-track scenes dropped only
-                        because max_scenes was smaller than the real
+            "capped": [dates same-track scenes dropped only
+                        because max_scenes was smaller than the
                         group size] -- empty list if max_scenes did not
                         need to trim anything.
 
     Raises:
-        ValueError: if fewer than 2 real scenes share the kept track
-                    (after any real max_scenes cap) -- not enough for a
-                    usable interferometric pair.
+        ValueError: if fewer than 2 scenes share the kept track (after any
+                    max_scenes cap), which is not enough for an interferometric
+                    pair.
     """
     if not search_results:
         raise ValueError(
@@ -315,104 +269,65 @@ def search_and_select_consistent_stack(
     product_type: str = "SLC",
 ) -> Tuple[List["SatelliteData"], Dict[str, Any]]:
     """
-    One real call replacing a sequence that has now been hand-written,
-    independently, for two different real projects (Obuasi, Mexico
-    City) -- and been found to have real, confirmed bugs BOTH times it
-    was hand-written, not just once:
+    One call for these steps:
 
-    - Obuasi: max_results defaulted too low (500), silently truncating
-      the real archive to its most recent ~6 months and hiding the
-      2019 mine-reopening period the whole study was about.
-    - Mexico City: a naive "keep whichever result arrives first" per-
-      date dedup picked the wrong adjacent orbit slice for several real
-      dates outright (2016-11-09, 2016-10-24, 2016-10-16, 2016-09-30
-      each had two real candidate results; the wrong one would have
-      been kept for some of them).
-    - Obuasi again, independently: the SAME naive dedup pattern caused
-      91 of 240 real selected dates (38%) to end up with a scene
-      showing exactly 0.0% real AOI coverage -- not a soft, partial
-      edge effect, a wrong result picked outright.
-
-    Every one of these was found only by manually inspecting real
-    output after the fact. Consolidating the whole sequence here means
-    every future real project gets the same, already-tested fix
-    automatically, rather than re-deriving (and likely re-breaking) it
-    a third time.
-
-    The full sequence:
-      1. search() with max_results raised well above any plausible
-         real archive size for a single site/period (matches the fix
-         already applied twice by hand).
-      2. Group real results by calendar date; for any date with
-         multiple real candidates (e.g. adjacent orbit slices), keep
-         whichever one has the HIGHEST real AOI coverage -- computed
-         from the true, rotated footprint polygon in each result's own
-         `geometry` field, not just an axis-aligned bbox check or
-         arrival order.
-      3. select_consistent_geometry() on the coverage-correct,
-         deduplicated set.
-      4. A final, real coverage verification on the selected set --
-         should come back clean if step 2 worked; drops any real
-         straggler that still doesn't reach min_coverage_fraction (a
-         genuine gap, not a dedup artifact, at that point).
+    1. Search with a high ``max_results``, so that a long archive is not
+       silently cut off.
+    2. Group the results by track and calendar date. Where a date has several
+       candidates (e.g. adjacent orbit slices), keep the one with the HIGHEST
+       AOI coverage, computed from the rotated footprint polygon in each
+       result's ``geometry``, not from its bounding box or arrival order.
+    3. Run select_consistent_geometry() on the result.
+    4. Check the coverage of the selected scenes, and drop any that do not
+       reach ``min_coverage_fraction``.
 
     Args:
-        client:          A real PyGeoFetch client, already constructed.
-        aoi_bbox:        Real BoundingBox for both the search and the
+        client:          A PyGeoFetch client, already constructed.
+        aoi_bbox:        BoundingBox for both the search and the
                          coverage check.
-        start_date, end_date: Real ISO date strings for the search
+        start_date, end_date: ISO date strings for the search
                          window.
-        satellites:      Real satellite unit list for the search query
+        satellites:      Satellite unit list for the search query
                          (e.g. ["Sentinel-1A", "Sentinel-1B"]). None
                          uses whatever the search provider defaults to.
-        providers:       Real provider list for client.search(). None
-                         uses ["copernicus"], since that's the only
-                         provider every real project so far has used --
-                         override explicitly if a different one applies.
+        providers:       Provider list for client.search(). None
+                         uses ["copernicus"].
         preferred_track, preferred_satellite, max_scenes: Passed
                          straight through to select_consistent_geometry()
                          -- see that function's own docstring.
-        max_results:     Real cap for client.search() itself, raised
-                         far above the 500 that caused real, confirmed
-                         truncation for Obuasi -- 3000 is deliberately
-                         generous for a single site/multi-year period;
-                         lower it if a real provider rate-limits large
-                         requests.
-        min_coverage_fraction: Real per-scene AOI-polygon coverage
+        max_results: Cap for client.search() itself. A low cap can silently cut
+                         off a long time series, so the default (3000) is
+                         generous for one site over several years; lower it if a
+                         provider rate-limits large requests.
+        min_coverage_fraction: Per-scene AOI-polygon coverage
                          fraction required to keep a scene in the final
-                         verification step (0.99 default -- matches
-                         what was used, and needed, for both real
-                         projects this was built from).
-        product_type:    Real product type for the search query.
+                         verification step (default 0.99).
+        product_type:    Product type for the search query.
 
     Returns:
-        (selected, report) -- selected is the real, final list of
+        (selected, report) -- selected is the final list of
         SatelliteData objects (deduplicated, track-filtered, coverage-
         verified); report has:
           "geometry_report": select_consistent_geometry()'s own report.
-          "multi_candidate_dates": {date: n_candidates} for every real
+          "multi_candidate_dates": {date: n_candidates} for every
                      date that had more than one raw search result.
-          "picked_non_first": how many of those dates actually needed
-                     the coverage-aware fix (the first-arriving result
-                     was NOT the best-covering one) -- 0 means the fix
-                     never mattered for this specific real run, not
-                     that it's unnecessary in general.
-          "final_low_coverage_dates": {date: fraction} for any real
+          "picked_non_first": for how many dates the best-covering result was
+                     NOT the first one returned.
+          "final_low_coverage_dates": {date: fraction} for any
                      date dropped by the final verification step (a
-                     genuine gap, not a dedup artifact, since step 2
-                     already picked each date's best real candidate).
+                     gap, not a dedup artifact, since step 2
+                     already picked each date's best candidate).
           "hit_max_results": True if the raw search returned exactly
-                     max_results scenes -- a real, concrete signal the
+                     max_results scenes -- a concrete signal the
                      search itself may still be truncated; raise
                      max_results further and re-run if so.
           "raw_result_count": total raw scenes returned by search(),
                      before any date-level deduplication.
 
     Raises:
-        ValueError: propagated from select_consistent_geometry() if
-                    fewer than 2 real scenes remain after track
-                    selection, or from this function itself if the
-                    real search returns zero results at all.
+        ValueError: propagated from select_consistent_geometry() if fewer than 2
+                    scenes remain after track selection, or raised here if the
+                    search returns no results.
     """
     from shapely.geometry import box, shape
 
@@ -561,86 +476,53 @@ def select_burst_synchronized_dates(
     redundancy: int = 3,
 ) -> Tuple[List[str], Dict[str, Any]]:
     """
-    Real, data-driven burst-timing family classification -- decide
-    which real dates to actually use BEFORE full processing, rather
+    Data-driven burst-timing family classification -- decide
+    which dates to actually use BEFORE full processing, rather
     than discovering a "cross-family" split only after building
     interferograms for all of them.
 
-    Confirmed, concrete motivation: Mexico City's own real archive had
-    exactly this pattern -- with only 6 real dates available (from an
-    earlier, artificially-capped search), a roughly even 3/3 split
-    between two real burst-timing families left no way to build a
-    network without bridging directly across a real burst-
-    desynchronization boundary (confirmed via
-    esd.compute_burst_synchronization: same-family Δt_acq consistently
-    <5ms, cross-family consistently >5ms, zero exceptions across all 15
-    real pairs). Widening the real search later revealed 33 real,
-    consistent-track dates were actually available all along -- more
-    than enough to build the whole network from a single, well-
-    synchronized family, never touching the minority one at all.
+    Acquisitions of one track can fall into two burst-timing families: pairs
+    inside a family are synchronized to within 5 ms (see
+    esd.compute_burst_synchronization), pairs across families are not, and
+    decorrelate. Searching a longer period usually gives enough dates to build
+    the network from one family.
 
-    REAL BUG FIXED, found from a real 6-date run and a direct question
-    about it ("why keep dates we already know will decorrelate"): the
-    exclusion decision used to gate purely on
-    `len(good_dates) >= min_majority_dates`. That's a fixed, absolute
-    count -- and for a real archive with only 6 total dates, majority
-    can NEVER reach a default of 8, no matter how clean the actual
-    split is. The minority-keeping fallback fired unconditionally for
-    that whole search window, regardless of whether excluding the
-    minority would actually have left a perfectly workable network.
+    The minority family is excluded when the majority dates connect into one
+    component among THEMSELVES and there are more than ``min_workable_dates``
+    of them. Otherwise the minority dates are kept as bridges.
+    ``min_majority_dates`` is only a recommendation and does not affect the
+    decision.
 
-    Fixed to decide on CONNECTIVITY instead: after finding good_dates,
-    check directly whether they connect into one component using only
-    the real sync data BETWEEN THEMSELVES (reusing the same tested
-    select_pairs_for_processing() graph logic, restricted to just the
-    majority dates). If they do, and there are at least
-    min_workable_dates of them, exclude the minority family entirely --
-    known-poor "chaff" gets dropped rather than kept "just in case,"
-    regardless of whether the majority count happens to reach the
-    (often unreachable, for a small real archive) min_majority_dates
-    target. min_majority_dates still gets reported as an informational
-    "widen your search for a more robust network" note either way, but
-    no longer blocks a real, achievable exclusion.
-
-    HONEST NUANCE, confirmed directly on a real 6-date run (5 real
-    S1B dates + 1 real S1A date): excluding the single minority
-    (cross-satellite) date does NOT automatically mean the remaining
-    majority is bridge-free. In that real run, two of the five S1B
-    dates 36 real days apart had their own real >5ms offset (genuine
-    orbital-tube drift between two same-satellite passes, unrelated to
-    the S1A date at all) -- the majority-only network still needed
-    that pair as an internal bridge to stay connected. This function
-    now surfaces that directly via the real
-    "majority_self_connected"/"majority_internal_bridges" report
-    fields, rather than implying exclusion alone guarantees a clean,
-    bridge-free result.
+    Excluding the minority does not guarantee a network without bridges: two
+    dates of the same satellite can also be more than 5 ms apart because of
+    orbit drift. The report fields "majority_self_connected" and
+    "majority_internal_bridges" show this.
 
     Args:
-        dates:           Every real candidate date to classify.
-        safe_zips:       {date: real SAFE zip path}.
-        orbit_files:     {date: real orbit file path}.
-        ground_point:    Real ECEF ground point (e.g. the AOI center).
+        dates:           Every candidate date to classify.
+        safe_zips:       {date: SAFE zip path}.
+        orbit_files:     {date: orbit file path}.
+        ground_point:    ECEF ground point (e.g. the AOI center).
         swath_hints:     Optional {date: matched sub-swath}, e.g. from
                          extract_consistent_stack()'s own report.
         min_majority_dates: Reported as an informational "a more
                          robust network would have at least this many
-                         majority-family dates" note. No longer gates
-                         the exclusion decision itself (see the real
-                         bug note above for why).
-        min_workable_dates: Real minimum majority-family date count
-                         required before exclusion is even considered
-                         -- below this, there's not enough left for a
-                         meaningful SBAS time series regardless of
-                         connectivity, so minority dates are kept.
+                         majority-family dates" note. Does not affect the
+                         decision.
+        min_workable_dates: The minority family is excluded only if
+                         the majority has more dates than this. With
+                         fewer there is not enough left for a
+                         meaningful SBAS time series, so minority dates
+                         are kept.
         redundancy:      Passed through to select_pairs_for_processing()
                          for both the full-stack and majority-only
                          connectivity checks.
 
     Returns:
-        (chosen_dates, report) -- chosen_dates is the real, final date
+        (chosen_dates, report) -- chosen_dates is the final date
         list to actually use; report has:
-          "good_dates": the real majority-family dates.
-          "bridge_only_dates": real minority-family dates (only ever
+          "good_dates": the majority-family dates.
+          "bridge_only_dates": minority-family dates (only ever
                      needed as bridges).
           "used_majority_only": bool -- whether the minority family was
                      excluded entirely (True) or kept as bridges
@@ -648,15 +530,15 @@ def select_burst_synchronized_dates(
                      majority-only network disconnected, or with fewer
                      than min_workable_dates dates).
           "majority_self_connected": bool -- whether the majority-only
-                     dates connect into one component using real sync
+                     dates connect into one component using sync
                      data among just themselves, independent of the
                      minority dates.
-          "majority_internal_bridges": real pairs, both endpoints
+          "majority_internal_bridges": pairs, both endpoints
                      inside the majority family, that were still needed
                      as bridges to keep the majority-only network
                      connected -- empty if the majority family is
-                     genuinely bridge-free on its own.
-          "sync_results": the raw, real per-pair BurstSyncResult list,
+                     bridge-free on its own.
+          "sync_results": the raw, per-pair BurstSyncResult list,
                      for callers who want the full picture.
     """
     from pygeofetch.insar.timeseries import (
@@ -808,19 +690,16 @@ def select_burst_synchronized_dates(
 
 def bbox_to_geojson_path(bbox: Any, name: str = "AOI") -> Path:
     """
-    Real AOI bounding box, as a real GeoJSON Polygon FeatureCollection
-    written to a real temp file -- the exact preparation
-    MapViewer.add_vector() needs (it takes a real file path, not a
-    geometry object directly), pulled out of hand-written notebook code
-    so it isn't re-derived (with the closing-ring point easy to forget)
-    every time a real AOI needs to go on a map.
+    AOI bounding box as a GeoJSON Polygon FeatureCollection written to a temp
+    file, ready for MapViewer.add_vector(), which takes a file path rather than
+    a geometry object.
 
     Args:
-        bbox: Real BoundingBox with min_lon/min_lat/max_lon/max_lat.
-        name: Real "name" property on the single Feature written.
+        bbox: BoundingBox with min_lon/min_lat/max_lon/max_lat.
+        name: "name" property on the single Feature written.
 
     Returns:
-        Real Path to the written GeoJSON file (in a fresh temp
+        Path to the written GeoJSON file (in a fresh temp
         directory, so repeated calls never collide with each other).
     """
     import json
@@ -863,41 +742,36 @@ def preview_search_results(
     map_viewer_cls: Optional[Any] = None,
 ) -> Any:
     """
-    Real map preview of a real AOI plus real search-result footprints --
-    the exact sequence (build the AOI GeoJSON, construct a MapViewer
-    centered on the AOI, add a real satellite basemap, add the real
-    search-result footprints, add the real AOI outline, show it) that
-    was hand-written for every real project so far. Uses only
-    MapViewer's own already-confirmed public methods (add_basemap,
-    add_vector, add_search_results, show) -- nothing here depends on
-    MapViewer's internals.
+    Map preview of an AOI plus search-result footprints, in one call: builds the
+    AOI GeoJSON, centres a MapViewer on it, adds a satellite basemap, the
+    footprints and the AOI outline, and shows it.
 
     Args:
-        bbox:            Real AOI BoundingBox -- also used to center
+        bbox:            AOI BoundingBox -- also used to center
                          the map.
-        results:         Real search results (or any object
+        results:         Search results (or any object
                          MapViewer.add_search_results() accepts).
-        zoom:            Real initial zoom level.
-        basemap:         Real basemap name, passed straight to
+        zoom:            Initial zoom level.
+        basemap:         Basemap name, passed straight to
                          add_basemap().
-        aoi_layer_name:  Real layer name for the AOI outline.
-        aoi_style:       Real style dict for the AOI outline. None uses
+        aoi_layer_name:  Layer name for the AOI outline.
+        aoi_style:       Style dict for the AOI outline. None uses
                          {"color": "yellow", "fillOpacity": 0, "weight": 3}
-                         -- the same style used in every real project
+                         -- the same style used in every project
                          this was consolidated from.
         show:            Whether to call .show() before returning. True
-                         by default; set False to add more real layers
+                         by default; set False to add more layers
                          (e.g. extra point markers) before showing.
-        map_viewer_cls:  Real MapViewer class to construct. None (the
-                         real default) uses pygeofetch.viz.map.MapViewer
+        map_viewer_cls:  MapViewer class to construct. None (the
+                         default) uses pygeofetch.viz.map.MapViewer
                          -- overridable for testing with a fake, or for
                          a caller that wants a differently-configured
                          subclass.
 
     Returns:
-        The real, constructed (and, unless show=False, already-shown)
-        map viewer instance, so a caller can add further real layers
-        (e.g. point markers for specific real locations) before calling
+        The constructed (and, unless show=False, already-shown)
+        map viewer instance, so a caller can add further layers
+        (e.g. point markers for specific locations) before calling
         .show() themselves.
     """
     if map_viewer_cls is None:

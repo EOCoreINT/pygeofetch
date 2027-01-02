@@ -228,7 +228,14 @@ def configure_logging(
     use_colour: bool = True,
     show_module: bool = True,
 ) -> None:
-    """Configure PyGeoFetch logging. Call once at startup."""
+    """Configure PyGeoFetch logging. Call once at startup.
+
+    Args:
+        level: Level shown on the console: "DEBUG", "INFO", "WARNING" or "ERROR".
+        log_file: Optional file that receives the log as well.
+        use_colour: Colour the console lines.
+        show_module: Show which module wrote each line.
+    """
     root = logging.getLogger("pygeofetch")
     root.setLevel(getattr(logging, level.upper(), logging.INFO))
     root.handlers.clear()
@@ -270,6 +277,11 @@ def configure_logging(
 
 
 def get_logger(name: str) -> logging.Logger:
+    """Logger under the ``pygeofetch`` name.
+
+    Args:
+        name: Logger name; ``pygeofetch.`` is put in front if it is missing.
+    """
     if not name.startswith("pygeofetch"):
         name = f"pygeofetch.{name}"
     return logging.getLogger(name)
@@ -313,7 +325,11 @@ def suppress_tables() -> Iterator[None]:
 
 
 def default_log_path(prefix: str = "pygeofetch") -> Path:
-    """Path of the per-day log file used by quiet mode (created on demand)."""
+    """Path of the per-day log file used by quiet mode (created on demand).
+
+    Args:
+        prefix: Start of the file name; the date is added to it.
+    """
     base = Path(
         os.environ.get("PYGEOFETCH_LOG_DIR", "")
         or Path(tempfile.gettempdir()) / "pygeofetch_logs"
@@ -395,6 +411,10 @@ def quiet_logs(
     the previous handler levels are restored even if the block raises or is
     interrupted.
 
+    Args:
+        hide_tables: Also hide the search and download tables.
+        announce: Report how many repeated messages were left out.
+
     Example::
 
         with quiet_logs() as log_path:
@@ -462,7 +482,16 @@ def print_search_header(
     cloud_max: float,
     product: str = "any",
 ) -> None:
-    """Print a clean, bordered search-parameters header box."""
+    """Print a clean, bordered search-parameters header box.
+
+    Args:
+        providers: Provider names.
+        bbox: Search area (BoundingBox).
+        start_date: First date.
+        end_date: Last date.
+        cloud_max: Maximum cloud cover, percent.
+        product: Product type.
+    """
     if not tables_enabled():
         return
     w = _BOX_WIDTH
@@ -496,7 +525,14 @@ def print_search_header(
 def print_provider_progress(
     provider: str, status: str, count: int = 0, duration: float = 0.0, error: str = ""
 ) -> None:
-    """Print a single provider search result line."""
+    """Print a single provider search result line.
+
+    Args:
+        status: "ok" or "error".
+        count: Number of scenes found.
+        duration: Time taken, seconds.
+        error: Error message, if the search failed.
+    """
     if not tables_enabled():
         return
     provider_str = _pad(_cb(provider), 28)
@@ -517,7 +553,11 @@ def print_provider_progress(
 
 
 def print_search_results(results: list[Any], elapsed: float = 0.0) -> None:
-    """Print a perfectly aligned, bordered table of search results."""
+    """Print a perfectly aligned, bordered table of search results.
+
+    Args:
+        elapsed: Search time in seconds, shown in the header when given.
+    """
     if not tables_enabled():
         return
     if not results:
@@ -628,7 +668,7 @@ class DownloadProgress:
     downloads (parallel > 1) without state corruption between them.
 
     Built on tqdm (tqdm.auto), the standard, battle-tested progress bar
-    library, which auto-detects the execution environment (real terminal
+    library, which auto-detects the execution environment (terminal
     vs Jupyter/IPython kernel vs plain non-TTY stream) and renders
     correctly in each — this is the single implementation that "works
     everywhere" rather than hand-rolled ANSI/HTML dual-mode rendering.
@@ -712,7 +752,12 @@ class DownloadProgress:
 
     def start_item(self, item_id: str, expected_bytes: int = 0) -> None:
         """Begin tracking a new download item. Safe to call concurrently
-        for different item_ids from multiple threads."""
+        for different item_ids from multiple threads.
+
+        Args:
+            item_id: Identifier of the download.
+            expected_bytes: Total size, 0 if unknown.
+        """
         if self._tqdm_cls is None:
             logging.getLogger("pygeofetch.core.logging").info(
                 "Downloading %s", _truncate(item_id, 60)
@@ -748,6 +793,10 @@ class DownloadProgress:
         (e.g. once per HTTP chunk) with the CUMULATIVE bytes downloaded so
         far — this is what makes the bar move in real time rather than
         jumping straight from 0% to 100% when the download finishes.
+
+        Args:
+            bytes_done: Bytes downloaded so far (cumulative).
+            speed_bps: Current speed, bytes per second.
         """
         if self._tqdm_cls is None:
             return
@@ -765,7 +814,12 @@ class DownloadProgress:
     def complete_item(
         self, item_id: str, success: bool, bytes_total: int = 0, duration: float = 0.0
     ) -> None:
-        """Mark item_id as finished (success or failure)."""
+        """Mark item_id as finished (success or failure).
+
+        Args:
+            bytes_total: Final size, used when the total was not known before.
+            duration: Time taken, seconds.
+        """
         with self._lock:
             if success:
                 self._completed += 1
@@ -862,6 +916,11 @@ def report_download_progress(
                 f.write(chunk)
                 bytes_written += len(chunk)
                 report_download_progress(bytes_written, total_bytes)
+
+    Args:
+        bytes_done: Bytes downloaded so far (cumulative).
+        bytes_total: Total size, 0 if unknown.
+        speed_bps: Current speed, bytes per second.
     """
     progress = getattr(_progress_local, "progress", None)
     item_id = getattr(_progress_local, "item_id", None)

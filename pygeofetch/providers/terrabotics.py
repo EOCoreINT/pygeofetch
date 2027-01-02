@@ -230,7 +230,13 @@ class TerraboticsProvider(AbstractBaseProvider):
         destination: Path,
         options: DownloadOptions,
     ) -> DownloadResult:
-        """Download a TerraBotics scene."""
+        """Download a TerraBotics scene.
+
+        Args:
+            data: Scene to download.
+            destination: Folder for the file.
+            options: Download settings.
+        """
         self.require_auth()
         import httpx
 

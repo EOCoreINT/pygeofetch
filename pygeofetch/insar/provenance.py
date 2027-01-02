@@ -33,6 +33,7 @@ def write_provenance_manifest(
         processing:         All processing parameters used.
         corrections:        Correction methods + software/data versions.
         quality:            Optional post-hoc quality metrics.
+        filename: Name of the file in ``output_dir``.
 
     Returns:
         Path to the written provenance.yaml.

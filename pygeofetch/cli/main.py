@@ -266,7 +266,7 @@ def geocode(query: str, limit: int) -> None:
 @click.argument("lat", type=float)
 @click.argument("lon", type=float)
 def reverse_geocode_cmd(lat: float, lon: float) -> None:
-    """Look up the real place name at a coordinate.
+    """Look up the place name at a coordinate.
 
     Example: pygeofetch reverse-geocode -1.286389 36.817223
     """
@@ -307,8 +307,8 @@ def assess_feasibility_cmd(
     Example: pygeofetch assess-feasibility --bbox 18.85,50.15,19.15,50.35 \\
              --start-date 2016-01-01 --end-date 2021-06-30
 
-    Reports the real, largest temporally-connected component per track
-    -- an honest upper bound, not a guarantee InSAR will work.
+    Reports the largest temporally-connected component per track
+    -- an upper bound, not a guarantee InSAR will work.
     """
     from pygeofetch.core.engine import PyGeoFetch
     from pygeofetch.insar.feasibility import assess_insar_feasibility

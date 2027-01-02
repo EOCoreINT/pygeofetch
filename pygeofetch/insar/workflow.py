@@ -1,14 +1,12 @@
 """
 High-level InSAR workflow: search, download, extract, and process with
-a handful of calls instead of dozens of lines, and every real analysis
+a handful of calls instead of dozens of lines, and every analysis
 step displays its own map or plot automatically.
 
-Built entirely on top of pygeofetch's own, already-verified components:
-PyGeoFetch (search/download), SLCExtractor, InterferogramGenerator,
-PhaseUnwrapper, MapViewer -- this module adds no new science, it
-orchestrates real, already-tested pieces and adds automatic display.
+It combines PyGeoFetch (search/download), SLCExtractor, InterferogramGenerator,
+PhaseUnwrapper and MapViewer, and adds automatic display.
 
-Every method that produces a real, meaningful spatial result shows it
+Every method that produces a meaningful spatial result shows it
 automatically (map or plot); nothing here is a silent step the user
 has to remember to visualize separately.
 """
@@ -26,10 +24,10 @@ logger = logging.getLogger("pygeofetch.insar.workflow")
 
 class InSARProject:
     """
-    High-level, minimal-code InSAR workflow for a real AOI.
+    High-level, minimal-code InSAR workflow for an AOI.
 
     Example (the whole search-through-interferogram pipeline in five
-    real calls, not dozens of lines)::
+    calls, not dozens of lines)::
 
         project = InSARProject(
             name="my_volcano", aoi=BoundingBox(...), output_dir="data/my_volcano",
@@ -85,11 +83,16 @@ class InSARProject:
         show_map: bool = True,
     ) -> List[Any]:
         """
-        Real search via pygeofetch's own PyGeoFetch.search(), for SLC
-        products over this project's real AOI and date range.
+        Search via pygeofetch's own PyGeoFetch.search(), for SLC
+        products over this project's AOI and date range.
 
-        Automatically displays real search-result footprints on a map
+        Automatically displays search-result footprints on a map
         unless show_map=False.
+
+        Args:
+            start_date: First date, ``YYYY-MM-DD``.
+            end_date: Last date, ``YYYY-MM-DD``.
+            max_results: Largest number of results.
         """
         from pygeofetch.models.search_query import SearchQuery
 
@@ -173,12 +176,12 @@ class InSARProject:
         refresh: bool = False,
     ) -> Dict[str, Path]:
         """
-        Real download (via PyGeoFetch.download()) and real extraction
+        Download (via PyGeoFetch.download()) and extraction
         (via SLCExtractor.extract_scene()) in one call, for the given
-        real search results (or self.search_results if not given),
-        capped to max_scenes real, distinct acquisition dates.
+        search results (or self.search_results if not given),
+        capped to max_scenes distinct acquisition dates.
 
-        Automatically shows the first extracted scene on a real map
+        Automatically shows the first extracted scene on a map
         unless show_map=False.
 
         With ``self.streaming_cleanup`` on, a date is NOT downloaded again
@@ -186,6 +189,9 @@ class InSARProject:
         verified saved result: its scenes may have been deleted by an earlier
         cleanup, and nothing would use them. Pass ``refresh=True`` after
         changing processing settings, to download and recompute regardless.
+
+        Args:
+            selected: Search results to use. None uses the last search.
         """
         from pygeofetch.models.download_task import DownloadOptions
 
@@ -298,11 +304,11 @@ class InSARProject:
         streaming_cleanup: Optional[bool] = None,
     ) -> Dict[Any, Any]:
         """
-        Real interferogram formation, full verified pipeline (burst-
-        aware ESD, real deburst, real flat-earth removal, Goldstein
-        filter), for every real pair among extracted scenes.
+        Interferogram formation, full verified pipeline (burst-
+        aware ESD, deburst, flat-earth removal, Goldstein
+        filter), for every pair among extracted scenes.
 
-        Automatically shows the strongest (highest-coherence) real
+        Automatically shows the strongest (highest-coherence)
         pair's wrapped phase on a map unless show_strongest=False.
 
         streaming_cleanup (default: the project's setting): when True the pairs
@@ -311,6 +317,11 @@ class InSARProject:
         uses it is saved and verified. self.interferograms then maps each pair
         to its saved folder instead of holding the arrays in memory. When
         False the original in-memory behaviour is unchanged.
+
+        Args:
+            dem: DEM file. Optional.
+            looks_azimuth: Looks in azimuth.
+            looks_range: Looks in range.
         """
         from pygeofetch.insar import InterferogramGenerator
 
@@ -514,6 +525,10 @@ class InSARProject:
         scene. A scene whose verified COG already exists is not downloaded
         again. ``sigma0_kwargs`` (lut, remove_noise, out_db, floor_db, ...)
         go straight to extract_sigma0(). Returns {date: COG path}.
+
+        Args:
+            polarisation: "VV" or "VH".
+            max_scenes: Largest number of dates. None uses all.
         """
         from pygeofetch.models.download_task import DownloadOptions
         from pygeofetch.sar.extraction import GRDExtractor, _verify_product
@@ -562,9 +577,12 @@ class InSARProject:
 
     def show_strongest_pair(self, band: str = "wrapped_phase") -> Any:
         """
-        Real, automatic identification of the highest-coherence pair
-        among all formed interferograms, displayed on a real,
+        Automatic identification of the highest-coherence pair
+        among all formed interferograms, displayed on a
         gradient-colored (cyclic for wrapped phase) map.
+
+        Args:
+            band: Layer to show, e.g. "wrapped_phase" or "coherence".
         """
         if not self.interferograms:
             raise ValueError(
@@ -580,7 +598,7 @@ class InSARProject:
         return strongest.show_on_map(band=band)
 
     def summary(self) -> None:
-        """Real, quick-glance summary of everything done so far."""
+        """Short summary of everything done so far."""
         print(f"Project: {self.name}")
         print(f"Real search results: {len(self.search_results)}")
         print(

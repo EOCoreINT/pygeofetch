@@ -11,11 +11,10 @@ SAR amplitude) between two dates, directly measuring 2D horizontal
 ground displacement — coarser precision than phase InSAR, but able to
 measure motion phase InSAR structurally cannot.
 
-Built on top of pygeofetch.insar.offset_tracking's real, already-
-verified NCC + sub-pixel + SNR core (the same correlation mathematics
+Built on top of pygeofetch.insar.offset_tracking's NCC + sub-pixel + SNR core (the same correlation mathematics
 apply regardless of whether the input pixels are SAR amplitude or
 optical reflectance) rather than a second, independent reimplementation
-of that same real math.
+of that same math.
 """
 
 from pygeofetch.optical.offset_tracking import (

@@ -2,16 +2,16 @@
 cog_streamer.py — read specific spatial windows and bands directly
 from a remote Cloud Optimized GeoTIFF, without downloading the file.
 
-A real, deliberate design choice worth stating plainly: this does NOT
+A deliberate design choice worth stating plainly: this does NOT
 reuse `_RangeRequestFile` from lightweight_prefetch.py. That class was
 purpose-built narrowly for `zipfile.ZipFile`'s needs (a Python-level
 file object for parsing a remote ZIP's central directory) -- it is not
 something rasterio/GDAL can use as an I/O backend. For actual COG
-pixel reads, GDAL has its own, real, more efficient native mechanism
+pixel reads, GDAL has its own, more efficient native mechanism
 (`/vsicurl/`, engaged automatically when rasterio opens an HTTPS URL
-directly) -- that is the genuinely correct tool here, not a second,
+directly) -- that is the correct tool here, not a second,
 competing HTTP client. `supports_range_requests()` from
-lightweight_prefetch.py IS reused, as a real, valid pre-flight check
+lightweight_prefetch.py IS reused, as a valid pre-flight check
 before attempting a native GDAL remote read.
 """
 
@@ -40,7 +40,7 @@ _REMOTE_READ_GDAL_ENV = {
 
 @dataclass
 class RemoteReadResult:
-    """Real result of a remote, windowed COG read."""
+    """Result of a remote, windowed COG read."""
 
     data: (
         Any  # numpy array, shape (bands, height, width) or (height, width) for one band
@@ -54,9 +54,9 @@ class RemoteReadResult:
 
 def open_remote_cog_metadata(url: str) -> dict[str, Any]:
     """
-    Real, lightweight metadata-only open -- reads the COG's real
+    Lightweight metadata-only open -- reads the COG's
     header (dimensions, transform, CRS, band count, dtype) without
-    reading any real pixel data. Use this first to compute a real
+    reading any pixel data. Use this first to compute a
     pixel window from a bbox via window_calculator, before requesting
     actual pixel data with read_remote_window().
     """
@@ -83,37 +83,37 @@ def read_remote_window(
     check_range_support: bool = True,
 ) -> RemoteReadResult:
     """
-    Real, windowed read of a remote COG -- fetches only the real bytes
+    Windowed read of a remote COG -- fetches only the bytes
     needed for the requested window and bands, not the whole file.
 
     Args:
-        url:      Real, direct HTTPS URL to a COG. Must be an actual
+        url:      Direct HTTPS URL to a COG. Must be an actual
                   Cloud Optimized GeoTIFF (internally tiled, with
                   overviews) -- a plain, non-tiled GeoTIFF served over
                   HTTP technically still works via range requests, but
-                  loses the real efficiency benefit, since GDAL must
-                  fetch entire scanlines rather than real, small tiles.
+                  loses the efficiency benefit, since GDAL must
+                  fetch entire scanlines rather than small tiles.
         bbox:     (min_x, min_y, max_x, max_y) -- provide this OR
                   `window`, not both.
-        bbox_crs: The real CRS `bbox`'s coordinates are in, if
+        bbox_crs: The CRS `bbox`'s coordinates are in, if
                   different from the COG's own CRS (auto-reprojected).
-        window:   A real, already-computed PixelWindow (e.g. reused
+        window:   An already-computed PixelWindow (e.g. reused
                   across multiple bands/dates sharing the same grid),
                   as an alternative to `bbox`.
-        bands:    Real 1-based band indices to read. None reads all
+        bands:    1-based band indices to read. None reads all
                   bands.
-        check_range_support: Real, honest pre-flight check (reused
+        check_range_support: Pre-flight check (reused
                   from lightweight_prefetch.py) confirming the server
                   actually supports range requests before attempting
                   the read -- if it doesn't, GDAL would silently fall
-                  back to downloading the entire real file, which
+                  back to downloading the entire file, which
                   defeats the whole point; this raises a clear error
                   instead so that silent, expensive fallback is never
-                  mistaken for a real, efficient windowed read.
+                  mistaken for an efficient windowed read.
 
     Returns:
-        A real RemoteReadResult with the actual pixel data and the
-        real, windowed transform needed to georeference it correctly.
+        A RemoteReadResult with the actual pixel data and the
+        windowed transform needed to georeference it correctly.
     """
     import numpy as np
     import rasterio

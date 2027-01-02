@@ -2,28 +2,23 @@
 Rigorous, end-to-end uncertainty quantification (UQ) export for InSAR
 products.
 
-Real, standard phase-to-displacement uncertainty propagation, matching
-the same real Cramer-Rao interferometric phase-standard-deviation
+Standard phase-to-displacement uncertainty propagation, matching
+the same Cramer-Rao interferometric phase-standard-deviation
 formula already used (for realistic synthetic noise generation) in
 `pygeofetch.insar.synthetic` -- reused here verbatim rather than
 reimplemented, so the two stay consistent by construction:
 
     sigma_phi = sqrt(1 - gamma^2) / (gamma * sqrt(2N))
 
-where gamma is real coherence and N is the real number of independent
-looks. Converting phase uncertainty to displacement uncertainty uses
-the same real, standard relationship documented and verified
-throughout this project's own InSAR uncertainty analysis:
+where gamma is coherence and N is the number of independent looks. Phase
+uncertainty converts to displacement uncertainty with the standard relationship:
 
     sigma_disp = (lambda / (4*pi)) * sigma_phi
 
-This module deliberately does not compute new uncertainty from
-scratch for every product -- it provides the shared, canonical
-computation and a real, simple way to package it (value + uncertainty
-as a two-band GeoTIFF, and a real summary for the provenance manifest)
-so every interferogram and the final velocity map can be described
-with real, honest error bars rather than left as bare numbers with no
-stated confidence.
+This module provides one shared computation and a simple way to package it
+(value and uncertainty as a two-band GeoTIFF, and a summary for the provenance
+manifest), so that interferograms and the final velocity map can be given with
+error bars.
 """
 
 from __future__ import annotations
@@ -41,33 +36,31 @@ def compute_phase_and_displacement_uncertainty(
     wavelength_m: float,
 ) -> "tuple[Any, Any]":
     """
-    Real, standard Cramer-Rao phase and displacement uncertainty from
+    Standard Cramer-Rao phase and displacement uncertainty from
     coherence.
 
-    Reuses the exact real formula already verified in
+    Reuses the exact formula already verified in
     `pygeofetch.insar.synthetic` (used there to generate realistic
     synthetic decorrelation noise) -- not a second, independent
     derivation that could silently diverge from it.
 
     Parameters
     ----------
-    coherence : np.ndarray or float
-        Real interferometric coherence, [0, 1]. Values very close to 0
-        make sigma_phi very large (correctly reflecting genuinely
-        unusable phase there) -- a small real floor is applied to
-        avoid a literal division by zero without meaningfully biasing
-        genuine, non-zero coherence values.
+    coherence : np.ndarray or float || Interferometric coherence, [0, 1]. Values
+        very close to 0 make sigma_phi very large, because the phase is unusable
+        there. A small floor avoids a division by zero without changing other
+        coherence values noticeably.
     n_looks : float
-        Real effective number of independent looks used in
+        Effective number of independent looks used in
         multilooking. Must be positive.
     wavelength_m : float
-        Real SAR wavelength, metres (e.g. 0.05546576 for Sentinel-1
+        SAR wavelength, metres (e.g. 0.05546576 for Sentinel-1
         C-band).
 
     Returns
     -------
     sigma_phi, sigma_disp : np.ndarray or float
-        Real phase uncertainty (radians) and displacement uncertainty
+        Phase uncertainty (radians) and displacement uncertainty
         (metres), same shape as `coherence`.
 
     Raises
@@ -102,22 +95,20 @@ def export_with_uncertainty(
     uncertainty_band_name: str = "uncertainty",
 ) -> Path:
     """
-    Save a real, two-band GeoTIFF: band 1 the real value, band 2 its
-    real, matching uncertainty -- so a value is never distributed
-    without its own honest error bar sitting right next to it in the
-    same real file.
+    Save a two-band GeoTIFF: band 1 the value, band 2 its uncertainty, so a
+    value is never distributed without its error bar.
 
     Parameters
     ----------
     data_array, uncertainty_array : np.ndarray
-        Real, same-shape 2D arrays.
+        Same-shape 2D arrays.
     profile : dict
-        A real rasterio profile (CRS, transform, etc.) -- `count` and
-        `dtype` are overridden here to the real, correct values for a
+        A rasterio profile (CRS, transform, etc.) -- `count` and
+        `dtype` are overridden here to the correct values for a
         two-band float32 output regardless of what's passed in.
     output_path : str or Path
     value_band_name, uncertainty_band_name : str
-        Real band descriptions written into the output GeoTIFF's own
+        Band descriptions written into the output GeoTIFF's own
         metadata, so a user opening this file later doesn't have to
         guess which band is which.
 
@@ -129,7 +120,7 @@ def export_with_uncertainty(
     Raises
     ------
     ValueError
-        If the two arrays don't share a real, identical shape.
+        If the two arrays don't share an identical shape.
     """
     import numpy as np
     import rasterio
@@ -171,25 +162,22 @@ def summarize_uncertainty_for_provenance(
     wavelength_m: float,
 ) -> dict:
     """
-    Build the real, honest uncertainty summary dict this module's own
-    `compute_phase_and_displacement_uncertainty` output is meant to
-    feed into `pygeofetch.insar.provenance.write_provenance_manifest`'s
-    existing `quality` parameter -- deliberately not a change to that
-    function's own real, already-verified signature, just a real,
-    consistent way to build the dict it already accepts.
+    Build the uncertainty summary dict from
+    `compute_phase_and_displacement_uncertainty` output, ready for the `quality`
+    parameter of `pygeofetch.insar.provenance.write_provenance_manifest`.
 
     Parameters
     ----------
     sigma_phi, sigma_disp : np.ndarray
-        Real outputs of `compute_phase_and_displacement_uncertainty`.
+        Outputs of `compute_phase_and_displacement_uncertainty`.
     n_looks, wavelength_m : float
-        The real parameters used to compute them, recorded alongside
+        The parameters used to compute them, recorded alongside
         the results so the provenance record is self-contained.
 
     Returns
     -------
     dict
-        Real summary statistics -- mean/median/p95 for both real
+        Summary statistics -- mean/median/p95 for both
         quantities -- suitable for merging into
         `write_provenance_manifest(quality=...)`.
 

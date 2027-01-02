@@ -2,18 +2,14 @@
 GRDExtractor — extract and correctly georeference a Sentinel-1 GRD
 measurement band from a downloaded .SAFE.zip.
 
-GRD products carry a single continuous measurement band per polarisation
-(unlike SLC's 3 sub-swaths), so this is a simpler extraction than
-SLCExtractor — but it needs the same real-world handling SLCExtractor
-already applies: the raw measurement TIFF inside the .SAFE archive
-commonly has NO standard CRS/transform at all (src.crs is None, and its
-"bounds" are just raw pixel indices). Real georeferencing is instead
-delivered as embedded Ground Control Points (GCPs). Skipping this step
-doesn't raise an error — downstream operations like clip() can appear to
-succeed while actually operating on a meaningless few pixels near the
-raster's origin, unrelated to your real AOI. This was found and fixed
-directly against a real Sentinel-1 GRD product during development, not
-assumed.
+GRD products carry a single continuous measurement band per polarisation (unlike
+SLC's 3 sub-swaths), so this is a simpler extraction than SLCExtractor, but it
+has the same georeferencing problem: the raw measurement TIFF inside the .SAFE
+archive commonly has NO standard CRS/transform (src.crs is None, and its
+"bounds" are just raw pixel indices). Georeferencing comes as embedded Ground
+Control Points (GCPs) instead. Skipping this step does not raise an error: later
+operations such as clip() can appear to succeed while working on a few
+meaningless pixels near the raster's origin, unrelated to your AOI.
 
 Usage::
 
@@ -21,7 +17,7 @@ Usage::
 
     extractor = GRDExtractor(polarisation="VV")
     vv_path = extractor.extract_band(download_result, output_dir="./data", label="pre_event")
-    # vv_path is a real, properly-georeferenced GeoTIFF, ready for
+    # vv_path is a properly-georeferenced GeoTIFF, ready for
     # Preprocessor.clip() / SARProcessor.calibrate()
 
 Radiometrically calibrated backscatter (thermal-noise removal + sigma0)::
@@ -55,11 +51,11 @@ logger = logging.getLogger("pygeofetch.sar.extraction")
 def georeference_via_gcps_if_needed(path: Union[str, Path]) -> Path:
     """
     Georeference a raster via its embedded Ground Control Points, if it
-    doesn't already have a real CRS.
+    doesn't already have a CRS.
 
     Raw Sentinel-1 measurement TIFFs (both GRD and SLC) commonly carry no
-    standard CRS/transform — real georeferencing is delivered as embedded
-    GCPs instead. Rasters that already have a real CRS are returned
+    standard CRS/transform — georeferencing is delivered as embedded
+    GCPs instead. Rasters that already have a CRS are returned
     completely unchanged; this is safe to call on any raster
     unconditionally, not just ones known to need it.
 
@@ -67,7 +63,7 @@ def georeference_via_gcps_if_needed(path: Union[str, Path]) -> Path:
         path: Path to the raster to check/georeference.
 
     Returns:
-        The original path if it already had a real CRS or had no GCPs to
+        The original path if it already had a CRS or had no GCPs to
         fall back on (in which case a warning is logged — downstream
         clipping will not work correctly against it); otherwise the path
         to a new, properly georeferenced GeoTIFF.
@@ -409,7 +405,7 @@ class GRDExtractor:
                        several dates into the same output_dir.
 
         Returns:
-            Path to a real, properly-georeferenced GeoTIFF, ready for
+            Path to a properly-georeferenced GeoTIFF, ready for
             Preprocessor.clip() / SARProcessor.calibrate() — or None if
             extraction failed (see logged errors for why).
         """

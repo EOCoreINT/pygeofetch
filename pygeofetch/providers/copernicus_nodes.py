@@ -2,52 +2,34 @@
 Copernicus Data Space OData "Nodes" navigation -- fetching specific
 files from inside a product without downloading the whole product.
 
-Real, documented capability of the CDSE OData API:
+Documented capability of the CDSE OData API:
 
     Products(<UUID>)/Nodes(<name>)/Nodes                 -- list a folder's contents
     Products(<UUID>)/Nodes(<name>)/Nodes(<name>)/$value   -- fetch one file's bytes
 
-(https://documentation.dataspace.copernicus.eu/APIs/OData.html;
- response shape for a Nodes listing -- {"result": [{"Name": ...,
- "ContentLength": ..., "ChildrenNumber": ...}, ...]} -- confirmed via
- CDSE's own sibling documentation, the CREODIAS EOData Catalogue API
- manual, which documents the same OData Nodes schema.)
+(https://documentation.dataspace.copernicus.eu/APIs/OData.html; the response
+ shape for a Nodes listing, {"result": [{"Name": ..., "ContentLength": ...,
+ "ChildrenNumber": ...}, ...]}, is described in the CREODIAS EOData Catalogue
+ API manual, which documents the same OData Nodes schema.)
 
 Why this exists: insar.esd.compute_burst_synchronization() needs
-SwathTiming parsed from a product's real annotation XML
+SwathTiming parsed from a product's annotation XML
 (insar.annotation.parse_burst_info()) -- a tiny fraction (tens of KB to
 a few MB) of a Sentinel-1 SLC product's total size (multiple GB,
 almost entirely measurement/raster data). Fetching just the annotation
-files makes it possible to run that real, already-validated check
+files makes it possible to run that check
 BEFORE committing to a full download, instead of only after -- turning
 insar.preflight's "burst-family risk unassessed" advisory into an
 actual answer when this path works.
 
-HONEST LIMITATION, stated plainly: this is built against CDSE's own
-documented OData Nodes schema and this codebase's own confirmed real
-download pattern (same auth session, same host, same product-UUID
-addressing, from providers.copernicus.CopernicusProvider). The node-
-name quoting convention (unquoted, Nodes(name)) IS now confirmed
-directly against the real, live CDSE API -- a real Nodes listing
-response includes the server's own self-generated navigation URI with
-no quotes around the node name, settling what the documentation left
-ambiguous. What remains unconfirmed: everything downstream of that
-first real listing call (fetching actual file bytes via $value,
-listing a nested annotation folder, the full fetch_annotation_zip()
-pipeline end-to-end) has not yet been exercised against a real
-product from the environment this was written in -- there is no
-network path to download.dataspace.copernicus.eu there.
-test_copernicus_nodes.py covers URL construction, response parsing,
-and the resulting mini-zip structure against mocked HTTP responses
-matching the now-confirmed real schema; it does not confirm every
-downstream step works end-to-end live. Every function here fails
-loudly and specifically (never silently) if a real response doesn't
-match the expected shape, and insar.preflight's integration of this
-treats any failure as "stay with the honest unassessed advisory,"
-never as a false pass -- so a live-API surprise degrades this back to
-the previous, safe behavior rather than producing a wrong answer.
-Verify the full pipeline against a handful of real products before
-relying on this unattended.
+Status: the URL form (unquoted node names, Nodes(name)) and the listing response
+were checked against the live CDSE API. Fetching file bytes via $value, listing
+a nested annotation folder and the full fetch_annotation_zip() pipeline are
+tested against mocked responses only (test_copernicus_nodes.py), not against a
+live product. Every function here raises a specific error if a response does not
+match the expected shape, and insar.preflight treats any failure as "not
+assessed", never as a pass. Check the full pipeline on a few products before
+relying on it unattended.
 """
 
 from __future__ import annotations
@@ -122,7 +104,7 @@ def _unwrap_token(token: Any) -> str:
 
 def get_bearer_token(client: Any, provider: str = "copernicus") -> str:
     """
-    Real, already-authenticated bearer token for `provider`, via the
+    Already-authenticated bearer token for `provider`, via the
     same client.auth.get_session() this codebase's own
     providers.copernicus.CopernicusProvider relies on internally.
 
@@ -266,36 +248,36 @@ def list_nodes(
     timeout_seconds: float = 30.0,
 ) -> List[Dict[str, Any]]:
     """
-    Real listing of a product-internal folder's contents.
+    Listing of a product-internal folder's contents.
 
     Args:
-        client:         Real PyGeoFetch client, already authenticated
+        client:         PyGeoFetch client, already authenticated
                         for `provider`.
-        product_id:     Real product UUID.
-        path_segments:  Real folder path to list, e.g.
+        product_id:     Product UUID.
+        path_segments:  Folder path to list, e.g.
                         ["S1A_..._8F57.SAFE"] for the SAFE folder's own
                         top-level contents, or
                         ["S1A_..._8F57.SAFE", "annotation"] for the
                         annotation subfolder.
-        provider:       Real provider id for the auth session.
-        timeout_seconds: Real request timeout.
+        provider:       Provider id for the auth session.
+        timeout_seconds: Request timeout.
 
     Returns:
-        Real list of {"Name": str, "ContentLength": int,
+        List of {"Name": str, "ContentLength": int,
         "ChildrenNumber": int, ...} entries -- ChildrenNumber > 0 (or
         ContentLength == 0 with children) marks a folder; a file has
-        ChildrenNumber == 0 and a real ContentLength.
+        ChildrenNumber == 0 and a ContentLength.
 
     Raises:
-        ValueError: if the real response doesn't contain a real,
+        ValueError: if the response doesn't contain a
                     recognized listing key ("result" is CDSE's
                     documented key for this endpoint; "value" is
                     accepted defensively in case of API version
                     variance, but a response with NEITHER key is
-                    treated as a real, reportable failure -- never
+                    treated as a reportable failure -- never
                     silently returns an empty list, which could be
-                    mistaken for "this folder is genuinely empty."
-        httpx.HTTPStatusError: on a real HTTP failure, with the real
+                    mistaken for "this folder is empty."
+        httpx.HTTPStatusError: on an HTTP failure, with the
                     response body included (see _raise_with_body()).
     """
     resp = _fetch(
@@ -329,15 +311,15 @@ def fetch_node_bytes(
     timeout_seconds: float = 30.0,
 ) -> bytes:
     """
-    Real bytes of a single product-internal file.
+    Bytes of a single product-internal file.
 
     Args:
         client, product_id, provider, timeout_seconds: see list_nodes().
-        path_segments: Real full path to the file, e.g.
+        path_segments: Full path to the file, e.g.
                        ["S1A_..._8F57.SAFE", "annotation", "s1a-iw1-slc-vv-....xml"].
 
     Returns:
-        Real raw file bytes.
+        Raw file bytes.
     """
     resp = _fetch(
         client,
@@ -358,63 +340,51 @@ def find_annotation_members(
     provider: str = "copernicus",
 ) -> List[Tuple[List[str], str]]:
     """
-    Real discovery of a Sentinel-1 product's annotation XML files,
-    without downloading the product -- lists the real annotation
+    Discovery of a Sentinel-1 product's annotation XML files,
+    without downloading the product -- lists the annotation
     folder's contents via the Nodes API and filters them the same way
     insar.annotation.parse_slc_geometry()/parse_burst_info() do when
-    scanning a real, fully-downloaded SAFE zip (excluding calibration
+    scanning a fully-downloaded SAFE zip (excluding calibration
     and RFI XML files), so results are directly comparable.
 
-    REAL BUG FOUND AND FIXED: this used to return members in whatever
-    order the live Nodes listing happened to respond in -- and that
-    order isn't guaranteed stable across separate requests. Confirmed
-    directly this mattered: fetch_annotation_zip() writes members into
-    the mini-zip in the order given here, zipfile.ZipFile preserves
-    write order (not alphabetical) in namelist(), and
-    annotation.parse_burst_info()/parse_slc_geometry() -- called with
-    no explicit member_hint from screen_stack_burst_synchronization()
-    -- just take whichever entry is first (candidates[0]). Across three
-    real, live runs on the identical 6-date stack (confirmed identical
-    real annotation file sizes each time -- the same real bytes were
-    fetched every time), the computed Δt_acq values for the same real
-    date pairs varied by up to ~950ms between runs. Root cause: which
-    sub-swath (iw1/iw2/iw3) ended up first in the zip -- and therefore
-    used as "the" burst-timing reference for that date -- depended on
-    server response order, and because Δt_acq involves a modulo
-    reduction to within half a burst cycle, even a real but modest
-    sub-swath-to-sub-swath timing difference can alias into a wildly
-    different final value depending on which sub-swath was picked.
+    Members are returned in a fixed, sorted order. This matters: the live Nodes
+    listing order can change between requests, fetch_annotation_zip() writes
+    members in the order given here, and
+    annotation.parse_burst_info()/parse_slc_geometry() take the first entry when
+    called without a member_hint. An unstable order would change which sub-swath
+    (iw1/iw2/iw3) is used as the burst-timing reference for a date. Because
+    Δt_acq is reduced to within half a burst cycle, that could change its value
+    by hundreds of milliseconds between runs on the same data.
 
     Fixed by sorting members alphabetically by filename before
-    returning -- Sentinel-1's real annotation naming convention
+    returning -- Sentinel-1's annotation naming convention
     (s1a-iw1-..., s1a-iw2-..., s1a-iw3-...) sorts iw1 first, every
     time, regardless of server response order, so the same sub-swath
     is used as the reference consistently across runs.
 
-    Does NOT need a root Nodes listing call: the real SAFE folder name
+    Does NOT need a root Nodes listing call: the SAFE folder name
     is already known from search metadata
-    (satellite_data.properties["name"]), saving one real HTTP call.
+    (satellite_data.properties["name"]), saving one HTTP call.
 
     Args:
-        client:         Real, authenticated PyGeoFetch client.
-        satellite_data: Real SatelliteData with a real .id (product
-                        UUID) and .properties["name"] (SAFE folder
-                        name).
-        polarisation:   Real polarisation to filter to (e.g. "vv"),
-                        matching Sentinel-1's real annotation filename
+        client:         Authenticated PyGeoFetch client.
+        satellite_data: SatelliteData with an .id (product UUID) and
+                        .properties["name"] (SAFE folder name).
+        polarisation:   Polarisation to filter to (e.g. "vv"),
+                        matching Sentinel-1's annotation filename
                         convention (s1a-iw1-slc-vv-...). None returns
-                        every real annotation XML regardless of
+                        every annotation XML regardless of
                         polarisation.
-        provider:       Real provider id.
+        provider:       Provider id.
 
     Returns:
-        Real list of (path_segments, filename) pairs, sorted
+        List of (path_segments, filename) pairs, sorted
         deterministically by filename, each directly usable with
         fetch_node_bytes().
 
     Raises:
-        ValueError: if satellite_data has no real "name" property, or
-                    if no real annotation folder / no matching real XML
+        ValueError: if satellite_data has no "name" property, or
+                    if no annotation folder / no matching XML
                     files are found.
     """
     safe_name = (
@@ -485,20 +455,20 @@ def fetch_annotation_zip(
     provider: str = "copernicus",
 ) -> Path:
     """
-    Real, minimal zip file containing just a product's real annotation
-    XML files, at the same relative paths a full real SAFE zip would
+    Minimal zip file containing just a product's annotation
+    XML files, at the same relative paths a full SAFE zip would
     have (`<safe_name>/annotation/<file>.xml`) -- so
     insar.annotation.parse_slc_geometry() / parse_burst_info() work on
-    it completely unchanged, without needing the real, full,
+    it completely unchanged, without needing the full,
     multi-gigabyte product downloaded at all.
 
     Args:
         client, satellite_data, polarisation, provider: see
                         find_annotation_members().
-        output_dir:     Real directory to write the mini-zip into.
+        output_dir:     Directory to write the mini-zip into.
 
     Returns:
-        Real Path to the written zip file (named
+        Path to the written zip file (named
         `<safe_name>_annotation_only.zip`).
     """
     safe_name = satellite_data.properties["name"]

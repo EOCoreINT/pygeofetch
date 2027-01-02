@@ -3,30 +3,22 @@ Lightweight, annotation-only Sentinel-1 SLC pre-fetching via HTTP range
 requests -- avoiding a full multi-gigabyte ZIP download just to run
 `PreflightGate` and `select_burst_synchronized_dates`.
 
-Real, confirmed feasibility, not a theoretical claim: this is the same
-real, standard technique the published, open-source `asfsmd` tool
+This is the same technique the published, open-source `asfsmd` tool
 (Valentino, PyPI/GitHub) uses for exactly this purpose against the
-real ASF archive -- downloading only a Sentinel-1 SLC ZIP's real
-annotation XML files by opening the ZIP's real central directory
+ASF archive -- downloading only a Sentinel-1 SLC ZIP's
+annotation XML files by opening the ZIP's central directory
 remotely via HTTP range requests, never fetching the multi-gigabyte
 measurement rasters at all. `asfsmd` itself depends on `fsspec`; this
-module implements the same real technique directly with `httpx`
+module implements the same technique directly with `httpx`
 (already a core pygeofetch dependency) to avoid adding a new one.
 
-Real, honest, load-bearing precondition: this only works if the
-server hosting the ZIP genuinely supports HTTP range requests
-(RFC 7233). Confirmed real, current behavior varies by provider and
-can change -- this module checks for real range-request support
-directly (a real trial request, not assumed) before attempting
-anything else, and raises a clear, specific error rather than silently
-falling through to something that looks like it worked but didn't if
-the server doesn't support it. Real, confirmed precedent: Copernicus
-Data Space Ecosystem's own documentation states Sentinel-1 packed
-(zipped) products are *not* accessible via their S3 interface -- only
-via OData HTTP download -- so real range-request support there is a
-genuine, unverified assumption this module tests for rather than
-takes for granted; ASF's own real archive is the one directly
-confirmed to work this way, via `asfsmd`'s own real, published tool.
+Precondition: this only works if the server hosting the ZIP supports HTTP range
+requests (RFC 7233). Support varies by provider and can change, so this module
+checks it first with a trial request and raises a clear error if the server does
+not support it. ASF's archive works this way (it is the one the `asfsmd` tool
+uses). Copernicus Data Space Ecosystem's documentation states that packed
+(zipped) Sentinel-1 products are *not* accessible via their S3 interface, only
+via OData HTTP download, so range support there has to be tested.
 """
 
 from __future__ import annotations
@@ -48,27 +40,26 @@ _DEFAULT_CHUNK_SIZE = 65536
 
 def supports_range_requests(url: str, timeout: float = 15.0) -> bool:
     """
-    Real, direct check for HTTP range-request support -- a real trial
+    Direct check for HTTP range-request support -- a trial
     request, not an assumption based on the provider's general
     reputation or documentation, since documented support and actual,
-    current server behavior can genuinely differ.
+    current server behavior can differ.
 
     Parameters
     ----------
     url : str
-        Real, direct download URL for the target file.
+        Direct download URL for the target file.
     timeout : float
-        Real request timeout, seconds.
+        Request timeout, seconds.
 
     Returns
     -------
     bool
-        True only if the server responded with a real
+        True only if the server responded with a
         ``206 Partial Content`` status to an explicit
-        ``Range: bytes=0-0`` request -- the real, standard, unambiguous
-        signal of genuine range-request support (a `200 OK` response to
+        ``Range: bytes=0-0`` request -- the standard signal of range-request support (a `200 OK` response to
         a range request means the server silently ignored the header
-        and returned the full file, which is a real, common failure
+        and returned the full file, which is a common failure
         mode this check must not mistake for support).
     """
     import httpx
@@ -205,50 +196,45 @@ def prefetch_annotation_files(
     member_predicate: Any = None,
 ) -> Path:
     """
-    Fetch only the real annotation XML members from a remote Sentinel-1
-    SLC ZIP, via real HTTP range requests, and repackage them into a
-    new, small, genuinely valid local ZIP file -- never downloading the
-    real, multi-gigabyte measurement rasters.
+    Fetch only the annotation XML members from a remote Sentinel-1
+    SLC ZIP, via HTTP range requests, and repackage them into a
+    new, small, valid local ZIP file -- never downloading the
+    multi-gigabyte measurement rasters.
 
-    Real, important design detail, confirmed directly against the
-    existing, real annotation-reading code before choosing this
-    approach: `pygeofetch.insar.annotation.parse_slc_geometry` (and
+    Why a ZIP and not a folder: `pygeofetch.insar.annotation.parse_slc_geometry` (and
     `parse_burst_info`) open their input via plain
-    `zipfile.ZipFile(safe_zip_path)` on a real local path, then search
-    `zf.namelist()` for members containing the real substring
+    `zipfile.ZipFile(safe_zip_path)` on a local path, then search
+    `zf.namelist()` for members containing the substring
     `"/annotation/"`. A flat folder of loose, renamed XML files would
-    NOT be compatible with that real, existing code -- so this
-    function repackages the real, fetched members into a new local ZIP
-    that **preserves their real, original internal paths** (e.g.
-    `{SAFE_NAME}.SAFE/annotation/...`), making the output a genuine,
-    if much smaller, drop-in replacement for the full SAFE zip as far
-    as every existing real annotation-parsing function is concerned.
+    NOT work with them, so this function repackages the fetched members into a new local ZIP
+    that **preserves their original internal paths** (e.g.
+    `{SAFE_NAME}.SAFE/annotation/...`), making the output a much smaller, drop-in replacement for the
+    full SAFE zip for every annotation-parsing function.
 
     Parameters
     ----------
     product_url : str
-        Real, direct download URL for the SLC ZIP.
+        Direct download URL for the SLC ZIP.
     output_zip_path : str or Path
-        Where to write the real, reconstructed, annotation-only ZIP.
+        Where to write the reconstructed, annotation-only ZIP.
     member_predicate : callable, optional
-        Real filter, `member_predicate(member_name: str) -> bool`.
-        Defaults to the exact same real filter
+        Filter, `member_predicate(member_name: str) -> bool`.
+        Defaults to the exact same filter
         `parse_slc_geometry` itself uses (`/annotation/` present,
         `.xml` extension, excluding `/calibration/` and RFI reports) --
-        matched deliberately, not coincidentally, so the reconstructed
-        ZIP is guaranteed compatible with what will actually read it.
+        so the reconstructed ZIP works with the code that reads it.
 
     Returns
     -------
     Path
-        `output_zip_path`, containing the real, reconstructed,
-        annotation-only ZIP -- pass this directly as a real
+        `output_zip_path`, containing the reconstructed,
+        annotation-only ZIP -- pass this directly as a
         `safe_zips[date]` value to `select_burst_synchronized_dates`.
 
     Raises
     ------
     OSError
-        If the real server doesn't support HTTP range requests --
+        If the server doesn't support HTTP range requests --
         checked directly via `supports_range_requests`, not assumed.
     """
     output_zip_path = Path(output_zip_path)
@@ -314,53 +300,50 @@ def prefetch_and_preflight(
     max_burst_sync_ms: float = 5.0,
 ) -> dict:
     """
-    Real, end-to-end lightweight pre-filter: fetch only real annotation
+    End-to-end lightweight pre-filter: fetch only annotation
     XML for a candidate pair via `prefetch_annotation_files` (each
-    reconstructed into a real, small, structurally-valid local ZIP),
-    then run the real, existing, already-verified
-    `pygeofetch.insar.stack_selection.select_burst_synchronized_dates`
+    reconstructed into a small, structurally-valid local ZIP),
+    then run the existing `pygeofetch.insar.stack_selection.select_burst_synchronized_dates`
     against them exactly as it would run against full SAFE zips --
-    only recommending the real, full multi-gigabyte SLC download if the
-    pair genuinely passes.
+    only recommending the full multi-gigabyte SLC download if the
+    pair passes.
 
-    Real orbit files are NOT fetched by this function -- pass real,
-    already-downloaded EOF paths (a real, separate, genuinely small
-    download in its own right, already handled by this project's
-    existing real orbit-file infrastructure).
+    Orbit files are NOT fetched by this function. Pass the paths of EOF files
+    you have already downloaded (see pygeofetch.core.orbits.fetch_orbit_file()).
 
     Parameters
     ----------
     reference_date, secondary_date : str
-        Real ISO date strings identifying the candidate pair.
+        ISO date strings identifying the candidate pair.
     reference_product_url, secondary_product_url : str
-        Real, direct SLC ZIP download URLs for the candidate pair.
+        Direct SLC ZIP download URLs for the candidate pair.
     reference_orbit_path, secondary_orbit_path : str or Path
-        Real, already-downloaded precise orbit files (EOF) for each date.
+        Already-downloaded precise orbit files (EOF) for each date.
     ground_point : tuple of float
-        Real ECEF (x, y, z) ground point -- same real parameter
+        ECEF (x, y, z) ground point -- same parameter
         `select_burst_synchronized_dates` itself takes; per that
         function's own docstring (citing Yagüe-Martínez et al. 2016),
         synchronization is spatially stable across a scene, so the
         exact point rarely matters much.
     output_dir : str or Path
-        Where the real, reconstructed annotation-only ZIPs are written.
+        Where the reconstructed annotation-only ZIPs are written.
     max_burst_sync_ms : float
         Not currently read by `select_burst_synchronized_dates` itself
-        (which uses Sentinel-1's own real, fixed 5ms requirement
-        internally) -- retained here as a real, explicit parameter for
+        (which uses Sentinel-1's own fixed 5ms requirement
+        internally) -- retained here as an explicit parameter for
         this function's own return-value interpretation and to make
-        the real, applied threshold visible to the caller rather than
+        the applied threshold visible to the caller rather than
         buried in a different module.
 
     Returns
     -------
     dict
-        Real keys: ``"passed"`` (bool -- True if both dates ended up in
-        `select_burst_synchronized_dates`' own real, returned good-dates
-        list), ``"good_dates"`` (the real list it returned),
-        ``"family_report"`` (its real, full diagnostic dict), and
-        ``"annotation_zip_paths"`` (the real, reconstructed local ZIPs,
-        reusable directly as `safe_zips` values in further real calls
+        Keys: ``"passed"`` (bool -- True if both dates ended up in
+        `select_burst_synchronized_dates`' own returned good-dates
+        list), ``"good_dates"`` (the list it returned),
+        ``"family_report"`` (its full diagnostic dict), and
+        ``"annotation_zip_paths"`` (the reconstructed local ZIPs,
+        reusable directly as `safe_zips` values in further calls
         if the pair does pass and full download proceeds).
     """
     from pygeofetch.insar.stack_selection import select_burst_synchronized_dates
