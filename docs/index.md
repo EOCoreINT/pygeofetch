@@ -10,7 +10,7 @@ pip install pygeofetch
 pygeofetch doctor
 ```
 
-:::{figure} /_static/img/overview.svg
+:::{figure} /_static/img/overview.webp
 :alt: Data archives on the left feed pygeofetch, which is used from Python or the command line to search, check, download, process and plot satellite data.
 :::
 
