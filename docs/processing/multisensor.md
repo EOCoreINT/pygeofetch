@@ -13,11 +13,45 @@ pygeofetch's orchestrated pipelines: `success`, `final_output`, and a
 `metadata` dict with pipeline-specific detail — a consistent interface
 whether you're fusing InSAR and optical, or computing DEM volumes.
 
-```{contents}
-:local:
-:depth: 1
-:class: this-will-duplicate-information-and-it-is-still-useful-here
-```
+::::{grid} 1 2 2 3
+:gutter: 3
+:class-container: gf-cards
+
+:::{grid-item-card} {octicon}`pulse;1.1em` InSAR and optical displacement
+:link: multisensor-insar-optical
+:link-type: ref
+
+Ground movement where interferometry alone loses the signal.
+:::
+
+:::{grid-item-card} {octicon}`broadcast;1.1em` SAR and optical flood mapping
+:link: multisensor-flood
+:link-type: ref
+
+Flood and water extent, even when cloud hides part of the event.
+:::
+
+:::{grid-item-card} {octicon}`sun;1.1em` Terrain-corrected change
+:link: multisensor-terrain-change
+:link-type: ref
+
+Optical change on slopes, without false change from sunlight.
+:::
+
+:::{grid-item-card} {octicon}`diff;1.1em` DEM differencing
+:link: multisensor-dem-difference
+:link-type: ref
+
+Volume gained or lost between two elevation models.
+:::
+
+:::{grid-item-card} {octicon}`eye;1.1em` Vegetation disturbance
+:link: multisensor-vegetation
+:link-type: ref
+
+Damage below the canopy, from NDVI and radar coherence.
+:::
+::::
 
 ## Choosing a pipeline
 
@@ -25,6 +59,7 @@ Each pipeline answers a question that one sensor handles poorly on its own. Rada
 
 Pick by the question. For ground movement over areas where interferometry partly fails, use the InSAR and optical displacement fusion. For flood extent when clouds obscure part of the event, use the SAR and optical flood mapping. To compare optical scenes on sloping ground without illumination differences creating false change, use terrain-corrected change detection. To measure volume gained or lost, for example in a pit or a stockpile, compare two elevation models with the DEM-of-Difference pipeline. And to find vegetation disturbance below the canopy, combine NDVI with radar coherence. Every pipeline returns a result object with the output raster, the quality information needed to judge it, and the parameters used, so that an analysis can be reproduced.
 
+(multisensor-insar-optical)=
 ## 1. InSAR + Optical Displacement Fusion
 
 ```python
@@ -117,6 +152,7 @@ the fused value as one uniform physical quantity.
 
 ---
 
+(multisensor-flood)=
 ## 2. SAR + Optical Flood/Water Mapping
 
 ```python
@@ -200,6 +236,7 @@ leave the values unchanged.
 
 ---
 
+(multisensor-terrain-change)=
 ## 3. Terrain-Corrected Optical Change Detection
 
 ```python
@@ -310,6 +347,7 @@ pixels are written as `255` in the change mask, and `metadata["n_valid_pixels"]`
 
 ---
 
+(multisensor-dem-difference)=
 ## 4. DEM Differencing / Volumetric Change
 
 ```python
@@ -407,6 +445,7 @@ don't need to align them yourself first.
 
 ---
 
+(multisensor-vegetation)=
 ## 5. Vegetation Health + Sub-Canopy Disturbance
 
 ```python
